@@ -40,10 +40,20 @@
 
 ## Phase 2 — `assistant-cli validate`
 
-- [ ] T011 `packages/assistant-cli`：以 tsup 打包核心的 pack parser、query-scope 解析、體驗設定 parser 與 validator、manifest 驗證；`assistant validate [dir]` 依 `assistant.config.json` 尋找檔案；輸出 `<檔案>:<JSON pointer> <錯誤碼> <訊息>`，有錯誤時以 1 結束，支援 `--json`。validator 打包有困難時，把規則抽成純函式（design D5）。
-- [ ] T012 交叉檢查：bundle 引用的 Tool 檔案存在；Pack binding 指向的 Tool 名稱與版本都有定義檔；體驗設定引用的能力存在於 Active Pack 且為 active。
-- [ ] T013 測試：合成客戶的設定全部通過；每一類檔案各準備一份故意寫錯的版本，確認錯誤碼與位置；以新模目前的檔案執行，全部通過。
-- [ ] T014 **Gate 2**：CLI 測試、typecheck、lint；在核心 repo 以外的目錄安裝打包後的 CLI tarball 並執行。`FEATURE017_GATE_2=`
+- [x] T011 `packages/assistant-cli`：以 `tsc` 一併編譯核心的 pack parser、query-scope 解析、體驗設定 parser 與交叉驗證、manifest 驗證（規則抽成純函式，design D5）；`assistant validate [dir]` 依 `assistant.config.json` 尋找檔案；輸出 `<檔案>:<JSON pointer> <錯誤碼> <訊息>`，有錯誤時以 1 結束，支援 `--json`。
+- [x] T012 交叉檢查：bundle 引用的 Tool 檔案存在；Pack binding 指向的 Tool 名稱與版本都有定義檔；體驗設定引用的能力存在於 Active Pack 且為 active。
+- [x] T013 測試：合成客戶的設定全部通過；每一類檔案各準備一份故意寫錯的版本，確認錯誤碼與位置；以新模目前的檔案執行，全部通過。
+- [x] T014 **Gate 2**（VM＋Codex 於 Mac，說明見 `gates/gate-2.md`）：CLI 測試、typecheck、lint；在核心 repo 以外的目錄安裝打包後的 CLI tarball 並執行。`FEATURE017_GATE_2=PASS`
+
+**Phase 2 執行證據（2026-11-30，VM）**：
+
+- T011 核心重構（行為不變）：CLI 需要的規則抽成純函式，Nest service 只包一層呼叫：`src/tools/tool-operation-validation.ts`（Tool 參數驗證；`normalizeToolJsonSchema` 由 `tool-registry.service.ts` 移出）、`src/capabilities/capability-parameter-values.ts`、`capability-binding.rules.ts`（`CapabilityToolSource` 介面）、`capability-catalog.build.ts`、`src/assistant-experience/assistant-experience.rules.ts`（`ExperienceCatalogSource` 介面）；`CapabilityCatalogScope`／`CapabilityCatalogResolution` 型別移到 `capability-pack.types.ts`（registry 再匯出）。搬移的函式內容以 diff 確認沒有改動。`admin-boundary.guard` 的 allowlist 加入新的純函式檔案、移除 admin 不再載入的 `capability-parameter-resolver.service.ts`。
+- T011 CLI：`packages/assistant-cli/src/`（`config`、`schemas`、`files`、`environments`、`validate`、`diagnostics`、`main`、`index`），`tsc`（`rootDir` 為 repo 根目錄）編譯出的程式只包含 CLI、上述純函式、pack／體驗設定／query-scope parser 與 runtime 的 manifest registry，沒有 Nest service 或 Prisma client。`connector-runtime-contract` 與 `ajv` 是一般相依。新增 `schemas/assistant-config.v1.schema.json`；`customers/shinmone/assistant.config.json` 只列出會交付的兩個 Pack（`shinmone-scm-local` 指向沒有定義檔的本機 Tool，隨 D9 移除），manifest 指向目前 runtime 內的 integration。root script `test:assistant-cli`（建置後執行 `node:test`）。
+- T012 交叉檢查：逐檔檢查之外，每個 `deploy/<環境>/deploy-profile.json` 視為一次交付：bundle 的 context 與 Tool、Tool 的 connectorKey、manifest 的 connectorKey／credential profile／upstream／operation、Active Pack 的存在／啟用／context／binding Tool 是否已 provision、Pack 之間不重複、體驗設定以該環境的 Active Pack 交叉驗證。
+- T013 測試：合成客戶 `test/fixtures/synthetic-customers/customer-acme/`（虛構的 ERP 倉庫低庫存品項；Tool、bundle、deploy profile、Pack、query-scope、體驗設定、manifest 各一份，Phase 3 沿用並擴充）。`packages/assistant-cli/test/validate.test.mjs` 28 tests：合成客戶與新模目前的設定都通過；每類檔案各一份故意寫錯的版本（13 項）與 8 項環境交叉錯誤，確認檔案、JSON pointer 與錯誤碼；指令的 exit code（0／1／2）、輸出格式與 `--json`；子行程確認執行期不載入 Nest、Prisma 或資料庫 client。
+- VM 驗證：根目錄 typecheck（`tsconfig.spec.json`）與 CLI typecheck、eslint 通過；CLI 28 tests 通過；核心 unit 135 suites、與 capability／experience／Tool 相關的 integration 與 contract、`customers/shinmone` 與 `test/architecture` 皆通過。VM 環境無法執行的兩項：`customers/shinmone` 的 `shinmone-reference-vertical`（需要 PostgreSQL）與 `repository-safety.guard`（工作副本沒有 `.git`），留給 Gate 2 在 Mac 執行。
+
+- T014 Gate 2：CLI 28 tests、根目錄與 CLI typecheck、核心測試、離線 tarball 安裝已在 VM 通過；Codex 於 Mac（2026-11-30，第 1 輪，macOS 26.6.2、Node v26.13.1、npm 12.2.3）執行 VM 無法驗證的項目：全 repo lint exit 0；`shinmone-reference-vertical` 與 `repository-safety.guard` 2 suites／6 tests 通過；在 repo 外連網安裝 contract 與 CLI tarball（同一指令，未向 registry 查詢 contract），合成客戶與新模的 `assistant validate` 皆 exit 0；沒有留下 `dist/` 或 tarball。`FEATURE017_GATE_2=PASS`。
 
 ## Phase 3 — 合成客戶與核心測試遷移
 

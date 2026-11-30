@@ -1,0 +1,96 @@
+{
+  "version": "1",
+  "packId": "acme-erp-inventory",
+  "packVersion": "1.0.0",
+  "customerId": "customer-acme",
+  "integrationId": "acme-erp-assistant",
+  "hostApps": [
+    "acme-erp"
+  ],
+  "active": true,
+  "capabilities": [
+    {
+      "version": "1",
+      "capabilityKey": "inventory.low-stock",
+      "active": true,
+      "kind": "READ_ONLY_TOOL",
+      "safeLabel": "低庫存品項數",
+      "semanticProfiles": [
+        {
+          "version": "1",
+          "locale": "zh-TW",
+          "aliases": [
+            "低庫存品項",
+            "缺貨風險品項"
+          ],
+          "examples": [
+            "北倉有幾個品項低於安全庫存？"
+          ],
+          "resourceTerms": [
+            "庫存",
+            "品項"
+          ],
+          "intentTerms": [
+            "查詢"
+          ],
+          "metricTerms": [
+            "低庫存",
+            "安全庫存"
+          ],
+          "requiredSignalGroups": [
+            "resource",
+            "metric"
+          ]
+        }
+      ],
+      "parameters": [
+        {
+          "version": "1",
+          "parameterName": "warehouse",
+          "type": "enum",
+          "required": true,
+          "semanticTerms": [
+            "倉庫"
+          ],
+          "values": [
+            {
+              "value": "north",
+              "aliases": [
+                "北倉"
+              ]
+            },
+            {
+              "value": "south",
+              "aliases": [
+                "南倉"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "bindings": [
+    {
+      "version": "1",
+      "bindingId": "inventory.low-stock-by-warehouse",
+      "bindingVersion": "1.0.0",
+      "active": true,
+      "capabilityKey": "inventory.low-stock",
+      "semanticConstraints": [],
+      "target": {
+        "kind": "TOOL",
+        "toolKey": "acme.inventory.low-stock",
+        "toolVersion": "1.0.0"
+      },
+      "mappings": [
+        {
+          "version": "1",
+          "targetArgument": "warehouse",
+          "source": "CANONICAL_PARAMETER",
+          "parameterName": "warehouse"
+        }
+      ]
+    }
+  ]
+}

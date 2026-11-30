@@ -1,0 +1,37 @@
+{
+  "name": "@internal-ai-assistant/assistant-cli",
+  "version": "1.0.0-alpha.0",
+  "description": "Offline validation of a customer repo's AI Assistant configuration, using the Core's own parsers and rules.",
+  "private": true,
+  "license": "UNLICENSED",
+  "bin": {
+    "assistant": "dist/packages/assistant-cli/src/main.js"
+  },
+  "main": "./dist/packages/assistant-cli/src/index.js",
+  "types": "./dist/packages/assistant-cli/src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/packages/assistant-cli/src/index.d.ts",
+      "default": "./dist/packages/assistant-cli/src/index.js"
+    },
+    "./package.json": "./package.json",
+    "./schemas/*": "./schemas/*"
+  },
+  "files": [
+    "dist/",
+    "schemas/",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "node ../../node_modules/typescript/bin/tsc -p tsconfig.json",
+    "test": "node --test test/*.test.mjs",
+    "typecheck": "node ../../node_modules/typescript/bin/tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@internal-ai-assistant/connector-runtime-contract": "^0.1.0",
+    "ajv": "^8.18.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "version": "1",
+  "configVersion": "1.0.0",
+  "customerId": "customer-acme",
+  "integrationId": "acme-erp-assistant",
+  "hostApps": [
+    "acme-erp"
+  ],
+  "locale": "zh-TW",
+  "semanticReviewStatus": "HUMAN_VERIFIED",
+  "greeting": {
+    "text": "你好，我可以協助查詢倉庫的低庫存品項。"
+  },
+  "maxQuickReplies": 4,
+  "quickReplies": [
+    {
+      "id": "overview",
+      "kind": "capability_overview",
+      "label": "你能查詢哪些資料？",
+      "message": "你能查詢哪些資料？",
+      "priority": 100
+    },
+    {
+      "id": "low-stock-north",
+      "kind": "capability",
+      "label": "北倉低庫存品項",
+      "message": "北倉有幾個品項低於安全庫存？",
+      "capabilityKey": "inventory.low-stock",
+      "parameters": {
+        "warehouse": "north"
+      },
+      "priority": 90
+    }
+  ],
+  "followUps": [
+    {
+      "id": "follow-south",
+      "whenCapabilityKey": "inventory.low-stock",
+      "whenParameters": {
+        "warehouse": "north"
+      },
+      "label": "那南倉呢？",
+      "message": "南倉有幾個品項低於安全庫存？",
+      "capabilityKey": "inventory.low-stock",
+      "parameters": {
+        "warehouse": "south"
+      }
+    }
+  ]
+}

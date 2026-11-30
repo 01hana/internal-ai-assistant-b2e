@@ -116,6 +116,16 @@ export interface ScopedCapabilityCatalogV1 {
   readonly bindings: readonly CapabilityBindingV1[];
 }
 
+export type CapabilityCatalogScope = Readonly<{
+  customerId: string;
+  integrationId: string;
+  hostApp: string;
+}>;
+
+export type CapabilityCatalogResolution =
+  | Readonly<{ available: true; catalog: ScopedCapabilityCatalogV1 }>
+  | Readonly<{ available: false; reasonCode: 'NO_ACTIVE_CAPABILITY_PACK' }>;
+
 export interface CapabilityRefV1 {
   readonly packId: string;
   readonly packVersion: string;

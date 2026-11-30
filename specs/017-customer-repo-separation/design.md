@@ -39,7 +39,7 @@
 **新模 repo `assistant-customer-shinmone`**
 
 ```
-assistant.config.json            customerId／integrationId／hostApp（各環境）、鎖定的產品版本
+assistant.config.json            鎖定的產品版本、各類設定檔的位置（D5）；各環境的 customerId／integrationId／hostApp 寫在 deploy profile
 tools/<name>/<version>.json      Tool 定義（D4）
 capability-packs/  query-scope/  assistant-experience/   原 customers/shinmone/ 的同名目錄
 provision/<environment>.json     provisioning bundle（D4）
@@ -108,14 +108,22 @@ test/                            只依賴已發布產物的資料測試（D11�
 ## D5. `assistant-cli`
 
 - 套件位置：`packages/assistant-cli`。017 只做 `validate`；`init`、`dev`、`eval` 屬於 018。
-- **共用規則的方式**：CLI 在建置時直接打包核心的 parser 與 validator 原始碼（D0 列出的模組），不複製、不另寫。打包工具使用目前仍有維護的 `tsup`（底層為 esbuild）。`assistant-experience.validator.ts` 依賴 `@nestjs/common` 的 `@Injectable`，打包時只保留裝飾器的最小執行期需求；若有困難，改把 validator 的規則抽成純函式，讓 Nest service 包一層呼叫。
-- `assistant validate [dir]` 依 `assistant.config.json` 找到各類檔案並驗證：
-  - Capability Pack → pack parser；
-  - query-scope → `query-scope-config` 的解析與詞彙檢查（不檢查容器內的絕對路徑）；
-  - assistant-experience → parser＋與 Pack 的交叉驗證；
-  - Tool 定義、provisioning bundle → JSON Schema，並確認 bundle 引用的 Tool 檔案存在、Pack 的 binding 指向的 Tool 名稱與版本都有定義檔；
-  - Connector manifest → `connector-runtime-contract` 的 manifest validation 與 `OperationManifestRegistry` 的載入檢查。
-- 輸出格式：每個錯誤一行 `<檔案>:<JSON pointer> <錯誤碼> <訊息>`；有錯誤時以 1 結束；`--json` 輸出機器可讀的結果，供 CI 使用。
+- **共用規則的方式**：不複製、不另寫。核心中 CLI 需要的規則先抽成不依賴 Nest 與 Prisma 的純函式，Nest service 只包一層呼叫：
+  - `src/tools/tool-operation-validation.ts`（Tool 參數驗證、schema 正規化）
+  - `src/capabilities/capability-parameter-values.ts`、`capability-binding.rules.ts`、`capability-catalog.build.ts`
+  - `src/assistant-experience/assistant-experience.rules.ts`
+  - 既有的 pack parser、體驗設定 parser、`query-scope-config`，以及 runtime 的 `OperationManifestRegistry` 原本就是純函式。
+- **建置**：以 `tsc`（`rootDir` 為 repo 根目錄）一併編譯 CLI 與上述核心檔案，不使用 tsup，不新增建置工具。`connector-runtime-contract` 是一般相依套件（與 connector SDK 相同，發布到 GitHub Packages），不編入 CLI。執行期不載入 Nest、Prisma 或資料庫 client，由 CLI 測試在子行程中檢查 `require.cache` 確認。
+- **`assistant.config.json`**：`schemaVersion`、可選的 `productVersion`、可選的 `paths`（各類檔案的 glob，相對於設定檔目錄；省略時使用 D3 的標準位置）。schema 在 `packages/assistant-cli/schemas/assistant-config.v1.schema.json`。
+- `assistant validate [dir]` 先逐檔檢查，再以每個 deploy profile 為一個環境做交叉檢查：
+  - Tool 定義、provisioning bundle、deploy profile → JSON Schema；bundle 引用的 Tool 定義檔存在；
+  - Capability Pack → pack parser；binding 指向的 Tool 名稱與版本都有定義檔；binding 與 Tool 的 inputSchema 相容（`validateCapabilityCatalogBindings`）；
+  - query-scope → `query-scope-config` 的解析與詞彙編譯（不檢查容器內的絕對路徑）；
+  - assistant-experience → 體驗設定 parser；
+  - Connector manifest → `connector-runtime-contract` 的 manifest validation 與 `OperationManifestRegistry` 的載入檢查；
+  - 每個環境（`deploy/<環境>/deploy-profile.json`，與 `prepare-delivery` 交付的內容相同）：`provision/<環境>.json` 的 context 與 Tool 與 profile 一致；Tool 的 `connectorKey`、manifest 的 connectorKey／credential profile／upstream 都與 profile 一致，profile 的每個 operation 都在 manifest 中；Active Pack 存在、啟用、context 相符，active binding 的 Tool 都在 bundle 中；體驗設定以該環境的 Active Pack 做交叉驗證（`validateExperienceAgainstCatalogs`）。
+- 錯誤碼：核心規則沿用核心的錯誤碼（`CAPABILITY_PACK_INVALID`、體驗設定的各項錯誤碼等）；核心 parser 只回報通用錯誤時，CLI 回報檔案與錯誤碼，不猜測位置。
+- 輸出格式：每個錯誤一行 `<檔案>:<JSON pointer> <錯誤碼> <訊息>`；有錯誤時以 1 結束、用法錯誤以 2 結束；`--json` 輸出機器可讀的結果，供 CI 使用。
 
 ## D6. Deploy kit
 

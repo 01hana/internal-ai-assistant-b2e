@@ -1,0 +1,56 @@
+{
+  "name": "acme.inventory.low-stock",
+  "version": "1.0.0",
+  "description": "（合成資料）查詢指定倉庫低於安全庫存的品項數。",
+  "resource": "inventory",
+  "operation": "read",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "warehouse": {
+        "type": "string",
+        "enum": [
+          "north",
+          "south"
+        ],
+        "description": "倉庫"
+      }
+    },
+    "required": [
+      "warehouse"
+    ],
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "Data": {
+        "type": "object",
+        "properties": {
+          "LowStockItems": {
+            "type": "number",
+            "description": "低庫存品項數",
+            "x-unit": "項"
+          }
+        },
+        "required": [
+          "LowStockItems"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "Data"
+    ],
+    "additionalProperties": false
+  },
+  "requiredPermissions": [
+    "menu:ACME_INVENTORY:read"
+  ],
+  "riskLevel": "low",
+  "hasSideEffect": false,
+  "requiresConfirmation": false,
+  "requiresApproval": false,
+  "connectorKey": "acme-inventory",
+  "timeoutMs": 3000
+}

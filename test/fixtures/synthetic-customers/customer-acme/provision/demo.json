@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "customerId": "customer-acme",
+  "integrationId": "acme-erp-assistant",
+  "hostApp": "acme-erp",
+  "tools": [
+    {
+      "definition": "../tools/acme.inventory.low-stock/1.0.0.json",
+      "policy": {
+        "enabled": true,
+        "requiredRoles": [],
+        "requiredPermissionScopes": []
+      }
+    }
+  ]
+}

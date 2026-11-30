@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "paths": {
+    "capabilityPacks": [
+      "capability-packs/shinmone-scm-kpistats/*.json",
+      "capability-packs/shinmone-scm-kpistats-demo/*.json"
+    ],
+    "connectorManifests": [
+      "../../apps/customer-connector-runtime/integrations/shinmone/*.manifest.json"
+    ]
+  }
+}

@@ -1,0 +1,164 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { cpSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import process from 'node:process';
+import { after, describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import cli from '../dist/packages/assistant-cli/src/index.js';
+
+// Runs against the built CLI (`npm run build` first). Each case copies the synthetic customer-acme repo,
+// breaks exactly one thing and checks the reported file, JSON pointer and code.
+
+const { validateProject } = cli;
+const PACKAGE = join(dirname(fileURLToPath(import.meta.url)), '..');
+const REPO = join(PACKAGE, '..', '..');
+const ACME = join(REPO, 'test/fixtures/synthetic-customers/customer-acme');
+const MAIN = join(PACKAGE, 'dist/packages/assistant-cli/src/main.js');
+const TOOL = 'tools/acme.inventory.low-stock/1.0.0.json';
+const PACK = 'capability-packs/acme-erp-inventory/1.0.0.json';
+const EXPERIENCE = 'assistant-experience/1.0.0.json';
+const MANIFEST = 'connector/manifests/acme-inventory.manifest.json';
+const PROFILE = 'deploy/demo/deploy-profile.json';
+const BUNDLE = 'provision/demo.json';
+
+const workspace = mkdtempSync(join(tmpdir(), 'assistant-cli-test-'));
+after(() => rmSync(workspace, { recursive: true, force: true }));
+let copies = 0;
+
+function acmeCopy() {
+  const directory = join(workspace, `acme-${copies++}`);
+  cpSync(ACME, directory, { recursive: true });
+  return directory;
+}
+
+function edit(directory, file, change) {
+  const path = join(directory, file);
+  const value = JSON.parse(readFileSync(path, 'utf8'));
+  writeFileSync(path, JSON.stringify(change(value) ?? value));
+}
+
+async function expectFinding(change, expected) {
+  const directory = acmeCopy();
+  change(directory);
+  const report = await validateProject(directory);
+  assert.equal(report.ok, false);
+  const found = report.diagnostics.find((item) => item.file === expected.file && (expected.code === undefined || item.code === expected.code) &&
+    (expected.pointer === undefined || item.pointer === expected.pointer) && (expected.pointerPrefix === undefined || item.pointer.startsWith(expected.pointerPrefix)));
+  assert.ok(found, `expected ${expected.file}:${expected.pointer ?? expected.pointerPrefix ?? ''} ${expected.code ?? '(any code)'}, got\n${report.diagnostics.map((item) => `${item.file}:${item.pointer} ${item.code}`).join('\n')}`);
+}
+
+describe('assistant validate: valid repos', () => {
+  it('accepts the synthetic customer', async () => {
+    const report = await validateProject(ACME);
+    assert.deepEqual(report.diagnostics, []);
+    assert.equal(report.ok, true);
+    assert.equal(report.files.tools, 1);
+    assert.equal(report.files.connectorManifests, 1);
+  });
+
+  it("accepts Shinmone's current configuration", async () => {
+    const report = await validateProject(join(REPO, 'customers/shinmone'));
+    assert.deepEqual(report.diagnostics, []);
+  });
+});
+
+describe('assistant validate: one broken file per category', () => {
+  const cases = [
+    ['config without the required schemaVersion', (d) => edit(d, 'assistant.config.json', () => ({})),
+      { file: 'assistant.config.json', pointer: '/schemaVersion', code: 'SCHEMA_INVALID' }],
+    ['config pattern that matches nothing', (d) => edit(d, 'assistant.config.json', (v) => ({ ...v, paths: { tools: ['missing/*.json'] } })),
+      { file: 'assistant.config.json', pointer: '/paths/tools/0', code: 'CONFIG_PATTERN_EMPTY' }],
+    ['tool definition that is not JSON', (d) => writeFileSync(join(d, TOOL), '{ "name": '),
+      { file: TOOL, pointer: '', code: 'JSON_INVALID' }],
+    ['tool definition without timeoutMs', (d) => edit(d, TOOL, (v) => { delete v.timeoutMs; }),
+      { file: TOOL, pointer: '/timeoutMs', code: 'SCHEMA_INVALID' }],
+    ['bundle that references a missing tool file', (d) => edit(d, BUNDLE, (v) => { v.tools[0].definition = '../tools/missing/1.0.0.json'; }),
+      { file: BUNDLE, pointer: '/tools/0/definition', code: 'BUNDLE_TOOL_MISSING' }],
+    ['pack with an unknown field', (d) => edit(d, PACK, (v) => ({ ...v, extra: true })),
+      { file: PACK, pointer: '', code: 'CAPABILITY_PACK_INVALID' }],
+    ['pack binding to an undefined tool version', (d) => edit(d, PACK, (v) => { v.bindings[0].target.toolVersion = '9.9.9'; }),
+      { file: PACK, pointer: '/bindings/0/target', code: 'TOOL_NOT_DEFINED' }],
+    ['pack binding to an argument the tool does not accept', (d) => edit(d, PACK, (v) => { v.bindings[0].mappings[0].targetArgument = 'site'; }),
+      { file: PACK, pointer: '', code: 'CAPABILITY_BINDING_INVALID' }],
+    ['query-scope without vocabulary', (d) => edit(d, 'query-scope/company-scope.v1.json', (v) => { delete v.vocabulary; }),
+      { file: 'query-scope/company-scope.v1.json', pointer: '', code: 'QUERY_SCOPE_INVALID' }],
+    ['experience with an empty quick reply label', (d) => edit(d, EXPERIENCE, (v) => { v.quickReplies[1].label = ''; }),
+      { file: EXPERIENCE, pointerPrefix: '/quickReplies/1' }],
+    ['experience choice with a value the pack does not declare', (d) => edit(d, EXPERIENCE, (v) => { v.followUps[0].parameters.warehouse = 'east'; }),
+      { file: EXPERIENCE, pointerPrefix: '/followUps/0' }],
+    ['manifest that is not read-only', (d) => edit(d, MANIFEST, (v) => { v.operations[0].readOnly = false; }),
+      { file: MANIFEST, pointer: '', code: 'MANIFEST_INVALID' }],
+    ['deploy profile with an unknown field', (d) => edit(d, PROFILE, (v) => ({ ...v, extra: true })),
+      { file: PROFILE, pointer: '/extra', code: 'SCHEMA_INVALID' }]
+  ];
+  for (const [name, change, expected] of cases) {
+    it(name, () => expectFinding(change, expected));
+  }
+});
+
+describe('assistant validate: environment cross-checks', () => {
+  const cases = [
+    ['environment without a bundle', (d) => renameSync(join(d, BUNDLE), join(d, 'provision/staging.json')),
+      { file: PROFILE, pointer: '', code: 'PROFILE_BUNDLE_MISSING' }],
+    ['profile context that differs from the bundle', (d) => edit(d, PROFILE, (v) => { v.context.hostApp = 'acme-crm'; }),
+      { file: PROFILE, pointer: '/context/hostApp', code: 'CONTEXT_MISMATCH' }],
+    ['profile operations that differ from the bundle', (d) => edit(d, PROFILE, (v) => { v.connector.operations[0].version = '2.0.0'; }),
+      { file: PROFILE, pointer: '/connector/operations', code: 'OPERATIONS_MISMATCH' }],
+    ['profile manifest file that does not exist', (d) => edit(d, PROFILE, (v) => { v.connector.manifestFiles[0] = '/app/integration/other.manifest.json'; }),
+      { file: PROFILE, pointer: '/connector/manifestFiles/0', code: 'MANIFEST_MISSING' }],
+    ['manifest credential profile the profile does not provide', (d) => edit(d, PROFILE, (v) => { v.connector.credentialProfiles[0].credentialProfileRef = 'acme-other-v1'; }),
+      { file: MANIFEST, pointer: '/operations/0/credentialProfileRef', code: 'CREDENTIAL_PROFILE_UNKNOWN' }],
+    ['tool on a different connector', (d) => edit(d, TOOL, (v) => { v.connectorKey = 'acme-finance'; }),
+      { file: TOOL, pointer: '/connectorKey', code: 'TOOL_CONNECTOR_MISMATCH' }],
+    ['active pack source that does not exist', (d) => edit(d, PROFILE, (v) => { v.core.capabilityPacks[0].source = 'capability-packs/missing/1.0.0.json'; }),
+      { file: PROFILE, pointer: '/core/capabilityPacks/0/source', code: 'PACK_SOURCE_INVALID' }],
+    ['active pack that is inactive', (d) => edit(d, PACK, (v) => { v.active = false; }),
+      { file: PROFILE, pointer: '/core/capabilityPacks/0/source', code: 'PACK_INACTIVE' }]
+  ];
+  for (const [name, change, expected] of cases) it(name, () => expectFinding(change, expected));
+});
+
+describe('assistant command', () => {
+  const run = (...args) => spawnSync(process.execPath, [MAIN, ...args], { encoding: 'utf8' });
+
+  it('exits 0 for a valid repo', () => {
+    const result = run('validate', ACME);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /通過/);
+  });
+
+  it('prints `<file>:<pointer> <code> <message>` and exits 1 on errors', () => {
+    const directory = acmeCopy();
+    edit(directory, PACK, (v) => { v.bindings[0].target.toolVersion = '9.9.9'; });
+    const result = run('validate', directory);
+    assert.equal(result.status, 1);
+    assert.match(result.stdout, new RegExp(`^${PACK.replace(/[.]/g, '\\.')}:/bindings/0/target TOOL_NOT_DEFINED \\S`, 'm'));
+  });
+
+  it('writes a machine-readable report with --json', () => {
+    const directory = acmeCopy();
+    edit(directory, PROFILE, (v) => { v.context.hostApp = 'acme-crm'; });
+    const result = run('validate', directory, '--json');
+    assert.equal(result.status, 1);
+    const report = JSON.parse(result.stdout);
+    assert.equal(report.ok, false);
+    assert.ok(report.diagnostics.some((item) => item.code === 'CONTEXT_MISMATCH' && item.pointer === '/context/hostApp'));
+  });
+
+  it('exits 2 on a usage error', () => {
+    assert.equal(run('deploy').status, 2);
+    assert.equal(run('validate', ACME, '--unknown').status, 2);
+  });
+
+  it('never loads Nest, Prisma or the database client', () => {
+    const script = `require(${JSON.stringify(join(PACKAGE, 'dist/packages/assistant-cli/src/index.js'))});` +
+      'process.stdout.write(JSON.stringify(Object.keys(require.cache)));';
+    const result = spawnSync(process.execPath, ['-e', script], { encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    const loaded = JSON.parse(result.stdout);
+    assert.ok(loaded.length > 0);
+    for (const file of loaded) assert.doesNotMatch(file, /@nestjs|@prisma|[\\/]generated[\\/]prisma[\\/]client|[\\/]prisma[\\/]prisma\.service/);
+  });
+});

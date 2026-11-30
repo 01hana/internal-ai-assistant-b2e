@@ -9,7 +9,7 @@
 ## Technical Context
 
 - 沿用：NestJS 11、Prisma 7、Jest、Docker buildx（amd64，與現在 `build-images.sh` 相同）。
-- 新增開發相依：`tsup`（打包 `assistant-cli`），由使用者 `npm install -D tsup`。VM 沒有網路，需要安裝或建置映像的步驟由使用者在 Mac 執行。
+- 不新增建置工具：`assistant-cli` 以 `tsc` 一併編譯它用到的核心純函式（design D5，原規劃的 `tsup` 不再需要）。VM 沒有網路，需要安裝或建置映像的步驟由使用者在 Mac 執行。
 - GitHub Packages：使用者以個人帳號建立具 `write:packages` 權限的 token，只存在使用者本機（`~/.npmrc`、`docker login`），不進 repo。
 - 新 repo `assistant-customer-shinmone` 由使用者在 GitHub 建立（private）。
 - 資料庫：沒有 schema 變更，沒有 migration。
@@ -42,7 +42,7 @@
 
 - **SDK 介面不夠用**：搬遷 connector 測試時若需要更多內部模組，就補進 SDK 的公開入口，不得在客戶程式中引用 runtime 內部檔案。Phase 0 先讓新模在核心 repo 內只用 SDK，提早暴露缺漏。
 - **SDK 在容器內重複載入**：integration 的 `node_modules` 若帶了一份自己的 SDK，Nest 與 registry 會有兩份實例。以 `peerDependency` 加上 `--omit=peer` 處理，Gate 0 檢查容器內只有一份。
-- **CLI 打包 Nest 裝飾器**：`assistant-experience.validator.ts` 依賴 `@Injectable`。若 tsup 打包有問題，就把規則抽成純函式（design D5）。
+- **CLI 共用 Nest service 的規則**：已把 CLI 需要的規則抽成純函式，Nest service 只包一層（design D5）；CLI 測試確認執行期不載入 Nest 與 Prisma。
 - **測試改寫造成覆蓋率下降**：以 D11 為準，逐支記錄原本的 `it` 對應到新測試或 018 eval；Gate 3 檢查沒有遺漏。
 - **Demo 主機切換**：Tool 名稱、版本與政策不變，provisioning `check` 必須回報無變更；保留舊映像 tar，可用 rollout 回復。
 - **轉移到公司 GitHub**：套件與映像的位置會改變。名稱集中在一個設定（release 腳本與客戶 repo 的 `.npmrc`、`assistant.config.json`），轉移時只改這些地方。

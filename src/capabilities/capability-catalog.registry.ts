@@ -1,15 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import type { ScopedCapabilityCatalogV1 } from './capability-pack.types';
+import type { CapabilityCatalogResolution, CapabilityCatalogScope, ScopedCapabilityCatalogV1 } from './capability-pack.types';
 
-export type CapabilityCatalogScope = Readonly<{
-  customerId: string;
-  integrationId: string;
-  hostApp: string;
-}>;
-
-export type CapabilityCatalogResolution =
-  | Readonly<{ available: true; catalog: ScopedCapabilityCatalogV1 }>
-  | Readonly<{ available: false; reasonCode: 'NO_ACTIVE_CAPABILITY_PACK' }>;
+export type { CapabilityCatalogResolution, CapabilityCatalogScope } from './capability-pack.types';
 
 @Injectable()
 export class CapabilityCatalogRegistry {

@@ -1,0 +1,85 @@
+{
+  "version": "1",
+  "connectorKey": "acme-inventory",
+  "operations": [
+    {
+      "operationKey": "acme.inventory.low-stock",
+      "contractVersion": "1.0.0",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "warehouse": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16
+          }
+        },
+        "required": [
+          "warehouse"
+        ],
+        "additionalProperties": false
+      },
+      "upstreamServiceRef": "acme-erp-api",
+      "request": {
+        "profile": "GET_QUERY_V1",
+        "path": "/inventory/low-stock",
+        "fixedQuery": {},
+        "argumentMappings": [
+          {
+            "argument": "warehouse",
+            "target": "query",
+            "name": "warehouse",
+            "scalarType": "string"
+          }
+        ]
+      },
+      "credentialProfileRef": "acme-erp-api-key-v1",
+      "readOnly": true,
+      "response": {
+        "acceptedHttpStatuses": [
+          200
+        ],
+        "acceptedApplicationCodes": [
+          0
+        ],
+        "applicationCodePointer": "/code",
+        "contentType": "application/json",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "integer"
+            },
+            "lowStockItems": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "code",
+            "lowStockItems"
+          ],
+          "additionalProperties": false
+        },
+        "extraction": [
+          {
+            "source": "response_pointer",
+            "sourcePointer": "/lowStockItems",
+            "targetField": "lowStockItems",
+            "conversion": "non_negative_integer"
+          }
+        ]
+      },
+      "limits": {
+        "maxRequestBytes": 4096,
+        "maxResponseBytes": 65536,
+        "maxDepth": 8,
+        "maxItems": 100,
+        "maxStringLength": 1024,
+        "timeoutMs": 3000
+      },
+      "errorMap": {},
+      "readinessDependency": "acme-erp-api"
+    }
+  ]
+}

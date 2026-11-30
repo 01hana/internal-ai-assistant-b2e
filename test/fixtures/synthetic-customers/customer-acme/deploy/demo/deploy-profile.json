@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "composeProject": "acme-assistant-demo",
+  "context": {
+    "customerId": "customer-acme",
+    "integrationId": "acme-erp-assistant",
+    "hostApp": "acme-erp",
+    "connectorInstanceId": "acme-erp-connector-1"
+  },
+  "connector": {
+    "image": "assistant-acme-runtime",
+    "key": "acme-inventory",
+    "operations": [
+      {
+        "key": "acme.inventory.low-stock",
+        "version": "1.0.0"
+      }
+    ],
+    "centralServiceProfileKey": "central-acme-v1",
+    "binding": {
+      "issuer": "urn:example:ai-assistant:acme-binding",
+      "audience": "urn:example:connector-binding:acme",
+      "keyDomain": "acme-binding-signing",
+      "providerKey": "acme-erp-bootstrap-v1"
+    },
+    "manifestFiles": [
+      "/app/integration/acme-inventory.manifest.json"
+    ],
+    "credentialProfiles": [
+      {
+        "credentialProfileRef": "acme-erp-api-key-v1",
+        "credentialProviderKey": "acme-erp-bootstrap-v1",
+        "applicationStrategyKey": "acme-api-key-v1",
+        "credentialKind": "api-key-v1"
+      }
+    ],
+    "upstreams": [
+      {
+        "upstreamServiceRef": "acme-erp-api",
+        "basePath": "/acme-api",
+        "addressMode": "public_only"
+      }
+    ],
+    "environment": {}
+  },
+  "bridge": {
+    "menuDetailPath": "/acme-api/Auth/MenuDetail"
+  },
+  "core": {
+    "capabilityPacks": [
+      {
+        "file": "acme-erp-inventory.json",
+        "source": "capability-packs/acme-erp-inventory/1.0.0.json"
+      }
+    ],
+    "assistantExperience": "assistant-experience/1.0.0.json"
+  }
+}
