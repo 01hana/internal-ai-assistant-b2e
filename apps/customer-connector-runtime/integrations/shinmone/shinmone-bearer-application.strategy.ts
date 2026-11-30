@@ -1,10 +1,10 @@
-import type { ExecutionScopedCredentialMaterial } from '@internal-ai-assistant/connector-runtime-contract';
 import {
   appliedCredentialRequest,
   type AppliedCredentialRequest,
-  type CredentialApplicationStrategy
-} from '../../src/credentials/credential.types';
-import type { MappedReadRequest } from '../../src/manifest/request-profile.registry';
+  type CredentialApplicationStrategy,
+  type ExecutionScopedCredentialMaterial,
+  type MappedReadRequest
+} from '@internal-ai-assistant/connector-sdk';
 import { SHINMONE_BEARER_STRATEGY_KEY, SHINMONE_CREDENTIAL_KIND } from './shinmone.constants';
 
 export class ShinmoneBearerApplicationStrategy implements CredentialApplicationStrategy {

@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs';
-import { parseConnectorOperationManifestV1 } from '@internal-ai-assistant/connector-runtime-contract';
+import {
+  BoundedJsonResponse,
+  OperationManifestRegistry,
+  parseConnectorOperationManifestV1
+} from '@internal-ai-assistant/connector-sdk/testing';
 import { SHINMONE_MANIFEST_PATH, SHINMONE_OPERATION_KEY } from '../../integrations/shinmone';
-import { OperationManifestRegistry } from '../../src/manifest/operation-manifest.registry';
-import { BoundedJsonResponse } from '../../src/upstream/bounded-json-response';
 
 const parsed = parseConnectorOperationManifestV1(JSON.parse(readFileSync(SHINMONE_MANIFEST_PATH, 'utf8')));
 if (!parsed.ok) throw new Error('Existing C01 manifest must parse for trust-negative tests.');

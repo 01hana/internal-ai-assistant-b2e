@@ -93,7 +93,7 @@ files = {
        "trustedContext": ctx, "keys": [{"kid": k_bind["kid"], "status": "active", "publicJwk": k_bind}], "providerKey": binding["providerKey"]}]),
   "CONNECTOR_REPLAY_CACHE_MAX_ENTRIES": "10000", "CONNECTOR_BINDING_STORE_MAX_ENTRIES": "4096",
   "CONNECTOR_BINDING_SCOPE_MAX_ENTRIES": "64", "CONNECTOR_BINDING_SWEEP_BATCH_SIZE": "128",
-  "CONNECTOR_MANIFEST_FILES": j(["/repo/apps/customer-connector-runtime/dist/integrations/shinmone/kpistats-six-metric.demo.manifest.json"]),
+  "CONNECTOR_MANIFEST_FILES": j(["/app/integration/kpistats-six-metric.demo.manifest.json"]),
   "CONNECTOR_CREDENTIAL_PROFILES_JSON": j([{"credentialProfileRef": "shinmone-idx-bearer-v1", "credentialProviderKey": "shinmone-idx-bootstrap-v1",
        "applicationStrategyKey": "shinmone-fixed-bearer-v1", "credentialKind": "bearer-v1"}]),
   "CONNECTOR_UPSTREAMS_JSON": j([{"upstreamServiceRef": "shinmone-scm-api", "origin": PUBLIC, "basePath": "/shinmone-api/SCM",

@@ -1,8 +1,5 @@
-import { executionScopedCredentialMaterial } from '../../src/credentials/credential.types';
-import {
-  parseConnectorBindingBootstrapRequestV1,
-  type ConnectorBindingTrustedContextV1
-} from '@internal-ai-assistant/connector-runtime-contract';
+import { executionScopedCredentialMaterial, type ConnectorBindingTrustedContextV1 } from '@internal-ai-assistant/connector-sdk';
+import { parseConnectorBindingBootstrapRequestV1 } from '@internal-ai-assistant/connector-sdk/testing';
 import {
   SHINMONE_BOOTSTRAP_PROVIDER_KEY,
   SHINMONE_BOOTSTRAP_PROFILE_KEY,

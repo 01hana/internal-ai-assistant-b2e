@@ -46,7 +46,9 @@ services:
     platform: linux/amd64
     build:
       context: ../..
-      dockerfile: apps/customer-connector-runtime/Dockerfile
+      dockerfile: apps/customer-connector-runtime/integrations/shinmone/Dockerfile
+      args:
+        CONNECTOR_BASE_IMAGE: assistant-connector-runtime:${DEMO_IMAGE_TAG:?}-amd64
     env_file: ${DEMO_CONFIG_DIR:?}/connector.env
     environment:
       NODE_ENV: production

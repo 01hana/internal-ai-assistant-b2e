@@ -1,11 +1,26 @@
 {
-  "name": "@internal-ai-assistant/customer-connector-runtime",
-  "version": "0.0.0",
+  "name": "@internal-ai-assistant/connector-sdk",
+  "version": "1.0.0-alpha.0",
+  "description": "Connector Runtime and its public SDK for customer integrations.",
   "private": true,
-  "main": "dist/src/main.js",
+  "main": "dist/src/sdk/index.js",
+  "types": "dist/src/sdk/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/src/sdk/index.d.ts",
+      "default": "./dist/src/sdk/index.js"
+    },
+    "./testing": {
+      "types": "./dist/src/sdk/testing.d.ts",
+      "default": "./dist/src/sdk/testing.js"
+    },
+    "./package.json": "./package.json"
+  },
   "scripts": {
     "test": "node ../../node_modules/jest/bin/jest.js --config jest.config.cjs",
-    "build": "node ../../node_modules/@nestjs/cli/bin/nest.js build",
+    "build": "npm run build:runtime && npm run build:integrations",
+    "build:runtime": "node ../../node_modules/@nestjs/cli/bin/nest.js build",
+    "build:integrations": "node ../../node_modules/typescript/bin/tsc -p tsconfig.integrations.json",
     "typecheck": "node ../../node_modules/typescript/bin/tsc --noEmit -p tsconfig.test.json",
     "start": "node dist/src/main.js"
   },
@@ -16,7 +31,8 @@
     "@nestjs/platform-express": "^11.1.26",
     "jose": "^5.10.0",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.2"
+    "rxjs": "^7.8.2",
+    "semver": "^7.8.6"
   },
   "overrides": {
     "multer": "2.5.0"

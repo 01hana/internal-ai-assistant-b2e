@@ -1,18 +1,17 @@
 import { randomBytes as secureRandomBytes, randomUUID } from 'node:crypto';
 import { decodeJwt } from 'jose';
-import type {
-  BindingBootstrapProfileContract,
-  ConnectorBindingTrustedContextV1,
-  ValidatedProviderPayload
-} from '@internal-ai-assistant/connector-runtime-contract';
 import {
+  executionScopedCredentialMaterial,
   opaqueCredentialHandle,
+  type BindingBootstrapProfileContract,
   type BindingBootstrapProvider,
   type BindingBootstrapProviderResult,
-  type OpaqueCredentialHandle
-} from '../../src/bindings/binding-bootstrap-provider';
-import type { BindingRevocationReason } from '../../src/bindings/binding.types';
-import { executionScopedCredentialMaterial, type CredentialProvider } from '../../src/credentials/credential.types';
+  type BindingRevocationReason,
+  type ConnectorBindingTrustedContextV1,
+  type CredentialProvider,
+  type OpaqueCredentialHandle,
+  type ValidatedProviderPayload
+} from '@internal-ai-assistant/connector-sdk';
 import { SHINMONE_BOOTSTRAP_PROFILE_KEY, SHINMONE_BOOTSTRAP_PROVIDER_KEY, SHINMONE_CREDENTIAL_KIND } from './shinmone.constants';
 
 interface ShinmoneBootstrapPayload {

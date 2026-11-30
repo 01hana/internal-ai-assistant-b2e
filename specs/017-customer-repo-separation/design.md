@@ -62,7 +62,7 @@ test/                            只依賴已發布產物的資料測試（D11�
   - manifest：`MappedReadRequest`；
   - 啟動：`createCustomerConnectorRuntimeApplication`；
   - 測試輔助（`@internal-ai-assistant/connector-sdk/testing`）：`OperationManifestRegistry`、`RequestProfileRegistry`、`CredentialProfileRegistry`、response extractor、bounded JSON、readiness、runtime 環境 fixture。
-- 套件發布 Connector Runtime 的整份 `dist`，但 `package.json` 的 `exports` 只開放 `.` 與 `./testing`。其他路徑一律無法 import。
+- 套件就是 Connector Runtime 本身（`apps/customer-connector-runtime` 改名為 `@internal-ai-assistant/connector-sdk`），發布整份 `dist`，但 `exports` 只開放 `.`、`./testing` 與 `./package.json`。其他路徑一律無法 import。核心 repo 內以 tsconfig `paths` 與 jest `moduleNameMapper` 指向 `src/sdk`；建置後的 integration 由 Node 的 package self-reference 解析。
 - **Integration 進入點合約**：客戶映像的 `/app/integration/index.js` 匯出
 
   ```ts
@@ -72,20 +72,22 @@ test/                            只依賴已發布產物的資料測試（D11�
   }
   ```
 
-  與現在的 `createShinmoneRuntimeIntegration` 形狀相同。新模 `production.main.ts` 裡的 tool mode 與設定比對，改寫進新模的 `createIntegration`。
-- 基底映像的入口 `dist/sdk/bootstrap.js` 依序做三件事：載入 `/app/integration/index.js`；確認 `CONNECTOR_MANIFEST_FILES`、`CONNECTOR_CREDENTIAL_PROFILES_JSON` 與 integration 的宣告一致；呼叫 `createCustomerConnectorRuntimeApplication`。任何一步失敗都以非 0 結束並寫出原因（fail closed）。
-- `connector-sdk` 在客戶 repo 是 `peerDependency`。客戶映像以 `npm ci --omit=dev --omit=peer` 安裝 integration 自己的相依套件，確保執行時只有基底映像那一份 SDK。
+  `manifestFiles` 是 manifest 的絕對路徑（integration 以 `__dirname` 組出，例如 `/app/integration/x.manifest.json`）。與現在的 `createShinmoneRuntimeIntegration` 形狀相同。新模 `production.main.ts` 的 tool mode 檢查改寫進新模的 `createIntegration`；設定比對移到 SDK 的 `createConnectorRuntimeFromIntegration`，所有客戶共用。
+- 基底映像的入口 `dist/src/sdk/bootstrap.js` 依序做三件事（integration 目錄預設 `/app/integration`，可用 `CONNECTOR_INTEGRATION_DIR` 覆寫，必須是絕對路徑）：載入 `/app/integration/index.js`；確認 `CONNECTOR_MANIFEST_FILES`、`CONNECTOR_CREDENTIAL_PROFILES_JSON` 與 integration 的宣告一致；呼叫 `createCustomerConnectorRuntimeApplication`。任何一步失敗都以非 0 結束並寫出原因（fail closed）。
+- `connector-sdk` 在客戶 repo 是 `peerDependency`。客戶映像以 `npm ci --omit=dev --legacy-peer-deps` 安裝 integration 自己的相依套件（`--omit=peer` 仍會向 registry 解析 peer，所以不用），確保執行時只有基底映像那一份 SDK。
+- integration 必須以 tsc 對已建置的 SDK 型別（`dist/src/sdk/*.d.ts`）編譯，輸出保留 `require('@internal-ai-assistant/connector-sdk')`。Nest CLI 會把 tsconfig `paths` 改寫成原始碼的相對路徑，所以 runtime 的 Nest 建置只包含 `src/`；核心 repo 內的新模 integration 以 `tsconfig.integrations.json` 另外編譯（`build` = `build:runtime` + `build:integrations`）。
+- 根目錄的測試與 typecheck 會載入 runtime 原始碼；為避免同時載入根目錄與 runtime 各自的 Nest，根目錄的 `tsconfig.spec.json` `paths` 與 jest `moduleNameMapper` 把 `@nestjs/common`、`core`、`platform-express` 固定到根目錄的 `node_modules`。
 - SDK 與 runtime 合約的版本關係：SDK 的 major 版本等於產品 major。Connector 啟動時會檢查 integration 宣告的 SDK 範圍，不相符就拒絕啟動。
 
 ## D3. 基底映像與客戶映像
 
-- 基底映像：移除 `COPY apps/customer-connector-runtime/integrations`，CMD 改為 `node dist/sdk/bootstrap.js`。`/app/integration` 不存在時拒絕啟動。
+- 基底映像：移除 `COPY apps/customer-connector-runtime/integrations`，CMD 改為 `node dist/src/sdk/bootstrap.js`；建立 `/app/node_modules/@internal-ai-assistant/connector-sdk` 連結到 runtime，讓 `/app/integration` 中的程式解析到同一份 SDK。`/app/integration` 不存在或沒有 `package.json` 時拒絕啟動。
 - 客戶映像（新模 `connector/Dockerfile`）：
 
   ```dockerfile
   FROM ghcr.io/<owner>/assistant-connector-runtime:<版本>
   COPY --chown=node:node connector/package*.json /app/integration/
-  RUN cd /app/integration && npm ci --omit=dev --omit=peer
+  RUN cd /app/integration && npm ci --omit=dev --legacy-peer-deps
   COPY --chown=node:node connector/dist/ connector/manifests/ /app/integration/
   ```
 

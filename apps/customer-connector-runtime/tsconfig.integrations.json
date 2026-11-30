@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "declaration": false,
+    "paths": {
+      "@internal-ai-assistant/connector-runtime-contract": ["../../packages/connector-runtime-contract/dist/index.d.ts"],
+      "@internal-ai-assistant/connector-sdk": ["dist/src/sdk/index.d.ts"],
+      "@internal-ai-assistant/connector-sdk/testing": ["dist/src/sdk/testing.d.ts"]
+    }
+  },
+  "include": ["integrations/**/*.ts"]
+}

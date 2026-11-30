@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs';
-import { parseConnectorOperationManifestV1 } from '@internal-ai-assistant/connector-runtime-contract';
-import { OperationManifestRegistry } from '../../src/manifest/operation-manifest.registry';
-import { BoundedJsonResponse } from '../../src/upstream/bounded-json-response';
-import { ManifestResponseExtractor } from '../../src/upstream/response-extractor';
+import {
+  BoundedJsonResponse,
+  ManifestResponseExtractor,
+  OperationManifestRegistry,
+  parseConnectorOperationManifestV1
+} from '@internal-ai-assistant/connector-sdk/testing';
 import {
   SHINMONE_MANIFEST_PATH,
   SHINMONE_OPERATION_KEY,

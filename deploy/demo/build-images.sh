@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# 在開發機打包後端四個 image（linux/amd64），產生 tar 與 .sha256 供主機 `deploy.sh load` 使用。
+# 在開發機打包後端 image（Connector 為基底 image 加上新模 integration）（linux/amd64），產生 tar 與 .sha256 供主機 `deploy.sh load` 使用。
 # 用法：bash deploy/demo/build-images.sh [TAG]
 #   TAG 預設：<分支縮寫>-<日期>-<commit>，例如 013-20261117-d9f0c35a1b2c
 #   NO_CACHE=1 可強制不用快取重建。
-# 四個 image 共用同一個 TAG（compose.yaml 以 DEMO_IMAGE_TAG 指定），所以每次一起打包。
+# 所有 image 共用同一個 TAG（compose.yaml 以 DEMO_IMAGE_TAG 指定），所以每次一起打包。
 set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$DIR/../.." && pwd)"
@@ -27,7 +27,8 @@ IMAGES=(
   "internal-ai-assistant-core:${TAG}|Dockerfile"
   "internal-ai-assistant-gateway:${TAG}-amd64|apps/gateway/Dockerfile"
   "internal-ai-assistant-identity-bridge:${TAG}-amd64|apps/identity-bridge/Dockerfile"
-  "assistant-shinmone-runtime:${TAG}-amd64|apps/customer-connector-runtime/Dockerfile"
+  "assistant-connector-runtime:${TAG}-amd64|apps/customer-connector-runtime/Dockerfile"
+  "assistant-shinmone-runtime:${TAG}-amd64|apps/customer-connector-runtime/integrations/shinmone/Dockerfile"
 )
 for entry in "${IMAGES[@]}"; do
   ref="${entry%%|*}"
@@ -40,6 +41,7 @@ for entry in "${IMAGES[@]}"; do
   ref="${entry%%|*}"; file="${entry##*|}"
   echo; echo "== 建置 ${ref}（${file}）"
   docker build --platform linux/amd64 ${cache[@]+"${cache[@]}"} \
+    --build-arg "CONNECTOR_BASE_IMAGE=assistant-connector-runtime:${TAG}-amd64" \
     --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" \
     -f "$file" -t "$ref" .
   arch="$(docker image inspect "$ref" --format '{{.Os}}/{{.Architecture}}')"
