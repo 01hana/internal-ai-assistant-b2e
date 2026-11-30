@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "composeProject": "company-x-assistant-demo",
+  "context": {
+    "customerId": "company-x",
+    "integrationId": "company-x-erp-assistant",
+    "hostApp": "company-x-erp",
+    "connectorInstanceId": "company-x-erp-connector-1"
+  },
+  "connector": {
+    "image": "assistant-company-x-runtime",
+    "key": "company-x-inventory",
+    "operations": [
+      {
+        "key": "company-x.inventory.low-stock",
+        "version": "1.0.0"
+      }
+    ],
+    "centralServiceProfileKey": "central-company-x-v1",
+    "binding": {
+      "issuer": "urn:example:ai-assistant:company-x-binding",
+      "audience": "urn:example:connector-binding:company-x",
+      "keyDomain": "company-x-binding-signing",
+      "providerKey": "company-x-erp-bootstrap-v1"
+    },
+    "manifestFiles": [
+      "/app/integration/company-x-inventory.manifest.json"
+    ],
+    "credentialProfiles": [
+      {
+        "credentialProfileRef": "company-x-erp-api-key-v1",
+        "credentialProviderKey": "company-x-erp-bootstrap-v1",
+        "applicationStrategyKey": "company-x-api-key-v1",
+        "credentialKind": "api-key-v1"
+      }
+    ],
+    "upstreams": [
+      {
+        "upstreamServiceRef": "company-x-erp-api",
+        "basePath": "/company-x-api",
+        "addressMode": "public_only"
+      }
+    ],
+    "environment": {}
+  },
+  "bridge": {
+    "menuDetailPath": "/company-x-api/Auth/MenuDetail"
+  },
+  "core": {
+    "capabilityPacks": [
+      {
+        "file": "company-x-erp-inventory.json",
+        "source": "capability-packs/company-x-erp-inventory/1.0.0.json"
+      }
+    ],
+    "assistantExperience": "assistant-experience/1.0.0.json"
+  }
+}

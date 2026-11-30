@@ -1,10 +1,10 @@
 {
   "version": "1",
   "configVersion": "1.0.0",
-  "customerId": "customer-acme",
-  "integrationId": "acme-erp-assistant",
+  "customerId": "company-x",
+  "integrationId": "company-x-erp-assistant",
   "hostApps": [
-    "acme-erp"
+    "company-x-erp"
   ],
   "locale": "zh-TW",
   "semanticReviewStatus": "HUMAN_VERIFIED",

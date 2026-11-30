@@ -1,9 +1,9 @@
 {
   "version": "1",
-  "connectorKey": "acme-inventory",
+  "connectorKey": "company-x-inventory",
   "operations": [
     {
-      "operationKey": "acme.inventory.low-stock",
+      "operationKey": "company-x.inventory.low-stock",
       "contractVersion": "1.0.0",
       "inputSchema": {
         "type": "object",
@@ -19,7 +19,7 @@
         ],
         "additionalProperties": false
       },
-      "upstreamServiceRef": "acme-erp-api",
+      "upstreamServiceRef": "company-x-erp-api",
       "request": {
         "profile": "GET_QUERY_V1",
         "path": "/inventory/low-stock",
@@ -33,7 +33,7 @@
           }
         ]
       },
-      "credentialProfileRef": "acme-erp-api-key-v1",
+      "credentialProfileRef": "company-x-erp-api-key-v1",
       "readOnly": true,
       "response": {
         "acceptedHttpStatuses": [
@@ -79,7 +79,7 @@
         "timeoutMs": 3000
       },
       "errorMap": {},
-      "readinessDependency": "acme-erp-api"
+      "readinessDependency": "company-x-erp-api"
     }
   ]
 }

@@ -1,9 +1,9 @@
 {
   "version": "1",
-  "policyId": "acme-current-company",
+  "policyId": "company-x-current-company",
   "kind": "CURRENT_COMPANY_ONLY",
   "locale": "zh-TW",
-  "description": "Synthetic customer-acme policy for Core tests only; not a real Customer configuration.",
+  "description": "Synthetic company-x policy for Core tests only; not a real Customer configuration.",
   "vocabulary": {
     "currentCompanyPrefixes": [
       "本",
@@ -116,12 +116,12 @@
   },
   "applyTo": [
     {
-      "customerId": "customer-acme",
-      "integrationId": "acme-erp-assistant",
-      "hostApp": "acme-erp",
+      "customerId": "company-x",
+      "integrationId": "company-x-erp-assistant",
+      "hostApp": "company-x-erp",
       "capabilityKey": "inventory.low-stock",
       "bindingId": "inventory.low-stock-by-warehouse",
-      "toolKey": "acme.inventory.low-stock",
+      "toolKey": "company-x.inventory.low-stock",
       "toolVersion": "1.0.0"
     }
   ]

@@ -1,0 +1,38 @@
+{
+  "version": "1",
+  "packId": "customer-a-dashboard-periods",
+  "packVersion": "1.0.0",
+  "customerId": "customer-a",
+  "integrationId": "integration-erp",
+  "hostApps": ["erp"],
+  "active": true,
+  "capabilities": [
+    {
+      "version": "1", "capabilityKey": "dashboard.period-metrics", "active": true,
+      "kind": "READ_ONLY_TOOL", "safeLabel": "合成儀表板期間統計",
+      "semanticProfiles": [{ "version": "1", "locale": "zh-TW", "aliases": ["合成儀表板期間統計"],
+        "examples": ["讀取合成儀表板期間統計"], "resourceTerms": ["dashboard"], "intentTerms": ["read"],
+        "metricTerms": ["statistics"], "requiredSignalGroups": ["resource"] }],
+      "parameters": [{ "version": "1", "parameterName": "timeRange", "type": "enum", "required": true,
+        "semanticTerms": ["期間"], "values": [
+          { "value": "today", "aliases": ["今天", "今日"] },
+          { "value": "this_week", "aliases": ["本週", "這週"] },
+          { "value": "this_month", "aliases": ["本月", "這個月"] }
+        ] }]
+    }
+  ],
+  "bindings": [
+    { "version": "1", "bindingId": "dashboard.period-metrics.today", "bindingVersion": "1.0.0", "active": true,
+      "capabilityKey": "dashboard.period-metrics",
+      "semanticConstraints": [{ "version": "1", "parameterName": "timeRange", "operator": "ENUM_VALUE_IN", "allowedValues": ["today"] }],
+      "target": { "kind": "TOOL", "toolKey": "synthetic.dashboard.period.today", "toolVersion": "1.0.0" }, "mappings": [] },
+    { "version": "1", "bindingId": "dashboard.period-metrics.weekly", "bindingVersion": "1.0.0", "active": true,
+      "capabilityKey": "dashboard.period-metrics",
+      "semanticConstraints": [{ "version": "1", "parameterName": "timeRange", "operator": "ENUM_VALUE_IN", "allowedValues": ["this_week"] }],
+      "target": { "kind": "TOOL", "toolKey": "synthetic.dashboard.period.weekly", "toolVersion": "1.0.0" }, "mappings": [] },
+    { "version": "1", "bindingId": "dashboard.period-metrics.monthly", "bindingVersion": "1.0.0", "active": true,
+      "capabilityKey": "dashboard.period-metrics",
+      "semanticConstraints": [{ "version": "1", "parameterName": "timeRange", "operator": "ENUM_VALUE_IN", "allowedValues": ["this_month"] }],
+      "target": { "kind": "TOOL", "toolKey": "synthetic.dashboard.period.monthly", "toolVersion": "1.0.0" }, "mappings": [] }
+  ]
+}

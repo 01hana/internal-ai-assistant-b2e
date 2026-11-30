@@ -207,7 +207,7 @@ const KNOWLEDGE_DOCUMENT_FIXTURES = [
 
 async function seedToolDefinitions(prisma: PrismaClient) {
   const definitions = [];
-  for (const tool of [...MOCK_TOOL_DEFINITIONS, SHINMONE_REFERENCE_TOOL_DEFINITION, ...SHINMONE_ADDITIONAL_PERIOD_TOOL_DEFINITIONS]) {
+  for (const tool of [...MOCK_TOOL_DEFINITIONS, WORK_ORDER_COUNT_TOOL_DEFINITION, ...WORK_ORDER_COUNT_PERIOD_TOOL_DEFINITIONS]) {
     definitions.push(await prisma.toolDefinition.upsert({
       where: {
         name_version: {
@@ -525,7 +525,8 @@ const MOCK_TOOL_DEFINITIONS = [
   }
 ];
 
-const SHINMONE_REFERENCE_TOOL_DEFINITION = {
+// Synthetic Customer A work-order counts (current month, today, this week) served by a Customer-local connector.
+const WORK_ORDER_COUNT_TOOL_DEFINITION = {
   name: 'work-orders.monthly-new-count',
   version: '1.0.0',
   description: 'Count new work orders for the current month through a configured Customer-local connector.',
@@ -551,7 +552,7 @@ const SHINMONE_REFERENCE_TOOL_DEFINITION = {
       evidenceSafeProvenanceFields: ['metricKey', 'period']
     }
   },
-  requiredPermissions: ['menu:SCM_DASHBOARD:read'],
+  requiredPermissions: ['menu:ERP_DASHBOARD:read'],
   riskLevel: RiskLevel.low,
   hasSideEffect: false,
   requiresConfirmation: false,
@@ -562,15 +563,15 @@ const SHINMONE_REFERENCE_TOOL_DEFINITION = {
   isActive: true
 };
 
-const SHINMONE_ADDITIONAL_PERIOD_TOOL_DEFINITIONS = [
+const WORK_ORDER_COUNT_PERIOD_TOOL_DEFINITIONS = [
   { name: 'work-orders.today-new-count', period: 'today', description: 'Count new work orders for the current server-local day.' },
   { name: 'work-orders.weekly-new-count', period: 'thisWeek', description: 'Count new work orders from server-local Monday through today.' }
 ].map(({ name, period, description }) => ({
-  ...SHINMONE_REFERENCE_TOOL_DEFINITION,
+  ...WORK_ORDER_COUNT_TOOL_DEFINITION,
   name,
   description,
   inputSchema: {
-    ...SHINMONE_REFERENCE_TOOL_DEFINITION.inputSchema,
+    ...WORK_ORDER_COUNT_TOOL_DEFINITION.inputSchema,
     'x-assistant-discovery-v1': discoveryMetadata({
       resource: ['workOrder'], intent: ['read'], metric: ['newCount', 'count'],
       timeRange: [period === 'today' ? 'today' : 'this_week'],
@@ -579,7 +580,7 @@ const SHINMONE_ADDITIONAL_PERIOD_TOOL_DEFINITIONS = [
     })
   },
   outputSchema: {
-    ...SHINMONE_REFERENCE_TOOL_DEFINITION.outputSchema,
+    ...WORK_ORDER_COUNT_TOOL_DEFINITION.outputSchema,
     properties: {
       metricKey: { type: 'string', enum: [name] },
       period: { type: 'string', enum: [period] },

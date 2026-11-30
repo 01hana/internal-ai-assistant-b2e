@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { describe, it } from 'node:test';
 import { contextConflicts, loadBundle, toolConflicts, toolWrites } from '../provision/provision-plan.mjs';
 
-const CONTEXT = { customerId: 'customer-acme', integrationId: 'acme-erp-assistant', hostApp: 'acme-erp' };
+const CONTEXT = { customerId: 'company-x', integrationId: 'company-x-erp-assistant', hostApp: 'company-x-erp' };
 const POLICY = Object.freeze({ enabled: true, requiredRoles: [], requiredPermissionScopes: [] });
 
 function toolDefinition(name, overrides = {}) {
@@ -13,7 +13,7 @@ function toolDefinition(name, overrides = {}) {
     name, version: '1.0.0', description: `Read ${name}.`, resource: 'orders', operation: 'read',
     inputSchema: { type: 'object', properties: {}, required: [], additionalProperties: false },
     outputSchema: { type: 'object', properties: { total: { type: 'integer' } }, required: ['total'], additionalProperties: false },
-    requiredPermissions: ['menu:ACME_ORDERS:read'], riskLevel: 'low', hasSideEffect: false, requiresConfirmation: false,
+    requiredPermissions: ['menu:COMPANY_X_ORDERS:read'], riskLevel: 'low', hasSideEffect: false, requiresConfirmation: false,
     requiresApproval: false, connectorKey: 'business', timeoutMs: 5000, ...overrides
   };
 }
@@ -35,18 +35,18 @@ const stored = (definition, policies = [POLICY], isActive = true) => ({ ...defin
 const writeFlags = (writes) => writes.map((write) => [write.createDefinition, write.createPolicy]);
 
 describe('deploy-kit provisioning plan', () => {
-  const orders = toolDefinition('acme.orders.count');
-  const invoices = toolDefinition('acme.invoices.count');
+  const orders = toolDefinition('company-x.orders.count');
+  const invoices = toolDefinition('company-x.invoices.count');
 
   it('loads the bundle and the Tool definitions it references', () => {
     const bundle = loadBundle(writeBundle([{ definition: orders }, { definition: invoices }]));
-    assert.equal(bundle.customerId, 'customer-acme');
-    assert.deepEqual(bundle.tools.map((tool) => tool.definition.name), ['acme.orders.count', 'acme.invoices.count']);
+    assert.equal(bundle.customerId, 'company-x');
+    assert.deepEqual(bundle.tools.map((tool) => tool.definition.name), ['company-x.orders.count', 'company-x.invoices.count']);
   });
 
   it('rejects a Tool that is not read-only', () => {
     for (const overrides of [{ operation: 'update' }, { hasSideEffect: true }, { requiresConfirmation: true }, { requiresApproval: true }]) {
-      assert.throws(() => loadBundle(writeBundle([{ definition: toolDefinition('acme.orders.write', overrides) }])), /不是唯讀/);
+      assert.throws(() => loadBundle(writeBundle([{ definition: toolDefinition('company-x.orders.write', overrides) }])), /不是唯讀/);
     }
   });
 
@@ -62,7 +62,7 @@ describe('deploy-kit provisioning plan', () => {
   it('requires the bundle to match the host identity plan', () => {
     const bundle = loadBundle(writeBundle([{ definition: orders }]));
     assert.deepEqual(contextConflicts(bundle, CONTEXT), []);
-    assert.equal(contextConflicts(bundle, { ...CONTEXT, customerId: 'customer-globex' }).length, 1);
+    assert.equal(contextConflicts(bundle, { ...CONTEXT, customerId: 'company-y' }).length, 1);
   });
 
   it('creates what is missing and reports nothing to do when the database already matches (idempotent)', () => {

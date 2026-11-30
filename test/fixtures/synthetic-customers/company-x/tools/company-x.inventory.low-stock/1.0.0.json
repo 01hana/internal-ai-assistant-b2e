@@ -1,5 +1,5 @@
 {
-  "name": "acme.inventory.low-stock",
+  "name": "company-x.inventory.low-stock",
   "version": "1.0.0",
   "description": "（合成資料）查詢指定倉庫低於安全庫存的品項數。",
   "resource": "inventory",
@@ -45,12 +45,12 @@
     "additionalProperties": false
   },
   "requiredPermissions": [
-    "menu:ACME_INVENTORY:read"
+    "menu:COMPANY_X_INVENTORY:read"
   ],
   "riskLevel": "low",
   "hasSideEffect": false,
   "requiresConfirmation": false,
   "requiresApproval": false,
-  "connectorKey": "acme-inventory",
+  "connectorKey": "company-x-inventory",
   "timeoutMs": 3000
 }

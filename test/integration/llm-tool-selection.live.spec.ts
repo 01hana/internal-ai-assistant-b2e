@@ -17,7 +17,7 @@ describe('isolated real-model C01 selection; no Assistant Runtime or Connector',
     if (!/^sk-[A-Za-z0-9_-]{20,}$/.test(key) || !model || /placeholder|example|dummy/i.test(model)) {
       throw new Error('LIVE_LLM_TEST_CONFIGURATION_MISSING');
     }
-    const harness = await createFeature011DirectHarness(['customers/shinmone/capability-packs/shinmone-scm-local/1.0.0.json']);
+    const harness = await createFeature011DirectHarness(['test/fixtures/capability-packs/customer-a-work-orders.v1.json']);
     const descriptions: Record<string, string> = {
       'work-orders.monthly-new-count': 'Count new work orders for the current month through a configured Customer-local connector.',
       'work-orders.today-new-count': 'Count new work orders for the current server-local day.',
@@ -28,7 +28,7 @@ describe('isolated real-model C01 selection; no Assistant Runtime or Connector',
       const found = await resolve(toolKey, version, customerId);
       return found.resolved ? { resolved: { ...found.resolved,
         tool: { ...found.resolved.tool, description: descriptions[toolKey],
-          requiredPermissionScopes: ['menu:SCM_DASHBOARD:read'] } } } : found;
+          requiredPermissionScopes: ['menu:ERP_DASHBOARD:read'] } } } : found;
     });
     const config = { get: (name: string) => name === 'OPENAI_API_KEY' ? key : model } as ConfigService<EnvironmentVariables, true>;
     const provider = new OpenAiProvider(config);
@@ -52,9 +52,9 @@ describe('isolated real-model C01 selection; no Assistant Runtime or Connector',
     const selector = new LlmToolSelectionService(harness.registry,
       { ...harness.tools, isExecutableReadOnly: () => true } as never, harness.binding, llm,
       { append: async (event: unknown) => { auditEvents.push(event); } } as never);
-    const host = { customerId: 'customer-shinmone-scm-local', integrationId: 'shinmone-scm-assistant-local',
-      hostApp: 'shinmone-scm', organizationId: 'test-org', actorId: 'test-actor', roles: [],
-      permissionScopes: ['menu:SCM_DASHBOARD:read'], requestId: 'live-selection' };
+    const host = { customerId: 'customer-a', integrationId: 'integration-a',
+      hostApp: 'admin', organizationId: 'test-org', actorId: 'test-actor', roles: [],
+      permissionScopes: ['menu:ERP_DASHBOARD:read'], requestId: 'live-selection' };
     const questions = ['這個月新增多少張工單？', '本月開了幾張新工單？', '幫我統計本月新增的工單數量。'];
     const results = [];
     for (const [index, text] of questions.entries()) {

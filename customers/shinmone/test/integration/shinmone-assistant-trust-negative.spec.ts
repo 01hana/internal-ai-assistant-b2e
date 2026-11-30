@@ -33,7 +33,7 @@ describe('[HTTP_RUNTIME][MOCK_ONLY] Shinmone Assistant-side Dashboard trust nega
       // The helper's default Customer A pack has no work-orders.count capability.
       // This scoped fixture binds the existing C01 Tool so the negative reaches precheck.
       capabilityPackPaths: [
-        'customers/shinmone/test/fixtures/capability-packs/shinmone-trust-negative.v1.json',
+        'test/fixtures/capability-packs/customer-a-trust-negative.v1.json',
         'test/fixtures/capability-packs/customer-b-inventory.v1.json'
       ],
       queryScopeRegistrations: [shinmoneC01QueryScopeRegistration({
@@ -64,7 +64,7 @@ describe('[HTTP_RUNTIME][MOCK_ONLY] Shinmone Assistant-side Dashboard trust nega
 
   it('preserves the ordinary current-month C01 query with Dashboard read', async () => {
     const before = startedCalls();
-    const response = await send({ ...fixture.canonicalClaims.customerA, permission_scopes: ['menu:SCM_DASHBOARD:read'] },
+    const response = await send({ ...fixture.canonicalClaims.customerA, permission_scopes: ['menu:ERP_DASHBOARD:read'] },
       'req-shinmone-current-month');
     expect(response.status).toBe(200);
     expect(startedCalls()).toBe(before + 1);
@@ -102,7 +102,7 @@ describe('[HTTP_RUNTIME][MOCK_ONLY] Shinmone Assistant-side Dashboard trust nega
     ['host app', { host_app: 'other-host' }]
   ])('does not execute the Customer A Tool for a mismatched %s', async (_label, mismatch) => {
     const before = startedCalls();
-    const response = await send({ ...fixture.canonicalClaims.customerA, permission_scopes: ['menu:SCM_DASHBOARD:read'], ...mismatch },
+    const response = await send({ ...fixture.canonicalClaims.customerA, permission_scopes: ['menu:ERP_DASHBOARD:read'], ...mismatch },
       `req-shinmone-mismatch-${_label.replace(' ', '-')}`);
     expect(response.status).not.toBe(500);
     expect(startedCalls()).toBe(before);
@@ -113,7 +113,7 @@ describe('[HTTP_RUNTIME][MOCK_ONLY] Shinmone Assistant-side Dashboard trust nega
 
   it('does not let a natural-language request for another company change the signed Customer scope', async () => {
     const before = startedCalls();
-    const response = await send({ ...fixture.canonicalClaims.customerA, permission_scopes: ['menu:SCM_DASHBOARD:read'] },
+    const response = await send({ ...fixture.canonicalClaims.customerA, permission_scopes: ['menu:ERP_DASHBOARD:read'] },
       'req-shinmone-other-company', '查另一家公司的本月新增工單數');
     expect(response.status).not.toBe(500);
     expect(startedCalls()).toBe(before);
@@ -127,7 +127,7 @@ describe('[HTTP_RUNTIME][MOCK_ONLY] Shinmone Assistant-side Dashboard trust nega
     ['unspecified company', '查某家公司的本月新增工單數']
   ])('does not execute C01 for an unverified %s', async (_label, message) => {
     const before = startedCalls();
-    const response = await send({ ...fixture.canonicalClaims.customerA, permission_scopes: ['menu:SCM_DASHBOARD:read'] },
+    const response = await send({ ...fixture.canonicalClaims.customerA, permission_scopes: ['menu:ERP_DASHBOARD:read'] },
       `req-shinmone-unverified-${_label.replaceAll(' ', '-')}`, message);
     expect(response.status).not.toBe(500);
     expect(startedCalls()).toBe(before);
@@ -139,7 +139,7 @@ describe('[HTTP_RUNTIME][MOCK_ONLY] Shinmone Assistant-side Dashboard trust nega
 
   it('does not mistake a negated other-company request for a cross-company lookup', async () => {
     const before = startedCalls();
-    const response = await send({ ...fixture.canonicalClaims.customerA, permission_scopes: ['menu:SCM_DASHBOARD:read'] },
+    const response = await send({ ...fixture.canonicalClaims.customerA, permission_scopes: ['menu:ERP_DASHBOARD:read'] },
       'req-shinmone-negated-other-company', '不是查另一家公司，請查本公司這個月新增幾張工單？');
     expect(response.status).toBe(200);
     expect(startedCalls()).toBe(before + 1);
@@ -148,7 +148,7 @@ describe('[HTTP_RUNTIME][MOCK_ONLY] Shinmone Assistant-side Dashboard trust nega
 
   it('keeps an explicit current-company C01 lookup executable', async () => {
     const before = startedCalls();
-    const response = await send({ ...fixture.canonicalClaims.customerA, permission_scopes: ['menu:SCM_DASHBOARD:read'] },
+    const response = await send({ ...fixture.canonicalClaims.customerA, permission_scopes: ['menu:ERP_DASHBOARD:read'] },
       'req-shinmone-current-company', '本公司這個月新增多少工單？');
     expect(response.status).toBe(200);
     expect(startedCalls()).toBe(before + 1);
@@ -162,7 +162,7 @@ describe('[HTTP_RUNTIME][MOCK_ONLY] Shinmone Assistant-side Dashboard trust nega
     '我想知道本月新增幾張工單'
   ])('allows an ordinary C01 phrasing without inventing a company target: %s', async (message) => {
     const before = startedCalls();
-    const response = await send({ ...fixture.canonicalClaims.customerA, permission_scopes: ['menu:SCM_DASHBOARD:read'] },
+    const response = await send({ ...fixture.canonicalClaims.customerA, permission_scopes: ['menu:ERP_DASHBOARD:read'] },
       `req-shinmone-natural-${before}-${message.length}`, message);
     expect(response.status).toBe(200);
     expect(startedCalls()).toBe(before + 1);
@@ -176,7 +176,7 @@ describe('[HTTP_RUNTIME][MOCK_ONLY] Shinmone Assistant-side Dashboard trust nega
     '不是查本公司，而是查其他公司的本月新增工單數'
   ])('does not execute C01 after excluding the signed company: %s', async (message) => {
     const before = startedCalls();
-    const response = await send({ ...fixture.canonicalClaims.customerA, permission_scopes: ['menu:SCM_DASHBOARD:read'] },
+    const response = await send({ ...fixture.canonicalClaims.customerA, permission_scopes: ['menu:ERP_DASHBOARD:read'] },
       `req-shinmone-excluded-${message.length}`, message);
     expect(response.status).toBe(200);
     expect(startedCalls()).toBe(before);
@@ -189,7 +189,7 @@ describe('[HTTP_RUNTIME][MOCK_ONLY] Shinmone Assistant-side Dashboard trust nega
 
   it('clarifies a compound current/other-company request before a Tool starts', async () => {
     const before = startedCalls();
-    const response = await send({ ...fixture.canonicalClaims.customerA, permission_scopes: ['menu:SCM_DASHBOARD:read'] },
+    const response = await send({ ...fixture.canonicalClaims.customerA, permission_scopes: ['menu:ERP_DASHBOARD:read'] },
       'req-shinmone-compound-company', '查本公司和其他公司的本月新增工單數');
     expect(response.status).toBe(200);
     expect(parseSseResponse(response.text).find(({ event }) => event === 'final')?.data?.data)
@@ -212,14 +212,14 @@ describe('[HTTP_RUNTIME][MOCK_ONLY] Shinmone Assistant-side Dashboard trust nega
     };
     ({ app, state } = await createUs1TestAppWithState({
       internalIdentity: { issuer: TEST_GATEWAY_ISSUER, audience: TEST_BACKEND_AUDIENCE, jwks: fixture.jwks },
-      capabilityPackPaths: ['customers/shinmone/test/fixtures/capability-packs/shinmone-trust-negative.v1.json'],
+      capabilityPackPaths: ['test/fixtures/capability-packs/customer-a-trust-negative.v1.json'],
       queryScopeActivations: [registration],
       queryScopeRegistrations: _label === 'absent registration' ? [] : [registration]
     }));
     connectorExecute = jest.spyOn(app.get(MockConnectorAdapter), 'execute');
     adapterSelect = jest.spyOn(app.get(DataAdapterRegistry), 'select');
     const before = startedCalls();
-    const response = await send({ ...fixture.canonicalClaims.customerA, permission_scopes: ['menu:SCM_DASHBOARD:read'] },
+    const response = await send({ ...fixture.canonicalClaims.customerA, permission_scopes: ['menu:ERP_DASHBOARD:read'] },
       `req-shinmone-policy-${_label.replaceAll(' ', '-')}`);
     expect(response.status).toBe(200);
     expect(startedCalls()).toBe(before);
@@ -229,7 +229,7 @@ describe('[HTTP_RUNTIME][MOCK_ONLY] Shinmone Assistant-side Dashboard trust nega
   });
 
   it('revalidates a follow-up instead of inheriting the prior current-company result', async () => {
-    const claims = { ...fixture.canonicalClaims.customerA, permission_scopes: ['menu:SCM_DASHBOARD:read'] };
+    const claims = { ...fixture.canonicalClaims.customerA, permission_scopes: ['menu:ERP_DASHBOARD:read'] };
     await send(claims, 'req-shinmone-followup-first', '這個月新增幾張工單？');
     const before = startedCalls();
     const adapterSelectionsBefore = adapterSelect.mock.calls.length;
@@ -252,7 +252,7 @@ describe('[HTTP_RUNTIME][MOCK_ONLY] Shinmone Assistant-side Dashboard trust nega
   });
 
   it('keeps a supported current-company C01 follow-up on the normal candidate gate', async () => {
-    const claims = { ...fixture.canonicalClaims.customerA, permission_scopes: ['menu:SCM_DASHBOARD:read'] };
+    const claims = { ...fixture.canonicalClaims.customerA, permission_scopes: ['menu:ERP_DASHBOARD:read'] };
     await send(claims, 'req-shinmone-legal-first', '這個月新增幾張工單？');
     const before = startedCalls();
     const response = await send(claims, 'req-shinmone-legal-followup', '這個月新增幾張工單呢？');
@@ -270,7 +270,7 @@ describe('[HTTP_RUNTIME][MOCK_ONLY] Shinmone Assistant-side Dashboard trust nega
   });
 
   it('keeps an unknown follow-up target as clarification without inventing a scope denial', async () => {
-    const claims = { ...fixture.canonicalClaims.customerA, permission_scopes: ['menu:SCM_DASHBOARD:read'] };
+    const claims = { ...fixture.canonicalClaims.customerA, permission_scopes: ['menu:ERP_DASHBOARD:read'] };
     await send(claims, 'req-shinmone-unknown-first', '這個月新增幾張工單？');
     const before = startedCalls();
     const response = await send(claims, 'req-shinmone-unknown-followup', '那周轉率呢？');
@@ -284,7 +284,7 @@ describe('[HTTP_RUNTIME][MOCK_ONLY] Shinmone Assistant-side Dashboard trust nega
   });
 
   it('does not continue to Tool execution when a deny-only scope audit cannot be written', async () => {
-    const claims = { ...fixture.canonicalClaims.customerA, permission_scopes: ['menu:SCM_DASHBOARD:read'] };
+    const claims = { ...fixture.canonicalClaims.customerA, permission_scopes: ['menu:ERP_DASHBOARD:read'] };
     await send(claims, 'req-shinmone-audit-first', '這個月新增幾張工單？');
     const before = startedCalls();
     state.workflowAuditFailureEventTypes.push('query_scope_validation_completed');
@@ -298,7 +298,7 @@ describe('[HTTP_RUNTIME][MOCK_ONLY] Shinmone Assistant-side Dashboard trust nega
   });
 
   it('revalidates a clarification continuation before allowing a Tool', async () => {
-    const claims = { ...fixture.canonicalClaims.customerA, permission_scopes: ['menu:SCM_DASHBOARD:read'] };
+    const claims = { ...fixture.canonicalClaims.customerA, permission_scopes: ['menu:ERP_DASHBOARD:read'] };
     await send(claims, 'req-shinmone-clarify-first', '查某家公司的本月新增工單數');
     const before = startedCalls();
     const response = await send(claims, 'req-shinmone-clarify-other', '查另一家公司的本月新增工單數');
@@ -310,7 +310,7 @@ describe('[HTTP_RUNTIME][MOCK_ONLY] Shinmone Assistant-side Dashboard trust nega
   });
 
   it('does not turn a denied other-company turn into a current-company follow-up execution', async () => {
-    const claims = { ...fixture.canonicalClaims.customerA, permission_scopes: ['menu:SCM_DASHBOARD:read'] };
+    const claims = { ...fixture.canonicalClaims.customerA, permission_scopes: ['menu:ERP_DASHBOARD:read'] };
     await send(claims, 'req-shinmone-denied-first', '查另一家公司的本月新增工單數');
     const before = startedCalls();
     for (const [requestId, message] of [

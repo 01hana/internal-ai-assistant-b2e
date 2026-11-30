@@ -140,8 +140,8 @@ describe('Feature 009 Shinmone reference fixture vertical slice', () => {
         if (token !== nativeAccessToken) throw new Error('Unexpected synthetic native token.');
         return {
           body: menuDetailResponse([
-            menu({ MenuID: 'SCM_DASHBOARD', Category: '首頁看板', MenuNode: [node({ MenuName: '首頁看板', ProgramPath: '/dashboard' })] }),
-            menu({ MenuID: 'SCM_ORDERS', Category: '工單總表', MenuNode: [node({ MenuName: '工單總表', ProgramPath: '/orders' })] })
+            menu({ MenuID: 'ERP_DASHBOARD', Category: '首頁看板', MenuNode: [node({ MenuName: '首頁看板', ProgramPath: '/dashboard' })] }),
+            menu({ MenuID: 'ERP_ORDERS', Category: '工單總表', MenuNode: [node({ MenuName: '工單總表', ProgramPath: '/orders' })] })
           ])
         };
       }) })
@@ -168,7 +168,7 @@ describe('Feature 009 Shinmone reference fixture vertical slice', () => {
           ...centralEnvironment(privateKeyPath, centralJwk, (runtimeServer.address() as AddressInfo).port),
           ASSISTANT_LLM_TOOL_SELECTION_ENABLED: 'false',
           ASSISTANT_CAPABILITY_PACK_PATHS_JSON: JSON.stringify([
-            resolve('customers/shinmone/test/fixtures/capability-packs/shinmone-reference-vertical.v1.json')
+            resolve('test/fixtures/capability-packs/customer-a-work-orders.v1.json')
           ]),
           ASSISTANT_PRODUCTIZED_ADAPTER_BINDINGS_JSON: JSON.stringify([shinmoneAdapterBinding({
             integrationId: 'integration-a', hostApp: 'admin'
@@ -312,7 +312,7 @@ describe('Feature 009 Shinmone reference fixture vertical slice', () => {
         ]);
         expect(toolCall).toMatchObject({
           toolName: 'work-orders.monthly-new-count', toolVersion: '1.0.0', status: 'success', executionStatus: 'executed',
-          permissionResult: { scopes: ['menu:SCM_DASHBOARD:read', 'menu:SCM_ORDERS:read'] },
+          permissionResult: { scopes: ['menu:ERP_DASHBOARD:read', 'menu:ERP_ORDERS:read'] },
           outputSummary: {
             canonicalToolKey: 'work-orders.monthly-new-count', schemaVersion: '1.0.0',
             fieldPaths: ['count', 'metricKey', 'period'], fieldCount: 3,

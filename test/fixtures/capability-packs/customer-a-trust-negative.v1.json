@@ -1,6 +1,6 @@
 {
   "version": "1",
-  "packId": "shinmone-trust-negative",
+  "packId": "customer-a-trust-negative",
   "packVersion": "1.0.0",
   "customerId": "customer-a",
   "integrationId": "integration-erp",

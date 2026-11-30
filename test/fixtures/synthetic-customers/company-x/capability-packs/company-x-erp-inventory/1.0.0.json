@@ -1,11 +1,11 @@
 {
   "version": "1",
-  "packId": "acme-erp-inventory",
+  "packId": "company-x-erp-inventory",
   "packVersion": "1.0.0",
-  "customerId": "customer-acme",
-  "integrationId": "acme-erp-assistant",
+  "customerId": "company-x",
+  "integrationId": "company-x-erp-assistant",
   "hostApps": [
-    "acme-erp"
+    "company-x-erp"
   ],
   "active": true,
   "capabilities": [
@@ -80,7 +80,7 @@
       "semanticConstraints": [],
       "target": {
         "kind": "TOOL",
-        "toolKey": "acme.inventory.low-stock",
+        "toolKey": "company-x.inventory.low-stock",
         "toolVersion": "1.0.0"
       },
       "mappings": [

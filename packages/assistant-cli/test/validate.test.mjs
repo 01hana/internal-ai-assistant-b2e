@@ -8,18 +8,18 @@ import { after, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import cli from '../dist/packages/assistant-cli/src/index.js';
 
-// Runs against the built CLI (`npm run build` first). Each case copies the synthetic customer-acme repo,
+// Runs against the built CLI (`npm run build` first). Each case copies the synthetic company-x repo,
 // breaks exactly one thing and checks the reported file, JSON pointer and code.
 
 const { validateProject } = cli;
 const PACKAGE = join(dirname(fileURLToPath(import.meta.url)), '..');
 const REPO = join(PACKAGE, '..', '..');
-const ACME = join(REPO, 'test/fixtures/synthetic-customers/customer-acme');
+const COMPANY_X = join(REPO, 'test/fixtures/synthetic-customers/company-x');
 const MAIN = join(PACKAGE, 'dist/packages/assistant-cli/src/main.js');
-const TOOL = 'tools/acme.inventory.low-stock/1.0.0.json';
-const PACK = 'capability-packs/acme-erp-inventory/1.0.0.json';
+const TOOL = 'tools/company-x.inventory.low-stock/1.0.0.json';
+const PACK = 'capability-packs/company-x-erp-inventory/1.0.0.json';
 const EXPERIENCE = 'assistant-experience/1.0.0.json';
-const MANIFEST = 'connector/manifests/acme-inventory.manifest.json';
+const MANIFEST = 'connector/manifests/company-x-inventory.manifest.json';
 const PROFILE = 'deploy/demo/deploy-profile.json';
 const BUNDLE = 'provision/demo.json';
 
@@ -27,9 +27,9 @@ const workspace = mkdtempSync(join(tmpdir(), 'assistant-cli-test-'));
 after(() => rmSync(workspace, { recursive: true, force: true }));
 let copies = 0;
 
-function acmeCopy() {
-  const directory = join(workspace, `acme-${copies++}`);
-  cpSync(ACME, directory, { recursive: true });
+function companyXCopy() {
+  const directory = join(workspace, `company-x-${copies++}`);
+  cpSync(COMPANY_X, directory, { recursive: true });
   return directory;
 }
 
@@ -40,7 +40,7 @@ function edit(directory, file, change) {
 }
 
 async function expectFinding(change, expected) {
-  const directory = acmeCopy();
+  const directory = companyXCopy();
   change(directory);
   const report = await validateProject(directory);
   assert.equal(report.ok, false);
@@ -51,7 +51,7 @@ async function expectFinding(change, expected) {
 
 describe('assistant validate: valid repos', () => {
   it('accepts the synthetic customer', async () => {
-    const report = await validateProject(ACME);
+    const report = await validateProject(COMPANY_X);
     assert.deepEqual(report.diagnostics, []);
     assert.equal(report.ok, true);
     assert.equal(report.files.tools, 1);
@@ -102,15 +102,15 @@ describe('assistant validate: environment cross-checks', () => {
   const cases = [
     ['environment without a bundle', (d) => renameSync(join(d, BUNDLE), join(d, 'provision/staging.json')),
       { file: PROFILE, pointer: '', code: 'PROFILE_BUNDLE_MISSING' }],
-    ['profile context that differs from the bundle', (d) => edit(d, PROFILE, (v) => { v.context.hostApp = 'acme-crm'; }),
+    ['profile context that differs from the bundle', (d) => edit(d, PROFILE, (v) => { v.context.hostApp = 'company-x-crm'; }),
       { file: PROFILE, pointer: '/context/hostApp', code: 'CONTEXT_MISMATCH' }],
     ['profile operations that differ from the bundle', (d) => edit(d, PROFILE, (v) => { v.connector.operations[0].version = '2.0.0'; }),
       { file: PROFILE, pointer: '/connector/operations', code: 'OPERATIONS_MISMATCH' }],
     ['profile manifest file that does not exist', (d) => edit(d, PROFILE, (v) => { v.connector.manifestFiles[0] = '/app/integration/other.manifest.json'; }),
       { file: PROFILE, pointer: '/connector/manifestFiles/0', code: 'MANIFEST_MISSING' }],
-    ['manifest credential profile the profile does not provide', (d) => edit(d, PROFILE, (v) => { v.connector.credentialProfiles[0].credentialProfileRef = 'acme-other-v1'; }),
+    ['manifest credential profile the profile does not provide', (d) => edit(d, PROFILE, (v) => { v.connector.credentialProfiles[0].credentialProfileRef = 'company-x-other-v1'; }),
       { file: MANIFEST, pointer: '/operations/0/credentialProfileRef', code: 'CREDENTIAL_PROFILE_UNKNOWN' }],
-    ['tool on a different connector', (d) => edit(d, TOOL, (v) => { v.connectorKey = 'acme-finance'; }),
+    ['tool on a different connector', (d) => edit(d, TOOL, (v) => { v.connectorKey = 'company-x-finance'; }),
       { file: TOOL, pointer: '/connectorKey', code: 'TOOL_CONNECTOR_MISMATCH' }],
     ['active pack source that does not exist', (d) => edit(d, PROFILE, (v) => { v.core.capabilityPacks[0].source = 'capability-packs/missing/1.0.0.json'; }),
       { file: PROFILE, pointer: '/core/capabilityPacks/0/source', code: 'PACK_SOURCE_INVALID' }],
@@ -124,13 +124,13 @@ describe('assistant command', () => {
   const run = (...args) => spawnSync(process.execPath, [MAIN, ...args], { encoding: 'utf8' });
 
   it('exits 0 for a valid repo', () => {
-    const result = run('validate', ACME);
+    const result = run('validate', COMPANY_X);
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /通過/);
   });
 
   it('prints `<file>:<pointer> <code> <message>` and exits 1 on errors', () => {
-    const directory = acmeCopy();
+    const directory = companyXCopy();
     edit(directory, PACK, (v) => { v.bindings[0].target.toolVersion = '9.9.9'; });
     const result = run('validate', directory);
     assert.equal(result.status, 1);
@@ -138,8 +138,8 @@ describe('assistant command', () => {
   });
 
   it('writes a machine-readable report with --json', () => {
-    const directory = acmeCopy();
-    edit(directory, PROFILE, (v) => { v.context.hostApp = 'acme-crm'; });
+    const directory = companyXCopy();
+    edit(directory, PROFILE, (v) => { v.context.hostApp = 'company-x-crm'; });
     const result = run('validate', directory, '--json');
     assert.equal(result.status, 1);
     const report = JSON.parse(result.stdout);
@@ -149,7 +149,7 @@ describe('assistant command', () => {
 
   it('exits 2 on a usage error', () => {
     assert.equal(run('deploy').status, 2);
-    assert.equal(run('validate', ACME, '--unknown').status, 2);
+    assert.equal(run('validate', COMPANY_X, '--unknown').status, 2);
   });
 
   it('never loads Nest, Prisma or the database client', () => {

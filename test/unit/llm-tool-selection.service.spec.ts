@@ -5,12 +5,29 @@ import { RuleBasedQueryUnderstandingPipeline } from '../../src/query-understandi
 import { DefaultTokenizerAdapter } from '../../src/query-understanding/default-tokenizer.adapter';
 import type { ToolResultPolicyResolution } from '../../src/tools/tool-registry.types';
 import { RiskLevel, ToolOperation } from '../../src/generated/prisma/enums';
-import { demoMetricNames, demoPeriods, demoToolOutputSchemaFor } from '../../customers/shinmone/test/support/shinmone-kpistats-demo.fixture';
 
-const pack = 'customers/shinmone/capability-packs/shinmone-scm-local/1.0.0.json';
-const host = { customerId: 'customer-shinmone-scm-local', integrationId: 'shinmone-scm-assistant-local',
-  hostApp: 'shinmone-scm', organizationId: 'org', actorId: 'actor', roles: [],
-  permissionScopes: ['menu:SCM_DASHBOARD:read'], requestId: 'request' };
+const pack = 'test/fixtures/capability-packs/customer-a-work-orders.v1.json';
+const host = { customerId: 'customer-a', integrationId: 'integration-a',
+  hostApp: 'admin', organizationId: 'org', actorId: 'actor', roles: [],
+  permissionScopes: ['menu:ERP_DASHBOARD:read'], requestId: 'request' };
+// Synthetic dashboard: one capability with three period bindings, each a Tool with the same described metrics.
+const dashboardPeriods = [
+  { suffix: 'today', label: 'today' }, { suffix: 'weekly', label: 'thisWeek' }, { suffix: 'monthly', label: 'thisMonth' }
+] as const;
+const dashboardMetrics = { OpenTickets: '未結案件數', ResolvedTickets: '已結案件數', ResolutionRate: '結案率' } as const;
+const dashboardOutputSchema = (period: string) => ({
+  type: 'object', additionalProperties: false, required: ['Data'], properties: {
+    Data: { type: 'object', additionalProperties: false, required: [...Object.keys(dashboardMetrics), 'Period'], properties: {
+      ...Object.fromEntries(Object.entries(dashboardMetrics).map(([name, description]) => [name, { type: 'number', description }])),
+      Period: { type: 'string', enum: [period], description: '本次統計期間' }
+    } }
+  },
+  'x-assistant-result-policy': {
+    version: '1', allowedFieldPaths: ['Data', 'Data.Period'], deniedFieldPaths: [], permissionMasks: [],
+    limits: { maxDepth: 4, maxItems: 100, maxStringLength: 512, maxTotalBytes: 16 * 1024 },
+    evidenceSafeProvenanceFields: ['Data.Period']
+  }
+});
 const input = (text: string, override = {}) => ({ text, requestId: 'request', sessionId: 'session',
   messageId: 'message', host: { ...host, ...override }, identity: {} as never });
 const choice = (extra = {}) => JSON.stringify({ decision: 'select', toolKey: 'work-orders.monthly-new-count',
@@ -23,7 +40,7 @@ describe('LLM Tool Selection with an existing scoped C01 catalog', () => {
     harness.tools.resolveExactToolForCustomer.mockImplementation(async (key: string, version: string, customerId: string) => {
       const found = await resolve(key, version, customerId);
       return found.resolved ? { resolved: { ...found.resolved,
-        tool: { ...found.resolved.tool, requiredPermissionScopes: ['menu:SCM_DASHBOARD:read'] } } } : found;
+        tool: { ...found.resolved.tool, requiredPermissionScopes: ['menu:ERP_DASHBOARD:read'] } } } : found;
     });
     const generateAnswer = jest.fn(async (_prompt: { messages: { content: string }[] }) => ({ content: await answer, finishReason: 'stop',
       metadata: { provider: 'stub', model: 'stub', fallbackUsed: false } }));
@@ -65,20 +82,20 @@ describe('LLM Tool Selection with an existing scoped C01 catalog', () => {
     expect(generateAnswer).not.toHaveBeenCalled();
   });
 
-  it('uses the six approved schema metrics from one scoped synthetic Dashboard capability', async () => {
-    const additionalTools = Object.fromEntries(demoPeriods.map((period) => {
-      const key = `demo.shinmone.kpistats.${period.suffix}`;
+  it('describes the schema metrics of one scoped synthetic Dashboard capability across its periods', async () => {
+    const additionalTools = Object.fromEntries(dashboardPeriods.map((period) => {
+      const key = `synthetic.dashboard.period.${period.suffix}`;
       return [key, { customerId: 'customer-a', tool: {
         id: key, key, name: key, version: '1.0.0', description: '合成儀表板統計',
         operation: ToolOperation.read, riskLevel: RiskLevel.low, active: true,
         connectorKey: 'synthetic', timeoutMs: 1000, requiredPermissionScopes: ['dashboard:read'],
         inputSchema: { type: 'object', properties: {}, required: [], additionalProperties: false },
-        outputSchema: demoToolOutputSchemaFor(period.wire),
+        outputSchema: dashboardOutputSchema(period.label),
         hasSideEffect: false, requiresConfirmation: false, requiresApproval: false
       } }];
     }));
     const harness = await createFeature011DirectHarness(
-      ['customers/shinmone/test/fixtures/capability-packs/shinmone-kpistats-demo.v1.json'], { additionalTools });
+      ['test/fixtures/capability-packs/customer-a-dashboard-periods.v1.json'], { additionalTools });
     const service = new LlmToolSelectionService(harness.registry,
       { ...harness.tools, isExecutableReadOnly: () => true } as never, harness.binding,
       { generateAnswer: jest.fn() } as never, { append: jest.fn() } as never);
@@ -89,11 +106,7 @@ describe('LLM Tool Selection with an existing scoped C01 catalog', () => {
     expect(new Set(available.map((entry) => entry.label)).size).toBe(available.length);
     expect(available.some((entry) => ['今天', '本週', '本月'].every((period) => entry.periods.includes(period)))).toBe(true);
     const description = JSON.stringify(available);
-    for (const metric of demoMetricNames) expect(description).toContain(metric === 'AvgCompletionRate' ? '完工率' : {
-      NewOrders: '新增工單統計', CompletedOrders: '完工工單統計',
-      InProductionOrders: '生產中工單統計', OverdueOrders: '逾期工單統計',
-      TodayShipments: '出貨工單統計'
-    }[metric]);
+    for (const metric of Object.values(dashboardMetrics)) expect(description).toContain(metric);
     expect(description).toContain('今天');
     expect(description).toContain('本週');
     expect(description).toContain('本月');
@@ -101,7 +114,7 @@ describe('LLM Tool Selection with an existing scoped C01 catalog', () => {
     expect(await service.describeAvailable({ ...scoped, integrationId: 'integration-other' })).toEqual([]);
     const active = harness.tools.resolveExactToolForCustomer.getMockImplementation()!;
     harness.tools.resolveExactToolForCustomer.mockImplementation(async (key: string, version: string, customerId: string) =>
-      key === 'demo.shinmone.kpistats.weekly'
+      key === 'synthetic.dashboard.period.weekly'
         ? { deniedReason: 'customer_policy_denied' } : active(key, version, customerId));
     const withoutWeekly = JSON.stringify(await service.describeAvailable(scoped));
     expect(withoutWeekly).not.toContain('本週');

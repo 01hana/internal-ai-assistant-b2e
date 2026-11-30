@@ -24,7 +24,17 @@ import {
   ProductizedBusinessConnectorTransportService
 } from '../../src/connectors/productized-business/productized-business-connector.module';
 import { PRODUCTIZED_DATA_ADAPTER_REGISTRATIONS } from '../../src/connectors/productized-business/productized-adapter-binding.registry';
-import { shinmoneAdapterBinding } from '../../customers/shinmone/test/support/shinmone-reference.fixture';
+
+const workOrdersAdapterBinding = () => ({
+  version: '1', active: true,
+  customerId: 'customer-a', integrationId: 'integration-erp', hostApp: 'erp',
+  connectorKey: 'business', connectorInstanceId: 'erp-connector-1',
+  operations: [
+    { key: 'work-orders.monthly-new-count', version: '1.0.0' },
+    { key: 'work-orders.today-new-count', version: '1.0.0' },
+    { key: 'work-orders.weekly-new-count', version: '1.0.0' }
+  ]
+});
 
 describe('ConnectorsModule', () => {
   const originalProductizedBindings = process.env.ASSISTANT_PRODUCTIZED_ADAPTER_BINDINGS_JSON;
@@ -95,7 +105,7 @@ describe('ConnectorsModule', () => {
   });
 
   it('composes the exact reference binding without synthetic mock registrations', async () => {
-    process.env.ASSISTANT_PRODUCTIZED_ADAPTER_BINDINGS_JSON = JSON.stringify([shinmoneAdapterBinding()]);
+    process.env.ASSISTANT_PRODUCTIZED_ADAPTER_BINDINGS_JSON = JSON.stringify([workOrdersAdapterBinding()]);
     const transport = {
       executionConstraints: jest.fn(() => ({ ok: true, maxTransportMs: 4500, productionReady: true })),
       invoke: jest.fn()

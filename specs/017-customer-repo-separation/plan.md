@@ -18,7 +18,7 @@
 ## Constitution Check
 
 - **C1 可維護架構**：客戶差異只存在客戶 repo 的 connector、設定與 provisioning bundle；核心以守門測試確認沒有客戶專屬內容（D12）。
-- **C2 測試與隔離**：被移走的新模測試都依 D11 對照表重新落地；跨客戶隔離改用兩個合成客戶（`customer-acme`、`customer-globex`），刻意使用相同的 `organizationId`、`actorId`、`hostApp`。
+- **C2 測試與隔離**：被移走的新模測試都依 D11 對照表重新落地；跨客戶隔離改用兩個合成客戶（`company-x`、`company-y`），刻意使用相同的 `organizationId`、`actorId`、`hostApp`。
 - **C3 Trusted Identity**：Gateway、Identity Bridge、internal JWT 的驗證邏輯不變；新模的 IDX credential provider 只是搬位置。
 - **C4 API 一致性**：connector-sdk、integration 進入點、Tool 定義、provisioning bundle、映像入口都納入 semver 相容性政策（D7）。
 - **C6 稽核**：不改 audit 行為；Demo 切換的回歸比對包含 audit 事件類型。
@@ -30,7 +30,7 @@
 | 0 | 基線；connector-sdk 公開入口；integration 進入點與基底映像；新模 integration 與其測試改用 SDK（仍在核心 repo） | Gate 0：runtime 全部測試、SDK 邊界架構測試、新模映像用新入口啟動 `/ready` 通過 |
 | 1 | Tool 定義、provisioning bundle、deploy profile 的 JSON Schema；通用版 provisioning；deploy-kit 與 `prepare-delivery` | Gate 1：deploy-kit 測試、新模設定資料測試、以新模產生交付目錄、`provision.mjs check` 實際連到本機測試資料庫 |
 | 2 | `assistant-cli validate` | Gate 2：以合成客戶與新模現有檔案驗證，故意寫錯時回報正確 |
-| 3 | 合成客戶 fixture 與 `examples/connector-acme`；`seed.ts` 移除新模 Tool；核心測試改用合成客戶；D11 中「核心合成客戶測試」的改寫；本機開發工具改用合成客戶 | Gate 3：全套測試、跨客戶隔離測試、`examples/connector-acme` 只用 tarball 建置成功 |
+| 3 | 合成客戶 fixture 與 `examples/connector-company-x`；`seed.ts` 移除新模 Tool；核心測試改用合成客戶；D11 中「核心合成客戶測試」的改寫；本機開發工具改用合成客戶 | Gate 3：全套測試、跨客戶隔離測試、`examples/connector-company-x` 只用 tarball 建置成功 |
 | 4 | 發布流程、相容性政策、CHANGELOG；發布 `1.0.0` | Gate 4：乾淨環境只用 GitHub 帳號取得全部產物 |
 | 5 | 建立新模 repo；Demo 主機切換與回歸比對；從核心移除新模；守門測試；文件 | Gate 5：spec 的 SC-001～SC-005 |
 
