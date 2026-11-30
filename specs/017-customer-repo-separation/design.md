@@ -1,0 +1,210 @@
+# Design: Feature 017 — Customer Repo Separation
+
+**Spec**: [`spec.md`](./spec.md)　**Plan**: [`plan.md`](./plan.md)
+
+## 0. Reuse Inventory
+
+| 需要 | 沿用 |
+| --- | --- |
+| Connector 的啟動與註冊 | `createCustomerConnectorRuntimeApplication`（`apps/customer-connector-runtime/src/main.ts`）；新模 `createShinmoneRuntimeIntegration` 的回傳形狀就是 integration 進入點的合約 |
+| Connector 合約型別 | `@internal-ai-assistant/connector-runtime-contract`（manifest 型別與驗證、wire、limits、errors、service-auth） |
+| 身份合約 | `@internal-ai-assistant/internal-identity-contract` |
+| Capability Pack 驗證 | `capability-pack.parser.ts` |
+| 公司範圍規則驗證 | `query-scope-config.ts`、`company-scope.policy.ts` |
+| 體驗設定驗證 | `assistant-experience.parser.ts`、`assistant-experience.validator.ts`（013 的交叉驗證） |
+| Connector manifest 驗證 | `operation-manifest.registry.ts`、`closed-json-schema.validator.ts`、`request-profile.registry.ts` |
+| 正式環境 provisioning | `deploy/demo/provision/provision.cjs`（Customer、IntegrationBinding、TrustProfile、Gateway 簽章金鑰、ToolDefinition、CustomerToolPolicy；先檢查衝突再寫入） |
+| 體驗設定 provisioning | `provision-assistant-experience.cli`（Core 映像內） |
+| 部署流程 | `deploy/demo/` 的 `deploy.sh`（含 rollout）、`host-init.sh`、`host-inspect.sh`、compose、env 範本 |
+| IDX 身份與權限投影 | `src/idx/`、Identity Bridge 的 IDX transport。屬於宿主平台（IdeaXpress）層級，不是新模專屬，留在核心 |
+| 合成客戶的基礎 | `feature009-customer-b-portability`、mock adapters、`test/fixtures/idx-semantic.vectors` |
+
+## D1. 產物與 repo 結構
+
+**核心 repo 發布的產物（同一個產品版本號）**
+
+| 產物 | 種類 | 來源 |
+| --- | --- | --- |
+| `assistant-core` | 映像 | 根目錄 `Dockerfile` |
+| `assistant-gateway` | 映像 | `apps/gateway` |
+| `assistant-identity-bridge` | 映像 | `apps/identity-bridge` |
+| `assistant-connector-runtime` | 映像（基底） | `apps/customer-connector-runtime`，不含任何 integration |
+| `@internal-ai-assistant/connector-sdk` | npm | Connector Runtime 的公開入口（D2） |
+| `@internal-ai-assistant/connector-runtime-contract` | npm | 既有套件 |
+| `@internal-ai-assistant/internal-identity-contract` | npm | 既有套件 |
+| `@internal-ai-assistant/assistant-cli` | npm | `packages/assistant-cli`（D5） |
+| `@internal-ai-assistant/deploy-kit` | npm | `packages/deploy-kit`（D6） |
+| JSON Schema | 隨 `assistant-cli` 發布 | Pack、query-scope、assistant-experience、Tool 定義、provisioning bundle、Connector manifest |
+
+**新模 repo `assistant-customer-shinmone`**
+
+```
+assistant.config.json            customerId／integrationId／hostApp（各環境）、鎖定的產品版本
+tools/<name>/<version>.json      Tool 定義（D4）
+capability-packs/  query-scope/  assistant-experience/   原 customers/shinmone/ 的同名目錄
+provision/<environment>.json     provisioning bundle（D4）
+connector/
+  src/                           原 integrations/shinmone/*.ts，改 import connector-sdk
+  manifests/                     原 *.manifest.json
+  test/                          原 apps/customer-connector-runtime/test/integrations/shinmone-*.spec.ts
+  Dockerfile                     FROM assistant-connector-runtime:<版本>
+deploy/demo/                     compose override、env（不含秘密）、host-config 的新模值
+docs/                            原 customers/shinmone/docs/
+test/                            只依賴已發布產物的資料測試（D11）
+.npmrc                           指向 npm.pkg.github.com（只放 registry，不放 token）
+```
+
+## D2. Connector SDK 與 integration 進入點
+
+- 在 `apps/customer-connector-runtime/src/sdk/index.ts` 建立唯一的公開入口，只匯出新模 integration 與其測試實際用到的介面：
+  - credentials：`CredentialProvider`、`CredentialProfileConfiguration`、`executionScopedCredentialMaterial`；
+  - bindings：`BindingRevocationReason`、bootstrap provider 介面；
+  - manifest：`MappedReadRequest`；
+  - 啟動：`createCustomerConnectorRuntimeApplication`；
+  - 測試輔助（`@internal-ai-assistant/connector-sdk/testing`）：`OperationManifestRegistry`、`RequestProfileRegistry`、`CredentialProfileRegistry`、response extractor、bounded JSON、readiness、runtime 環境 fixture。
+- 套件發布 Connector Runtime 的整份 `dist`，但 `package.json` 的 `exports` 只開放 `.` 與 `./testing`。其他路徑一律無法 import。
+- **Integration 進入點合約**：客戶映像的 `/app/integration/index.js` 匯出
+
+  ```ts
+  createIntegration(environment): {
+    bootstrapProviders, credentialProviders, credentialStrategies,
+    credentialProfiles, manifestFiles   // manifestFiles 為相對 /app/integration 的路徑
+  }
+  ```
+
+  與現在的 `createShinmoneRuntimeIntegration` 形狀相同。新模 `production.main.ts` 裡的 tool mode 與設定比對，改寫進新模的 `createIntegration`。
+- 基底映像的入口 `dist/sdk/bootstrap.js` 依序做三件事：載入 `/app/integration/index.js`；確認 `CONNECTOR_MANIFEST_FILES`、`CONNECTOR_CREDENTIAL_PROFILES_JSON` 與 integration 的宣告一致；呼叫 `createCustomerConnectorRuntimeApplication`。任何一步失敗都以非 0 結束並寫出原因（fail closed）。
+- `connector-sdk` 在客戶 repo 是 `peerDependency`。客戶映像以 `npm ci --omit=dev --omit=peer` 安裝 integration 自己的相依套件，確保執行時只有基底映像那一份 SDK。
+- SDK 與 runtime 合約的版本關係：SDK 的 major 版本等於產品 major。Connector 啟動時會檢查 integration 宣告的 SDK 範圍，不相符就拒絕啟動。
+
+## D3. 基底映像與客戶映像
+
+- 基底映像：移除 `COPY apps/customer-connector-runtime/integrations`，CMD 改為 `node dist/sdk/bootstrap.js`。`/app/integration` 不存在時拒絕啟動。
+- 客戶映像（新模 `connector/Dockerfile`）：
+
+  ```dockerfile
+  FROM ghcr.io/<owner>/assistant-connector-runtime:<版本>
+  COPY --chown=node:node connector/package*.json /app/integration/
+  RUN cd /app/integration && npm ci --omit=dev --omit=peer
+  COPY --chown=node:node connector/dist/ connector/manifests/ /app/integration/
+  ```
+
+- 健康檢查沿用基底映像的 `/ready`（`productionReady: true`）。
+- compose 的 connector 服務：映像名稱與 tool mode 等新模的值，改由客戶 repo 的 compose override 提供（D6）。
+
+## D4. Tool 定義與 provisioning bundle
+
+- **Tool 定義檔**沿用現有 `tool-catalog.json` 的單筆格式（`name`、`version`、`description`、`resource`、`operation`、`inputSchema`、`outputSchema`、discovery metadata），一個檔案一個 Tool 版本。JSON Schema 規定 `operation` 只能是唯讀（`read`）。
+- **Provisioning bundle**（`provision/<environment>.json`）：customer／integration／hostApp、TrustProfile 參數、要登錄的 Tool 清單（引用 `tools/` 的檔案）、CustomerToolPolicy（Tool、角色或權限範圍、啟用狀態）。現在寫死在 `deploy.sh` 環境變數與 `provision.cjs` 的值，都改由 bundle 提供。
+- `provision.cjs` 搬進 deploy-kit（D6），並改成通用版：
+  - 讀 bundle 與 Tool 定義檔，先以 JSON Schema 驗證；
+  - 同名同版本且內容相同 → 不變更；內容不同 → 拒絕（以內容 checksum 比較，與 013 的 `experienceChecksum` 作法相同）；非唯讀 → 拒絕；
+  - 保留既有行為：所有衝突先檢查再寫入、`check`／`prepare`／`activate-key` 三種模式。
+- `scripts/seed.ts`：移除 `SHINMONE_REFERENCE_TOOL_DEFINITION` 與 `SHINMONE_ADDITIONAL_PERIOD_TOOL_DEFINITIONS`，只保留 mock 與合成客戶（D8）的 Tool。
+- 新模正式環境的 Tool 名稱（`shinmone.kpistats.snapshot.*`）與版本不變，所以 Demo 主機上已登錄的 ToolDefinition 與 CustomerToolPolicy 不需要重建。重跑 provisioning 時應為「無變更」，這也是搬遷驗收的一項。
+
+## D5. `assistant-cli`
+
+- 套件位置：`packages/assistant-cli`。017 只做 `validate`；`init`、`dev`、`eval` 屬於 018。
+- **共用規則的方式**：CLI 在建置時直接打包核心的 parser 與 validator 原始碼（D0 列出的模組），不複製、不另寫。打包工具使用目前仍有維護的 `tsup`（底層為 esbuild）。`assistant-experience.validator.ts` 依賴 `@nestjs/common` 的 `@Injectable`，打包時只保留裝飾器的最小執行期需求；若有困難，改把 validator 的規則抽成純函式，讓 Nest service 包一層呼叫。
+- `assistant validate [dir]` 依 `assistant.config.json` 找到各類檔案並驗證：
+  - Capability Pack → pack parser；
+  - query-scope → `query-scope-config` 的解析與詞彙檢查（不檢查容器內的絕對路徑）；
+  - assistant-experience → parser＋與 Pack 的交叉驗證；
+  - Tool 定義、provisioning bundle → JSON Schema，並確認 bundle 引用的 Tool 檔案存在、Pack 的 binding 指向的 Tool 名稱與版本都有定義檔；
+  - Connector manifest → `connector-runtime-contract` 的 manifest validation 與 `OperationManifestRegistry` 的載入檢查。
+- 輸出格式：每個錯誤一行 `<檔案>:<JSON pointer> <錯誤碼> <訊息>`；有錯誤時以 1 結束；`--json` 輸出機器可讀的結果，供 CI 使用。
+
+## D6. Deploy kit
+
+- `packages/deploy-kit` 收錄 `deploy/demo/` 中與客戶無關的部分：`deploy.sh`、`host-init.sh`、`host-inspect.sh`、`db-tunnel.sh`、`compose.yaml`（基底）、`compose.images.yaml`、`config/*.env.example`、通用版 `provision.cjs`。
+- 新模的值改為客戶 repo `deploy/demo/` 的 compose override 與 env：compose project 名稱、connector 映像名稱、`SHINMONE_RUNTIME_TOOL_MODE`、`host-config.sh` 中的新模設定。
+- `prepare-delivery.sh` 改為通用指令：從客戶 repo 組出交付目錄，內容包括 kit、bundle、Tool 定義、體驗設定、Active Pack 清單，以及指定版本的映像 tar 與 sha256。
+- 核心 repo 不再有 `deploy/demo/`。核心自己的部署驗證使用 `compose.local.yaml` 加上合成客戶。
+
+## D7. 發布流程與版本
+
+- 產品版本從 `1.0.0` 開始，採嚴格 semver。破壞相容的變更（connector-sdk 公開介面、integration 進入點合約、Tool 定義或 bundle schema、映像入口）都必須升 major。
+- `scripts/release.sh <version>`：
+  1. 確認工作區乾淨、版本尚未發布；
+  2. 更新各套件版本並建置；
+  3. 以 buildx 建置 amd64 映像（與現在 `build-images.sh` 的平台相同）；
+  4. 推送映像與 npm 套件到 GitHub Packages；
+  5. 寫入 CHANGELOG 段落並建立 git tag。
+
+  任一步驟失敗時，該版本號視為作廢，不得補推。先在開發機執行，GitHub Actions 列為之後的改進。
+- `deploy-kit` 提供 `export-images <version>`，把指定版本的映像匯出為 tar 與 sha256，取代現在的 `build-images.sh` 交付用途。
+- 相容性政策寫在 `docs/release/compatibility.md`：版本號規則、各合約的升版規則、客戶 repo 如何鎖定與升級版本。
+
+## D8. 合成客戶
+
+- 名稱：`customer-acme`（integration `acme-erp-assistant`、hostApp `acme-erp`）；第二個合成客戶 `customer-globex` 用於跨客戶隔離測試。兩者刻意使用相同的 `organizationId`、`actorId`、`hostApp`（憲章 C2）。
+- 位置：
+  - `test/fixtures/synthetic-customers/`：Pack、query-scope（合成詞彙）、體驗設定、Tool 定義、bundle；
+  - `examples/connector-acme/`：只依賴打包後的 `connector-sdk` tarball（`npm pack` 產生）建置的 integration，用來證明 SC-004。CI 在乾淨目錄安裝 tarball、編譯並啟動，再檢查 `/ready`。
+- 合成客戶的業務語意全部是虛構的，不得從新模資料改名而來，以免核心 repo 間接留下新模的業務詞彙。
+
+## D9. 本機開發
+
+- `dev/local-assistant`：移除 `local-shinmone-mode.mjs` 與新模 tool mode 的切換，預設以合成客戶 `customer-acme` 啟動，connector 使用 `examples/connector-acme`。
+- `dev/connector-local`：同上，改用合成客戶。
+- 018 完成前，新模的本機開發改用 Demo 主機驗證（見 D10）；新模 repo 的 README 寫明這段過渡期的作法。
+
+## D10. 搬遷與切換
+
+依下列順序進行，每一步完成後核心的 `npm test` 都必須維持全數通過：
+
+1. 建立 SDK、基底映像入口、`assistant-cli validate`、deploy-kit、Tool 定義 schema，此時新模仍在核心 repo，並改用這些新介面（證明介面足夠）。
+2. 建立合成客戶與 `examples/connector-acme`，把核心測試從新模 fixture 改用合成客戶（D11 對照表）。
+3. 發布 `1.0.0`。
+4. 建立新模 repo，搬入 D1 的內容，以 `1.0.0` 完成 validate、Connector 測試、映像建置。
+5. 部署到 Demo 主機：
+   - 先記錄搬遷前的回歸結果（題組：KPIStats today／thisWeek／thisMonth、追問、跨公司拒絕、權限不足、比較兩期間拒絕）；
+   - 這是對現有部署的升級（rollout），不是重新安裝：沿用同一台主機、同一個資料庫與既有資料。新模的 compose override 必須保留原本的 compose project 名稱（`shinmone-assistant-demo`）與 volume 名稱，否則 compose 會建立新的空資料庫；`deploy.sh preflight` 加上檢查，project 名稱或 volume 不符時拒絕部署；
+   - provisioning `check` 必須回報「無變更」；
+   - 以 `deploy.sh` rollout 切換映像，重跑題組並比對回答、拒答原因與 audit 事件類型。
+6. 回歸一致後，從核心 repo 移除新模內容，並啟用守門測試（D12）。
+7. **回復方式**：保留搬遷前的映像 tar。回歸不一致時以 rollout 切回舊映像；資料庫沒有 schema 變更，不需要回復。
+
+## D11. 測試對照表
+
+**`customers/shinmone/test/`**
+
+| 測試 | 驗證內容 | 去處 |
+| --- | --- | --- |
+| `contract/shinmone-assistant-experience.contract` | 體驗設定結構、與 Pack 交叉驗證、追問排除剛回答的期間 | 結構與交叉驗證 → `assistant validate`；追問規則 → 新模 repo 資料測試 |
+| `contract/shinmone-kpistats-demo-http.contract`（758 行） | 期間 binding 不符、兩期間比較拒答、無選單權限、副作用 Tool、Policy 停用、跨客戶、History 隔離、legacy session | 全部是 Core 通用行為 → 核心合成客戶測試（`test/contract/synthetic-kpi-http.contract.spec.ts`） |
+| `contract/shinmone-kpistats-demo.contract` | 不核准參數與上游錯誤、輸出 metadata 與 Result Policy、wire contract | manifest 回應檢查 → 新模 repo connector 測試；Result Policy → 核心合成客戶測試 |
+| `contract/shinmone-kpistats-local-provisioning.contract` | 本機 provisioning 的 idempotent、原子切換、其他 Integration 啟用時拒絕、NULL session 守門 | 通用 provisioning 安全規則 → deploy-kit `provision.cjs` 的核心測試；新模本機腳本隨 D9 移除 |
+| `contract/shinmone-kpistats-postgres-http.contract` | Session 擁有權持久化與跨 Integration 拒絕 | 核心合成客戶測試 |
+| `contract/shinmone-kpistats-staged-config.contract` | 三個期間 binding、回應資料拒絕、不支援歷史期間 | binding 數量與期間 → 新模 repo 資料測試；回應拒絕 → 新模 repo connector 測試 |
+| `integration/shinmone-assistant-experience` | 開場、Quick Reply、權限、追問、點選解析 | Core 行為 → 核心合成客戶測試；新模的實際選項 → 018 黑箱 eval，過渡期以 Demo 回歸題組驗證 |
+| `integration/shinmone-assistant-trust-negative`（380 行） | C01 公司範圍、權限、否定句、複合句、追問重新驗證、audit 失敗時不執行 | 引擎行為 → 核心合成客戶測試（合成詞彙）；新模詞彙的實際判斷 → 018 黑箱 eval，過渡期以 Demo 回歸題組驗證 |
+| `integration/shinmone-connector-deployment` | 部署 tuple 精確解析、拒絕 wildcard 與重複 | 核心合成客戶測試 |
+| `integration/shinmone-permission-company-gap` | IDX 選單投影、host-context 不符、公司證明缺口 | 核心合成客戶測試（IDX 屬於核心） |
+| `integration/shinmone-reference-vertical`（527 行） | Bridge 到 Connector 的完整垂直流程 | 核心以 `examples/connector-acme` 改寫；新模的完整流程 → 018 黑箱 eval＋Demo 回歸 |
+| `unit/shinmone-c01-query-scope.policy` | 新模範圍設定涵蓋所有期間與 binding | 檔案有效性 → `assistant validate`；涵蓋檢查 → 新模 repo 資料測試 |
+
+**`apps/customer-connector-runtime/test/integrations/shinmone-*.spec.ts`（5 支，577 行）**：全部搬到新模 repo 的 `connector/test/`，改 import `connector-sdk` 與 `connector-sdk/testing`。搬遷時若遇到 SDK 沒有匯出的內部模組，代表 SDK 介面缺漏，應補進 D2 的公開入口，不得在新模 repo 直接引用內部檔案。
+
+**核心中提到新模的測試**：
+
+| 類型 | 檔案 | 處理 |
+| --- | --- | --- |
+| 讀取新模 Pack 或 fixture | `connectors-module`、`llm-tool-selection`（unit／live）、`feature011-capability-resolution`（integration／eval）、`feature011-*`、`query-scope-validation`、`query-scope-composition`、`customer-tool-policy`、`local-permission-scope-propagation`、`feature009-customer-b-portability`；`test/support/feature011-direct.fixture`、`us1-test-app.helper` | 改用 D8 合成客戶 fixture |
+| 只用新模字串當測試值 | Gateway、Identity Bridge、`connector-runtime-contract` 的測試，以及 runtime 的 `diagnostics` 測試 | 改成合成客戶的 ID |
+| 守門測試 | `shinmone-reference-boundary.guard`、`query-understanding-generic-routing.guard`、runtime `generic-runtime-customer-neutrality`、contract `package-isolation` | 改寫為 D12 的通用守門測試 |
+
+## D12. 架構守門
+
+- `test/architecture/no-customer-residue.spec.ts`：
+  - 不得存在 `customers/` 目錄，`apps/customer-connector-runtime/` 下也不得有 `integrations/`；
+  - 程式碼、測試、腳本與現行 `docs/` 不得出現 `test/architecture/customer-denylist.json` 列出的客戶識別字（客戶名稱、customerId、integrationId、hostApp、端點片段）。
+- 例外：denylist 檔案本身、已凍結的 `specs/`、`docs/` 中標記為歷史紀錄的段落。
+- `apps/customer-connector-runtime/test/architecture/sdk-boundary.spec.ts`：`examples/` 與 SDK 的使用者不得 import `src/` 路徑；`exports` 只開放 `.` 與 `./testing`。
+
+## D13. 文件
+
+- `AGENTS.md`：移除 `customers/<customer>/` 放置規則與已知例外清單，改為「客戶資料放在各自的客戶 repo；核心不得出現客戶專屬內容」。
+- `docs/customer-onboarding/`：保留串接流程與審核規則（`AUTO_EXTRACTED`／`AI_INFERRED`／`HUMAN_VERIFIED`），檔案位置改為客戶 repo 的結構（D1）。完整的串接工程師指南在 018 撰寫。
+- 新增 `docs/release/compatibility.md`（D7）與 `docs/release/CHANGELOG.md`。
