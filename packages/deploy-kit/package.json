@@ -1,0 +1,17 @@
+{
+  "name": "@internal-ai-assistant/deploy-kit",
+  "version": "1.0.0-alpha.0",
+  "description": "Deployment scripts, compose files and provisioning for one self-contained AI Assistant customer deployment.",
+  "private": true,
+  "bin": {
+    "assistant-prepare-delivery": "prepare-delivery.mjs"
+  },
+  "files": [
+    "README.md", "deploy.sh", "host-init.sh", "host-config.sh", "host-inspect.sh", "db-tunnel.sh", "compose.yaml",
+    "compose.company-nginx.yaml", "connector.Caddyfile", "nginx-host-routes.example.conf", "config/", "provision/",
+    "prepare-delivery.mjs"
+  ],
+  "engines": {
+    "node": ">=22"
+  }
+}

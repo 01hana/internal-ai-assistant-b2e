@@ -18,7 +18,7 @@ type CatalogTool = Omit<RegisteredToolDefinition, 'id' | 'key' | 'active' | 'req
 
 async function productionHarness() {
   const catalog = JSON.parse(readFileSync(catalogPath, 'utf8')) as { tools: CatalogTool[] };
-  // The catalog is stored staged-only (isActive=false); deploy/demo/provision creates these definitions with
+  // The catalog is stored staged-only (isActive=false); deploy-kit provisioning creates these definitions with
   // isActive=true, so model the provisioned state the production pack is validated against.
   const additionalTools = Object.fromEntries(catalog.tools.map(({ isActive: _staged, requiredPermissions, ...tool }) => [tool.name, {
     customerId: 'customer-shinmone',

@@ -36,6 +36,6 @@ COPY --from=build /app/dist ./dist
 COPY prisma ./prisma
 COPY prisma.config.ts ./prisma.config.ts
 # Capability Packs are customer data: each deployment mounts its approved pack directory
-# at /app/customer-capability-packs (see deploy/demo/compose.yaml and docker-compose.yml).
+# at /app/customer-capability-packs (see packages/deploy-kit/compose.yaml and docker-compose.yml).
 EXPOSE 3000
 CMD ["npm", "run", "start:prod"]

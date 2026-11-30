@@ -22,6 +22,9 @@
 | `docs/` | onboarding 紀錄：業務語意目錄、審核批次、信任邊界驗證、`work-orders.count` 驗收 |
 | `query-scope/company-scope.local.v1.json` | 本機公司範圍規則：`work-orders.count` 只允許查詢登入公司 |
 | `query-scope/company-scope.demo.v1.json` | Demo 公司範圍規則：KPIStats 三個期間只允許查詢登入公司（**已準備，未啟用**） |
+| `tools/<name>/<version>.json` | 正式 Tool 定義（KPIStats 三個期間，唯讀）；Demo 主機的 provisioning 依此登錄 |
+| `provision/demo.json` | Demo 主機的 provisioning bundle：Customer／Integration／HostApp、三個 Tool 與 Customer 政策 |
+| `deploy/demo/deploy-profile.json` | Demo 主機的 deploy profile：compose project、Connector 映像與設定、IDX MenuDetail 路徑、Active Pack 與體驗設定來源（交付方式見 `packages/deploy-kit/README.md`） |
 | `scripts/provision-shinmone-kpistats-local.ts` | 本機 KPIStats provisioning（`npm run kpistats:local:provision`），不是正式環境初始化 |
 | `test/` | 新模專屬的 unit / contract / integration 測試，以及其 fixtures 與 support |
 
@@ -33,11 +36,10 @@
 
 | 位置 | 原因 |
 | --- | --- |
-| `apps/customer-connector-runtime/integrations/shinmone/` | Connector 程式與 manifest；`apps/customer-connector-runtime/Dockerfile` 的 CMD 指向 `dist/integrations/shinmone/production.main.js` |
+| `apps/customer-connector-runtime/integrations/shinmone/` | Connector 程式與 manifest，只依賴 `@internal-ai-assistant/connector-sdk`；`integrations/shinmone/Dockerfile` 以 Connector 基底映像加上本 integration 建置新模映像（暫時，Feature 017 搬到新模 repo） |
 | `apps/customer-connector-runtime/test/integrations/shinmone-*.spec.ts` | 測試上述 Connector 程式，跟程式一起搬 |
-| `deploy/demo/`（含 `provision/`） | Demo 部署腳本，正用於公司 Demo 主機。正式 pack 已移到 `capability-packs/shinmone-scm-kpistats/`；`provision/tool-catalog.json` 由 `deploy/demo/prepare-delivery.sh` 產生 |
 | `dev/connector-local/`、`dev/local-assistant/` | 本機開發工具 |
-| `scripts/seed.ts` | 新模 Tool 定義（產品端的全域 Tool 註冊） |
+| `scripts/seed.ts` | 本機與測試用的新模 Tool 定義（`work-orders.*`），Feature 017 Phase 3 改為合成客戶；正式環境的 Tool 定義在本目錄 `tools/` |
 | Core 測試使用新模 fixture：`test/unit/connectors-module.spec.ts`、`test/unit/llm-tool-selection.service.spec.ts`、`test/unit/query-scope-validation.service.spec.ts`、`test/integration/feature011-*.spec.ts`、`test/integration/llm-tool-selection.live.spec.ts`、`test/eval/feature011-capability-resolution.eval.spec.ts` | 這些是 Core 測試，但以新模 pack 當測試資料；之後應改用合成客戶 fixture |
 | `test/unit/shinmone-reference-boundary.guard.spec.ts` | Core 架構守門測試（確認通用程式不含新模假設），屬於 Core，留在原處 |
 
@@ -53,5 +55,5 @@
 
 1. 將 `company-scope.demo.v1.json` 以唯讀方式掛進 Core 容器，例如 `/app/customer-query-scope/company-scope.demo.v1.json`（Core 映像目前不包含此目錄）。
 2. Core 環境變數設定 `ASSISTANT_QUERY_SCOPE_POLICY_PATHS_JSON=["/app/customer-query-scope/company-scope.demo.v1.json"]`（必須是絕對路徑）。
-3. 移除 `deploy/demo/config/core.env` 中已無作用的 `SHINMONE_C01_QUERY_SCOPE_POLICY_ENABLED`。
+3. 移除主機 `config/core.env` 中已無作用的 `SHINMONE_C01_QUERY_SCOPE_POLICY_ENABLED`。
 4. 設定檔格式錯誤、路徑不存在或與其他設定重複套用同一工具時，Core 會拒絕啟動（fail closed）。

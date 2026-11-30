@@ -1,4 +1,5 @@
-name: shinmone-assistant-demo
+# The project name prefixes volume and network names: never change it for an existing deployment.
+name: ${DEMO_COMPOSE_PROJECT:?Set the compose project name}
 
 x-logs: &logs
   driver: json-file
@@ -29,9 +30,6 @@ services:
   migrate:
     image: internal-ai-assistant-core:${DEMO_IMAGE_TAG:?Set an immutable build tag}
     platform: linux/amd64
-    build:
-      context: ../..
-      dockerfile: Dockerfile
     env_file: ${DEMO_CONFIG_DIR:?Set an absolute external config directory}/database.env
     command: [npm, run, prisma:deploy]
     depends_on:
@@ -42,19 +40,13 @@ services:
     logging: *logs
 
   connector:
-    image: assistant-shinmone-runtime:${DEMO_IMAGE_TAG:?}-amd64
+    image: ${DEMO_CONNECTOR_IMAGE:?Set the customer Connector image repository}:${DEMO_IMAGE_TAG:?}-amd64
     platform: linux/amd64
-    build:
-      context: ../..
-      dockerfile: apps/customer-connector-runtime/integrations/shinmone/Dockerfile
-      args:
-        CONNECTOR_BASE_IMAGE: assistant-connector-runtime:${DEMO_IMAGE_TAG:?}-amd64
     env_file: ${DEMO_CONFIG_DIR:?}/connector.env
     environment:
       NODE_ENV: production
       PORT: "3100"
       NODE_EXTRA_CA_CERTS: /run/secrets/trusted_ca
-      SHINMONE_RUNTIME_TOOL_MODE: kpistats-demo
       CONNECTOR_RUNTIME_PROCESS_ROLE: single-replica
     secrets: [trusted_ca]
     networks: [backend, egress]
@@ -87,9 +79,6 @@ services:
   bridge:
     image: internal-ai-assistant-identity-bridge:${DEMO_IMAGE_TAG:?}-amd64
     platform: linux/amd64
-    build:
-      context: ../..
-      dockerfile: apps/identity-bridge/Dockerfile
     env_file: ${DEMO_CONFIG_DIR:?}/bridge.env
     environment:
       NODE_ENV: production
@@ -108,9 +97,6 @@ services:
   gateway:
     image: internal-ai-assistant-gateway:${DEMO_IMAGE_TAG:?}-amd64
     platform: linux/amd64
-    build:
-      context: ../..
-      dockerfile: apps/gateway/Dockerfile
     env_file: ${DEMO_CONFIG_DIR:?}/gateway.env
     environment:
       NODE_ENV: production
@@ -132,9 +118,6 @@ services:
   core:
     image: internal-ai-assistant-core:${DEMO_IMAGE_TAG:?}
     platform: linux/amd64
-    build:
-      context: ../..
-      dockerfile: Dockerfile
     env_file: ${DEMO_CONFIG_DIR:?}/core.env
     environment:
       NODE_ENV: production
@@ -166,9 +149,6 @@ services:
   admin-api:
     image: internal-ai-assistant-core:${DEMO_IMAGE_TAG:?}
     platform: linux/amd64
-    build:
-      context: ../..
-      dockerfile: Dockerfile
     command: [node, dist/src/admin-main.js]
     env_file: ${DEMO_CONFIG_DIR:?}/admin.env
     environment:

@@ -8,8 +8,10 @@
 set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SEC="$DIR/secrets"
-PG=shinmone-assistant-demo-postgres-1
-NET=shinmone-assistant-demo_backend
+PROJECT="$({ grep -E '^DEMO_COMPOSE_PROJECT=' "$DIR/config/compose.env" 2>/dev/null || true; } | tail -1 | cut -d= -f2-)"
+[ -n "$PROJECT" ] || { echo "✗ config/compose.env 缺少 DEMO_COMPOSE_PROJECT" >&2; exit 1; }
+PG="${PROJECT}-postgres-1"
+NET="${PROJECT}_backend"
 TUNNEL=ai-assistant-db-tunnel
 PORT="${DB_TUNNEL_PORT:-15432}"
 IMAGE="${DB_TUNNEL_IMAGE:-nginx:alpine}"

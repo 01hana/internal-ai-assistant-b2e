@@ -23,11 +23,20 @@
 
 ## Phase 1 — Tool 定義、provisioning 與 deploy-kit
 
-- [ ] T006 JSON Schema：Tool 定義（`operation` 只能是 `read`）與 provisioning bundle（customer、integration、hostApp、TrustProfile、Tool 清單、CustomerToolPolicy），放在 `packages/assistant-cli/schemas/`。
-- [ ] T007 `packages/deploy-kit/provision/provision.cjs`：由 `deploy/demo/provision/provision.cjs` 改為通用版，讀取 bundle 與 Tool 定義檔；以 checksum 判斷「無變更／拒絕同版本不同內容」；拒絕非唯讀 Tool；保留 `check`／`prepare`／`activate-key` 與「先檢查衝突再寫入」。測試加入原新模本機 provisioning 的安全情境：idempotent、其他 Integration 啟用時拒絕、NULL session 守門。
-- [ ] T008 `packages/deploy-kit`：搬入 `deploy.sh`、`host-init.sh`、`host-inspect.sh`、`db-tunnel.sh`、基底 `compose.yaml`、`compose.images.yaml`、`config/*.env.example`。新模的值（compose 名稱、connector 映像、`SHINMONE_RUNTIME_TOOL_MODE`、`host-config.sh` 的新模設定）改由 compose override 與 env 提供；`deploy.sh preflight` 在主機已有部署時，檢查 compose project 名稱與 volume 是否與現有部署一致。新增通用版 `prepare-delivery`，以及 `export-images <version>`（tar＋sha256）。
-- [ ] T009 `scripts/seed.ts` 移除 `SHINMONE_REFERENCE_TOOL_DEFINITION` 與 `SHINMONE_ADDITIONAL_PERIOD_TOOL_DEFINITIONS`，改為合成客戶的 Tool（合成客戶的其他 fixture 在 T015 建立；這裡先建立 Tool 定義檔）。
-- [ ] T010 **Gate 1**（使用者於 Mac）：provisioning 測試；本機以 deploy-kit 加上合成客戶 bundle 跑 `check` → `prepare` → 再次 `check` 回報無變更；typecheck、lint。`FEATURE017_GATE_1=`
+- [x] T006 JSON Schema（`packages/assistant-cli/schemas/`）：Tool 定義（只能唯讀）、provisioning bundle（customer、integration、hostApp、Tool 與 Customer 政策）、deploy profile（客戶專屬的部署值）；新模的 `tools/`、`provision/demo.json`、`deploy/demo/deploy-profile.json`。
+- [x] T007 `packages/deploy-kit/provision/provision.mjs`（由 `deploy/demo/provision/provision.cjs` 改寫為 ES Module 的通用版）與 `provision-plan.mjs`（純函式）：讀取 bundle 與 Tool 定義檔；同版本內容相同略過、任一欄位不同即拒絕；拒絕非唯讀 Tool；bundle 必須與主機 identity-plan 的 customer 相同；保留 `check`／`prepare`／`activate-key` 與「先檢查衝突再寫入」。
+- [x] T008 `packages/deploy-kit`：以 `git mv` 搬入通用的部署腳本、compose 與 env 範本；客戶專屬的值改由 deploy profile 提供（`host-init.sh`、`host-config.sh`、`db-tunnel.sh`、`compose.yaml`）；`deploy.sh preflight` 檢查 compose project 與既有部署一致、主機 env 與 Pack 與 profile 一致；通用版 `prepare-delivery.mjs`。映像匯出（`export-images`）移到 T020，在那之前沿用 `deploy/demo/build-images.sh`。
+- [x] T010 **Gate 1**（Codex 於 Mac，說明見 `gates/gate-1.md`）：`npm install`（`ajv` 改為直接相依）；deploy-kit 測試；新模設定資料測試；typecheck、lint；以新模產生交付目錄；`provision.mjs check` 連到本機測試資料庫（只讀）；bundle 不正確時在讀資料庫前停止。`FEATURE017_GATE_1=PASS`
+
+**Phase 1 執行證據（2026-11-30，VM）**：
+
+- T006：`packages/assistant-cli/schemas/` 三份 JSON Schema（draft-07）：`tool-definition.v1`（`operation` 只能是 `read`，`hasSideEffect`／`requiresConfirmation`／`requiresApproval` 必須是 `false`，input／output schema 必須是封閉物件）、`provision-bundle.v1`（customer／integration／hostApp，每個 Tool 的定義檔路徑與 Customer 政策）、`deploy-profile.v1`（compose project、context、Connector 設定、IDX MenuDetail 路徑、Active Pack 與體驗設定來源）。新模資料：`customers/shinmone/tools/<name>/1.0.0.json`（三個 KPIStats Tool，由 staged fixture 去掉 `isActive`）、`provision/demo.json`、`deploy/demo/deploy-profile.json`（值取自原本的 `host-config.sh`）。根目錄 `ajv` 改為直接的 devDependency。
+- T007：`packages/deploy-kit/provision/provision.mjs`（由 `deploy/demo/provision/provision.cjs` 改寫為 ES Module，以 `createRequire` 載入 Gateway 產物；Tool、Customer 政策與 context 改由 bundle 提供，報告的數量不再寫死）與 `provision-plan.mjs`（純函式：`loadBundle`、`contextConflicts`、`toolConflicts`、`toolWrites`）。行為差異只有一項：Customer 政策改為與 bundle 比對（原本假設政策一定是 enabled 且沒有角色與權限範圍；新模 bundle 正是這個內容，所以 Demo 主機的結果不變）。以新模交付目錄的 bundle 對 Demo 主機上一次交付的 `tool-catalog.json`（模擬已寫入資料庫的狀態）比對：0 個衝突、0 筆需要寫入。測試 `packages/deploy-kit/test/provision-plan.test.mjs`（7 tests，合成資料：載入、非唯讀拒絕、重複／缺欄位／policy 格式／schemaVersion、與 identity-plan 比對、idempotent、同版本內容不同拒絕、停用的 Tool／bundle 沒有的版本／Customer 政策不同），以 `node --test` 執行（root script `test:deploy-kit`）。原 D11 中 `kpistats-local-provisioning` 的去處已更新：原子切換與 NULL session 守門只屬於本機模式切換腳本。
+- T008：`deploy/demo/` 的通用檔案以 `git mv` 移到 `packages/deploy-kit/`；`compose.images.yaml`、`prepare-delivery.sh` 刪除；`deploy/demo/` 只剩 `build-images.sh` 與新的說明。`compose.yaml` 移除 6 個 build 區塊，project 名稱與 Connector 映像改用 `DEMO_COMPOSE_PROJECT`、`DEMO_CONNECTOR_IMAGE`，`SHINMONE_RUNTIME_TOOL_MODE` 移到 profile 的 `connector.environment`。`host-config.sh` 改讀 `customer/deploy-profile.json`：以新模 profile 對改寫前後在同一個模擬主機目錄產生的 env 比對，bridge／core／gateway 與 `identity-plan.json` 完全相同，`connector.env` 只多出 `SHINMONE_RUNTIME_TOOL_MODE=kpistats-demo`。`host-init.sh` 在 `compose.env` 寫入兩個新變數；`db-tunnel.sh` 的容器與網路名稱改由 `DEMO_COMPOSE_PROJECT` 組出。`deploy.sh`：映像清單由 `DEMO_CONNECTOR_IMAGE` 組出、provisioning 改讀 `bundle.json`、`preflight` 新增 `check_project`（既有 Assistant 容器的 compose project 必須相同）與 `check_delivery`（模擬主機上，舊的 `connector.env` manifest 路徑、缺少 `SHINMONE_RUNTIME_TOOL_MODE`、被改過的 Pack 三項都被擋下；新產生的 env 全部通過）。`prepare-delivery.mjs`：組出 kit、profile、bundle（Tool 路徑改到交付目錄內）、體驗設定、Pack、可選的映像 tar（檢查 sha256）與 `DELIVERY.json`；測試 `packages/deploy-kit/test/prepare-delivery.test.mjs`（4 tests，合成客戶：內容與 checksum、operation 與 bundle 不符、customer 不符、輸出目錄非空），並確認在含空白的路徑下可執行。新模資料測試 `customers/shinmone/test/contract/shinmone-delivery-config.contract.spec.ts`（5 tests：三份 schema、Tool 檔案位置與 bundle、profile 與 bundle 一致、Pack 與體驗設定存在、staged fixture 與 Tool 定義一致）。文件：deploy-kit README 新增「交付目錄與客戶設定」並移除新模描述；`AGENTS.md` §1-1、§6，`customers/shinmone/README.md`，架構文件與 Dockerfile 註解的路徑。deploy-kit 與 schema 目錄中沒有新模字樣。
+- T009 移到 Phase 3A：約 20 支核心測試依賴 `seed.ts` 的新模 Tool，必須與合成客戶 fixture 一起處理。
+- VM 驗證：根目錄 typecheck、eslint（deploy-kit 與新測試）通過；`node --test packages/deploy-kit/test/*.test.mjs` 11 tests 通過；新模資料測試 5 tests 通過。
+
+- T010 Gate 1（Codex 於 Mac，2026-11-30，第 1 輪）：`npm install` 只新增根 devDependency `ajv`；deploy-kit 11 tests；typecheck、lint；`customers/shinmone` 163 tests（含新的 delivery-config 5 tests）；全套 254 suites／2294 tests 通過（311 skipped）。以新模產生交付目錄，kit 檔案沒有客戶字樣、五個腳本語法正確；compose 設定可解析（project `shinmone-assistant-demo`、connector 映像 `assistant-shinmone-runtime:<TAG>-amd64`、沒有 build context、`SHINMONE_RUNTIME_TOOL_MODE` 不在 compose）。以本機建置的 Gateway 產物對測試資料庫執行 `provision.mjs check`：exit 0、五行狀態（ToolDefinition 0/3、Customer 政策 0/3）；非唯讀 Tool 的 bundle 與錯誤 mode 皆在讀資料庫前以 exit 1 停止。`FEATURE017_GATE_1=PASS`。
 
 ## Phase 2 — `assistant-cli validate`
 
@@ -41,6 +50,7 @@
 **3A：合成客戶與既有核心測試**
 
 - [ ] T015 `test/fixtures/synthetic-customers/`：`customer-acme`、`customer-globex` 的 Pack、query-scope（合成詞彙）、體驗設定、Tool 定義、bundle；內容全部虛構（design D8）。`examples/connector-acme/`：只依賴 `connector-sdk` tarball 的 integration 與 manifest；腳本 `scripts/verify-example-connector.sh` 在乾淨目錄安裝 tarball、編譯、以基底映像啟動並檢查 `/ready`。
+- [ ] T009 `scripts/seed.ts` 移除 `SHINMONE_REFERENCE_TOOL_DEFINITION` 與 `SHINMONE_ADDITIONAL_PERIOD_TOOL_DEFINITIONS`，改為合成客戶的 Tool（與 T016 一起，讓依賴這些 Tool 的核心測試同時改用合成客戶）。
 - [ ] T016 讀取新模 Pack 或 fixture 的核心測試改用合成客戶（design D11 第三張表第一列）；`test/support/feature011-direct.fixture`、`us1-test-app.helper` 改為不引用新模。
 
 **3B：新模測試改寫為核心合成客戶測試**
@@ -54,7 +64,7 @@
 
 ## Phase 4 — 發布 1.0.0
 
-- [ ] T020 `scripts/release.sh <version>`（design D7）：檢查工作區與版本、更新各套件版本、建置、以 buildx 建置 amd64 映像、推送映像與 npm 套件、寫入 CHANGELOG、建立 tag；任一步驟失敗即作廢該版本號。各套件 `publishConfig` 指向 npm.pkg.github.com；registry 位置集中在一個設定。
+- [ ] T020 `scripts/release.sh <version>`（design D7）：檢查工作區與版本、更新各套件版本、建置、以 buildx 建置 amd64 映像、推送映像與 npm 套件、寫入 CHANGELOG、建立 tag；任一步驟失敗即作廢該版本號。各套件 `publishConfig` 指向 npm.pkg.github.com；registry 位置集中在一個設定。deploy-kit 新增 `export-images <version>`（tar＋sha256），取代並移除 `deploy/demo/build-images.sh`。
 - [ ] T021 `docs/release/compatibility.md`（版本規則、各合約的升版規則、客戶 repo 如何鎖定與升級）與 `docs/release/CHANGELOG.md`。
 - [ ] T022 **Gate 4**（使用者於 Mac）：執行 `release.sh 1.0.0`；在另一個沒有核心原始碼的目錄，只用 GitHub 帳號 `npm install` 全部套件、`docker pull` 全部映像，並以 `examples/connector-acme` 的複本完成建置。`FEATURE017_GATE_4=`
 

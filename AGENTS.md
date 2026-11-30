@@ -30,10 +30,10 @@ customers/<customer>/
 | --- | --- | --- |
 | Connector 程式與 operation manifest | `apps/customer-connector-runtime/integrations/<customer>/` | Connector Runtime 只建置此目錄（`apps/customer-connector-runtime/tsconfig.json` 的 `include`）。待 Connector 改為從 `customers/<customer>/connector/` 建置後再遷移 |
 | 上述 Connector 的測試 | `apps/customer-connector-runtime/test/integrations/<customer>-*.spec.ts` | 由 Connector Runtime 的 jest 設定執行 |
-| Tool 定義（全域 Tool 註冊） | `scripts/seed.ts` | 產品端集中管理的全域 Tool 清單；註冊 Tool 不代表授權給任何客戶 |
-| CustomerToolPolicy、權限對應、Customer / Integration 紀錄 | 資料庫（以 operator 指令 provisioning） | 執行期授權資料，不是 repo 檔案；provisioning 腳本放 `customers/<customer>/scripts/` |
+| 本機與測試用的 Tool 定義 | `scripts/seed.ts` | 只供本機與測試資料使用；註冊 Tool 不代表授權給任何客戶。正式環境的 Tool 定義放 `customers/<customer>/tools/<name>/<version>.json`（格式 `packages/assistant-cli/schemas/tool-definition.v1.schema.json`） |
+| CustomerToolPolicy、權限對應、Customer / Integration 紀錄 | 資料庫（以 operator 指令 provisioning） | 執行期授權資料；正式環境由 `customers/<customer>/provision/<environment>.json` 的 bundle 經 deploy-kit 的 `deploy.sh provision` 寫入 |
 | API 憑證 | 客戶端 credential provider | 不進 repo，只記錄 profile 名稱 |
-| 部署設定（pack 掛載目錄、環境變數） | 各部署環境（例：`deploy/<environment>/`） | 依環境而非依客戶管理 |
+| 部署設定 | 客戶專屬的值：`customers/<customer>/deploy/<environment>/deploy-profile.json`；主機的 env 與密碼：主機上（不進 repo） | 腳本與 compose 由 `packages/deploy-kit` 提供，所有客戶共用 |
 
 以上位置之外，新客戶的檔案一律放 `customers/<customer>/`。
 
@@ -71,7 +71,7 @@ Core 指 `src/`、`test/`（客戶以外的測試）、`scripts/`、`packages/`�
 
 以下是第一個客戶（新模 / Shinmone）在本規則建立前留下的位置（不含 1-1 節列出的正常位置）。新客戶不得照這些位置放檔案，也不得新增同類例外。清單維護在 `customers/shinmone/README.md`：
 
-- `deploy/demo/`、`dev/`（Demo 部署與本機工具）
+- `dev/`（本機工具）
 - 部分 Core 測試使用新模 fixture 當測試資料（例：`test/unit/connectors-module.spec.ts`、`test/integration/feature011-*.spec.ts`）
 
 ## 7. 程式寫法

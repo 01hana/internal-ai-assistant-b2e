@@ -22,6 +22,12 @@ command -v python3 >/dev/null || die "缺少 python3"
 command -v docker  >/dev/null || die "缺少 docker"
 
 [ -f "$BASE/compose.yaml" ] || die "$BASE 裡找不到 compose.yaml，請確認部署目錄"
+PROFILE="$BASE/customer/deploy-profile.json"
+[ -s "$PROFILE" ] || die "$BASE 裡找不到 customer/deploy-profile.json，請確認交付目錄"
+profile() { python3 -I -c 'import json,sys;d=json.load(open(sys.argv[1]))
+for k in sys.argv[2].split("."): d=d[k]
+print(d)' "$PROFILE" "$1"; }
+COMPOSE_PROJECT="$(profile composeProject)"; CONNECTOR_IMAGE="$(profile connector.image)"
 mkdir -p "$CFG" "$SEC" "$PUB" "$CA" "$PACK"
 chmod 700 "$CFG" "$SEC" "$CA"; chmod 755 "$PACK" "$PUB"
 ok "目錄：$BASE"
@@ -95,6 +101,8 @@ PROXY_NET="$(docker inspect "$PROXY_CONTAINER" --format '{{range $k, $v := .Netw
 PGPW="$(cat "$SEC/postgres-password")"
 if [ -s "$CFG/compose.env" ]; then skip "compose.env"
 else cat > "$CFG/compose.env" <<ENV
+DEMO_COMPOSE_PROJECT=$COMPOSE_PROJECT
+DEMO_CONNECTOR_IMAGE=$CONNECTOR_IMAGE
 DEMO_IMAGE_TAG=$IMAGE_TAG
 DEMO_POSTGRES_IMAGE=$PG_REF
 DEMO_CADDY_IMAGE=$CADDY_REF

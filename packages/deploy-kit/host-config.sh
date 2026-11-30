@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
 # 在主機上產生 core / gateway / bridge / connector 四份 env，並讓跨服務的 issuer、audience、kid 一致。
 # 需先執行過 host-init.sh。已存在的 env 不覆蓋（要重產請先手動改名舊檔）。
-# 用法：PUBLIC_ORIGIN=https://<公開網域> ENTRY_UUID=<Shinmone token 的 UUID_Entry> LLM_MODEL=<模型名稱> bash host-config.sh
+# 客戶專屬的值來自交付目錄的 customer/deploy-profile.json；產品固定值（Gateway、Connector 服務身分）留在本腳本。
+# 用法：PUBLIC_ORIGIN=https://<公開網域> ENTRY_UUID=<宿主系統 IDX token 的 UUID_Entry> LLM_MODEL=<模型名稱> bash host-config.sh
 # OPENAI_API_KEY 不經過這支腳本，請產生後自行在主機上編輯 config/core.env 填入。
 set -euo pipefail
 umask 077
 BASE="${AI_ASSISTANT_HOME:-$HOME/BackEndDockerData/ai-assistant-demo}"
 : "${PUBLIC_ORIGIN:?請提供 PUBLIC_ORIGIN，例如 https://example.com}"; : "${ENTRY_UUID:?請提供 ENTRY_UUID}"; : "${LLM_MODEL:?請提供 LLM_MODEL}"
 [ -s "$BASE/public/bridge-signing-key.jwk.json" ] || { echo "✗ 請先執行 host-init.sh" >&2; exit 1; }
-BASE="$BASE" PUBLIC_ORIGIN="$PUBLIC_ORIGIN" ENTRY_UUID="$ENTRY_UUID" LLM_MODEL="$LLM_MODEL" python3 -I - <<'PY'
+PROFILE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/customer/deploy-profile.json"
+[ -s "$PROFILE" ] || { echo "✗ 找不到 $PROFILE（交付目錄應包含 customer/deploy-profile.json）" >&2; exit 1; }
+BASE="$BASE" PROFILE="$PROFILE" PUBLIC_ORIGIN="$PUBLIC_ORIGIN" ENTRY_UUID="$ENTRY_UUID" LLM_MODEL="$LLM_MODEL" python3 -I - <<'PY'
 import json, os, re, sys
 base = os.environ["BASE"]; cfg = f"{base}/config"; pub = f"{base}/public"
 def jwk(name): return json.load(open(f"{pub}/{name}.jwk.json"))
@@ -25,10 +28,10 @@ SUBNET = compose("DEMO_BACKEND_SUBNET"); TLS_HOST = compose("DEMO_CONNECTOR_TLS_
 PGUSER = compose("DEMO_POSTGRES_USER"); PGDB = compose("DEMO_POSTGRES_DB")
 PGPW = open(f"{base}/secrets/postgres-password").read().strip()
 DB_URL = f"postgresql://{PGUSER}:{PGPW}@postgres:5432/{PGDB}?schema=public"
-ctx = {"customerId": "customer-shinmone", "integrationId": "shinmone-scm-assistant",
-       "hostApp": "shinmone-scm", "connectorInstanceId": "shinmone-scm-connector-1"}
-CONNECTOR_KEY = "business"
-OPS = ["shinmone.kpistats.snapshot.today", "shinmone.kpistats.snapshot.weekly", "shinmone.kpistats.snapshot.monthly"]
+profile = json.load(open(os.environ["PROFILE"])); conn = profile["connector"]
+ctx = {k: profile["context"][k] for k in ("customerId", "integrationId", "hostApp", "connectorInstanceId")}
+CONNECTOR_KEY = conn["key"]
+OPS = [{"key": op["key"], "version": op["version"]} for op in conn["operations"]]
 CONNECTOR_URI = f"https://{TLS_HOST}:3443"
 internal_policy = {"mode": "allowlisted_networks", "allowedCidrs": [SUBNET]}
 
@@ -36,21 +39,19 @@ bridge_id = {"issuer": f"{PUBLIC}/assistant-identity", "audience": "urn:ideaxpre
              "jwks": f"{PUBLIC}/assistant-identity/.well-known/jwks.json"}
 gw = {"issuer": "https://ai-assistant-gateway.internal", "audience": "urn:ideaxpress:ai-assistant:core",
       "jwks": "http://gateway:4000/.well-known/jwks.json"}
-central = {"profileKey": "central-shinmone-v1", "typ": "assistant-connector-service+jwt",
+central = {"profileKey": conn["centralServiceProfileKey"], "typ": "assistant-connector-service+jwt",
            "issuer": "urn:ideaxpress:ai-assistant:connector", "subject": "ai-assistant-core",
            "audience": "urn:assistant:connector:{customerId}:{integrationId}:{hostApp}:".format(**ctx) + f"{CONNECTOR_KEY}:{ctx['connectorInstanceId']}",
            "keyDomain": "ideaxpress-connector-central-signing"}
-binding = {"profileKey": "BRIDGE_BINDING_TRANSPORT_V1", "typ": "assistant-connector-binding+jwt",
-           "issuer": "urn:ideaxpress:ai-assistant:shinmone-binding", "subject": "ai-assistant-bridge",
-           "audience": "urn:ideaxpress:connector-binding:shinmone", "keyDomain": "ideaxpress-shinmone-binding-signing",
-           "providerKey": "shinmone-idx-bootstrap-v1"}
+binding = {"profileKey": "BRIDGE_BINDING_TRANSPORT_V1", "typ": "assistant-connector-binding+jwt", "subject": "ai-assistant-bridge",
+           **{k: conn["binding"][k] for k in ("issuer", "audience", "keyDomain", "providerKey")}}
 k_bridge, k_bind, k_core, k_gw = jwk("bridge-signing-key"), jwk("bridge-binding-key"), jwk("core-connector-key"), jwk("gateway-signing-key")
 assert len({k["n"] for k in (k_bridge, k_bind, k_core, k_gw)}) == 4, "四把金鑰必須不同"
 j = lambda v: json.dumps(v, separators=(",", ":"), ensure_ascii=False)
 
 files = {
  "bridge.env": {
-  "BRIDGE_IDX_MENUDETAIL_URI": f"{PUBLIC}/shinmone-api/Auth/APIs/Site/MenuDetail",
+  "BRIDGE_IDX_MENUDETAIL_URI": f"{PUBLIC}{profile['bridge']['menuDetailPath']}",
   "BRIDGE_IDX_ALLOWED_ENTRIES": j([entry]),
   "BRIDGE_INTEGRATION_ID": ctx["integrationId"], "BRIDGE_HOST_APP": ctx["hostApp"],
   "BRIDGE_ISSUER": bridge_id["issuer"], "BRIDGE_AUDIENCE": bridge_id["audience"], "BRIDGE_JWKS_PUBLIC_URI": bridge_id["jwks"],
@@ -75,9 +76,9 @@ files = {
   "DATABASE_URL": DB_URL, "POSTGRES_USER": PGUSER, "POSTGRES_PASSWORD": PGPW, "POSTGRES_DB": PGDB,
   "INTERNAL_IDENTITY_JWT_ISSUER": gw["issuer"], "INTERNAL_IDENTITY_JWT_AUDIENCE": gw["audience"], "INTERNAL_IDENTITY_JWKS_URI": gw["jwks"],
   "LLM_PROVIDER": "openai", "LLM_MODEL": os.environ["LLM_MODEL"], "OPENAI_API_KEY": "",
-  "ASSISTANT_CAPABILITY_PACK_PATHS_JSON": j(["/app/customer-capability-packs/shinmone-scm-kpistats.json"]),
+  "ASSISTANT_CAPABILITY_PACK_PATHS_JSON": j([f"/app/customer-capability-packs/{p['file']}" for p in profile["core"]["capabilityPacks"]]),
   "ASSISTANT_PRODUCTIZED_ADAPTER_BINDINGS_JSON": j([{"version": "1", "active": True, **ctx, "connectorKey": CONNECTOR_KEY,
-       "operations": [{"key": k, "version": "1.0.0"} for k in OPS]}]),
+       "operations": OPS}]),
   "ASSISTANT_CONNECTOR_DEPLOYMENTS_JSON": j([{"version": "1", **ctx, "connectorKey": CONNECTOR_KEY, "active": True,
        "invocationUri": f"{CONNECTOR_URI}/v1/connector/invocations", "serviceAuthProfileKey": central["profileKey"],
        "destinationPolicy": internal_policy, "maxRequestBytes": 16384, "maxResponseBytes": 16384, "maxTransportMs": 4500}]),
@@ -93,11 +94,11 @@ files = {
        "trustedContext": ctx, "keys": [{"kid": k_bind["kid"], "status": "active", "publicJwk": k_bind}], "providerKey": binding["providerKey"]}]),
   "CONNECTOR_REPLAY_CACHE_MAX_ENTRIES": "10000", "CONNECTOR_BINDING_STORE_MAX_ENTRIES": "4096",
   "CONNECTOR_BINDING_SCOPE_MAX_ENTRIES": "64", "CONNECTOR_BINDING_SWEEP_BATCH_SIZE": "128",
-  "CONNECTOR_MANIFEST_FILES": j(["/app/integration/kpistats-six-metric.demo.manifest.json"]),
-  "CONNECTOR_CREDENTIAL_PROFILES_JSON": j([{"credentialProfileRef": "shinmone-idx-bearer-v1", "credentialProviderKey": "shinmone-idx-bootstrap-v1",
-       "applicationStrategyKey": "shinmone-fixed-bearer-v1", "credentialKind": "bearer-v1"}]),
-  "CONNECTOR_UPSTREAMS_JSON": j([{"upstreamServiceRef": "shinmone-scm-api", "origin": PUBLIC, "basePath": "/shinmone-api/SCM",
-       "addressMode": "public_only", "allowedCidrs": []}])},
+  "CONNECTOR_MANIFEST_FILES": j(conn["manifestFiles"]),
+  "CONNECTOR_CREDENTIAL_PROFILES_JSON": j(conn["credentialProfiles"]),
+  "CONNECTOR_UPSTREAMS_JSON": j([{"upstreamServiceRef": u["upstreamServiceRef"], "origin": PUBLIC, "basePath": u["basePath"],
+       "addressMode": u["addressMode"], "allowedCidrs": []} for u in conn["upstreams"]]),
+  **conn["environment"]},
 }
 for name, values in files.items():
     path = f"{cfg}/{name}"

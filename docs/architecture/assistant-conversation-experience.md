@@ -40,7 +40,7 @@ Questions no capability recognizes are stored as `ReviewItem` (`sourceType: unsu
 
 ## Deployment
 
-Migrations `20261116000000_feature013_assistant_experience` and `20261117000000_feature013_session_deleted` (adds `AssistantSessionStatus.deleted`) are additive. Provision the experience configuration with `deploy.sh experience` (see [`deploy/demo/README.md`](../../deploy/demo/README.md)). When upgrading, deploy Core before Gateway: a new Gateway forwards `choiceId`, list and archive, which an old Core rejects.
+Migrations `20261116000000_feature013_assistant_experience` and `20261117000000_feature013_session_deleted` (adds `AssistantSessionStatus.deleted`) are additive. Provision the experience configuration with `deploy.sh experience` (see [`packages/deploy-kit/README.md`](../../packages/deploy-kit/README.md)). When upgrading, deploy Core before Gateway: a new Gateway forwards `choiceId`, list and archive, which an old Core rejects.
 
 ## Known limits
 

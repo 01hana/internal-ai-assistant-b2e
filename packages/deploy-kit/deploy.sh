@@ -21,7 +21,6 @@ set -euo pipefail
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CMD="${1:-}"; ENV_FILE="${2:-}"
-APP_IMAGES=(internal-ai-assistant-core:%s internal-ai-assistant-gateway:%s-amd64 internal-ai-assistant-identity-bridge:%s-amd64 assistant-shinmone-runtime:%s-amd64)
 
 die()  { echo "✗ $*" >&2; exit 1; }
 ok()   { echo "✓ $*"; }
@@ -34,13 +33,16 @@ ENV_FILE="$(cd "$(dirname "$ENV_FILE")" && pwd)/$(basename "$ENV_FILE")"
 # 只讀取需要的變數，不 source 整個檔案
 envval() { { grep -E "^$1=" "$ENV_FILE" || true; } | tail -1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//'; }
 TAG="$(envval DEMO_IMAGE_TAG)"
+PROJECT="$(envval DEMO_COMPOSE_PROJECT)"; CONNECTOR_IMAGE="$(envval DEMO_CONNECTOR_IMAGE)"
+APP_IMAGES=(internal-ai-assistant-core:%s internal-ai-assistant-gateway:%s-amd64 internal-ai-assistant-identity-bridge:%s-amd64 "${CONNECTOR_IMAGE}:%s-amd64")
+PROFILE="$DIR/customer/deploy-profile.json"
 CONFIG_DIR="$(envval DEMO_CONFIG_DIR)"; SECRET_DIR="$(envval DEMO_SECRET_DIR)"; PACK_DIR="$(envval DEMO_CAPABILITY_PACK_DIR)"
 
 PROXY_NET="$(envval DEMO_COMPANY_PROXY_NETWORK)"
 # 後台 API 尚未準備好（網域、SMTP）時設 DEMO_ADMIN_ENABLED=false：只部署助理，略過 admin-api
 ADMIN_ENABLED="$(envval DEMO_ADMIN_ENABLED)"; ADMIN_ENABLED="${ADMIN_ENABLED:-true}"
 dc() {
-  local files=(-f "$DIR/compose.yaml" -f "$DIR/compose.images.yaml")
+  local files=(-f "$DIR/compose.yaml")
   [ -n "$PROXY_NET" ] && files+=(-f "$DIR/compose.company-nginx.yaml")
   # 主機專屬設定（不進版控），例如 PostgreSQL 18 的資料 volume
   [ -f "$DIR/compose.local.yaml" ] && files+=(-f "$DIR/compose.local.yaml")
@@ -63,16 +65,16 @@ provision() { # check | prepare | activate-key
   local plan_file plan
   plan_file="$(dirname "$CONFIG_DIR")/public/identity-plan.json"
   [ -s "$plan_file" ] || die "找不到 ${plan_file}，請先執行 host-config.sh"
-  [ -s "$DIR/provision/provision.cjs" ] || die "找不到 $DIR/provision/provision.cjs"
-  [ -s "$DIR/provision/tool-catalog.json" ] || die "找不到 $DIR/provision/tool-catalog.json，請在開發機執行 deploy/demo/prepare-delivery.sh 後再交付"
+  [ -s "$DIR/provision/provision.mjs" ] || die "找不到 $DIR/provision/provision.mjs"
+  [ -s "$DIR/provision/bundle.json" ] || die "找不到 $DIR/provision/bundle.json，請在開發機以 deploy-kit 的 prepare-delivery 產生交付目錄"
   plan="$(python3 -c 'import json,sys;print(json.dumps(json.load(open(sys.argv[1])),separators=(",",":")))' "$plan_file")"
   dc run --rm --no-deps -T -v "$DIR/provision:/provision:ro" -e PROVISION_PLAN_JSON="$plan" \
-    gateway node /provision/provision.cjs "$1"
+    gateway node /provision/provision.mjs "$1"
 }
 
 experience() { # check | write
   local file="$DIR/provision/assistant-experience.json"
-  [ -s "$file" ] || die "找不到 ${file}，請在開發機執行 deploy/demo/prepare-delivery.sh 後再交付"
+  [ -s "$file" ] || die "找不到 ${file}，請在開發機以 deploy-kit 的 prepare-delivery 產生交付目錄"
   local args=(--file /provision/assistant-experience.json); [ "$1" = check ] && args+=(--check)
   # 在 Core image 內執行：以 core.env 的 DATABASE_URL 與已掛載的 Active Pack 驗證每個選項宣告的能力與參數
   dc run --rm --no-deps -T -v "$DIR/provision:/provision:ro" \
@@ -181,6 +183,57 @@ check_images() {
   done
 }
 
+# 主機上已有 Assistant 部署時，compose project 名稱必須相同；名稱不同會建立新的 volume（空的資料庫）
+check_project() {
+  local others
+  others="$(docker ps -a --format '{{.Image}} {{.Label "com.docker.compose.project"}}' \
+    | awk '$1 ~ /^internal-ai-assistant-core:/ {print $2}' | sort -u | grep -vxF "$PROJECT" || true)"
+  [ -z "$others" ] && { ok "compose project：$PROJECT"; return 0; }
+  warn "主機上的 Assistant 部署使用 compose project：$(echo $others)；compose.env 的 DEMO_COMPOSE_PROJECT 是 ${PROJECT}。名稱不同會接到新的空資料庫，已停止"
+  return 1
+}
+
+# 主機的 env 與 Active Pack 必須與交付的 deploy profile 一致（host-config.sh 不覆蓋既有 env，升級時要手動補齊）
+check_delivery() {
+  [ -s "$PROFILE" ] || { warn "缺少 customer/deploy-profile.json（開發機以 deploy-kit 的 prepare-delivery 產生交付目錄）"; return 1; }
+  python3 -I - "$PROFILE" "$ENV_FILE" "$CONFIG_DIR" "$PACK_DIR" "$DIR/packs" <<'PY'
+import filecmp, json, os, sys
+profile_path, compose_env, config_dir, pack_dir, delivered_packs = sys.argv[1:]
+profile = json.load(open(profile_path)); failed = False
+def env(path):
+    values = {}
+    if os.path.exists(path):
+        for line in open(path):
+            if "=" in line and not line.startswith("#"):
+                key, value = line.rstrip("\n").split("=", 1); values[key] = value.strip('"')
+    return values
+def check(label, ok, hint=""):
+    global failed
+    print(f"✓ {label}" if ok else f"! {label}{('：' + hint) if hint else ''}")
+    failed = failed or not ok
+def same_json(raw, expected):
+    try: return json.loads(raw) == expected
+    except (TypeError, ValueError): return False
+compose = env(compose_env); connector = env(f"{config_dir}/connector.env"); core = env(f"{config_dir}/core.env")
+check("DEMO_COMPOSE_PROJECT 與 profile 相同", compose.get("DEMO_COMPOSE_PROJECT") == profile["composeProject"], profile["composeProject"])
+check("DEMO_CONNECTOR_IMAGE 與 profile 相同", compose.get("DEMO_CONNECTOR_IMAGE") == profile["connector"]["image"], profile["connector"]["image"])
+check("connector.env 的 CONNECTOR_MANIFEST_FILES", same_json(connector.get("CONNECTOR_MANIFEST_FILES"), profile["connector"]["manifestFiles"]),
+      json.dumps(profile["connector"]["manifestFiles"], separators=(",", ":")))
+check("connector.env 的 CONNECTOR_CREDENTIAL_PROFILES_JSON", same_json(connector.get("CONNECTOR_CREDENTIAL_PROFILES_JSON"), profile["connector"]["credentialProfiles"]))
+for key, value in profile["connector"]["environment"].items():
+    check(f"connector.env 的 {key}", connector.get(key) == value, f"{key}={value}")
+packs = [pack["file"] for pack in profile["core"]["capabilityPacks"]]
+check("core.env 的 ASSISTANT_CAPABILITY_PACK_PATHS_JSON", same_json(core.get("ASSISTANT_CAPABILITY_PACK_PATHS_JSON"),
+      [f"/app/customer-capability-packs/{name}" for name in packs]))
+for name in packs:
+    uploaded, delivered = f"{pack_dir}/{name}", f"{delivered_packs}/{name}"
+    if not os.path.isfile(uploaded): check(f"Active Pack {name}", False, f"尚未上傳到 {pack_dir}"); continue
+    check(f"Active Pack {name} 與交付版本相同", os.path.isfile(delivered) and filecmp.cmp(uploaded, delivered, shallow=False),
+          f"請以交付目錄的 packs/{name} 覆蓋 {uploaded}")
+sys.exit(1 if failed else 0)
+PY
+}
+
 preflight() {
   local fail=0 f p
   echo "== 主機"
@@ -190,7 +243,7 @@ preflight() {
 
   echo "== compose.env"
   if grep -nE '=(REPLACE_WITH_|/absolute/path/)' "$ENV_FILE"; then warn "上列仍是範本值"; fail=1; else ok "沒有範本佔位值"; fi
-  for v in DEMO_IMAGE_TAG DEMO_POSTGRES_IMAGE DEMO_CADDY_IMAGE DEMO_CONFIG_DIR DEMO_SECRET_DIR DEMO_CAPABILITY_PACK_DIR DEMO_POSTGRES_USER DEMO_POSTGRES_DB DEMO_CONNECTOR_TLS_HOST DEMO_BACKEND_SUBNET DEMO_GATEWAY_HOST_PORT DEMO_BRIDGE_HOST_PORT DEMO_ADMIN_HOST_PORT; do
+  for v in DEMO_COMPOSE_PROJECT DEMO_CONNECTOR_IMAGE DEMO_IMAGE_TAG DEMO_POSTGRES_IMAGE DEMO_CADDY_IMAGE DEMO_CONFIG_DIR DEMO_SECRET_DIR DEMO_CAPABILITY_PACK_DIR DEMO_POSTGRES_USER DEMO_POSTGRES_DB DEMO_CONNECTOR_TLS_HOST DEMO_BACKEND_SUBNET DEMO_GATEWAY_HOST_PORT DEMO_BRIDGE_HOST_PORT DEMO_ADMIN_HOST_PORT; do
     [ -n "$(envval $v)" ] || { warn "$v 未設定"; fail=1; }
   done
 
@@ -204,7 +257,9 @@ preflight() {
     [ "$(stat -c %a "$p")" = 600 ] || warn "$f.env 權限是 $(stat -c %a "$p")，建議 600"
   done
   grep -qE '^OPENAI_API_KEY=.+' "$CONFIG_DIR/core.env" 2>/dev/null || { warn "core.env 的 OPENAI_API_KEY 尚未填入"; fail=1; }
-  [ -s "$PACK_DIR/shinmone-scm-kpistats.json" ] || { warn "Active Pack 尚未上傳到 $PACK_DIR"; fail=1; }
+  echo "== 客戶設定（${PROFILE}）"
+  check_project || fail=1
+  check_delivery || fail=1
   if [ "$ADMIN_ENABLED" = false ]; then
     warn "後台 API 未啟用（DEMO_ADMIN_ENABLED=false），略過 admin.env 內容檢查"
   else
@@ -324,7 +379,7 @@ print(tags[0] if len(tags) == 1 else "")' 2>/dev/null || true)"
     [[ "$NEW_TAG" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,100}$ ]] || die "無法從 $TAR 讀出 Core image 的 TAG"
     OLD_TAG="$TAG"
     [ "$NEW_TAG" != "$OLD_TAG" ] || die "新舊 TAG 相同（${NEW_TAG}）"
-    [ -s "$DIR/provision/assistant-experience.json" ] || die "缺少 provision/assistant-experience.json（開發機執行 prepare-delivery.sh 後上傳）"
+    [ -s "$DIR/provision/assistant-experience.json" ] || die "缺少 provision/assistant-experience.json（開發機以 deploy-kit 的 prepare-delivery 產生交付目錄後上傳）"
     # Feature 014 起 compose.yaml 含後台 API；缺少設定時整個 compose 專案都無法解析，先停在這裡（尚未改動任何東西）
     [ -s "$CONFIG_DIR/admin.env" ] && [ -n "$(envval DEMO_ADMIN_HOST_PORT)" ] || die "缺少 $CONFIG_DIR/admin.env 或 compose.env 的 DEMO_ADMIN_HOST_PORT（見 README「後台 API」），未做任何變更"
     echo "== 升級 $OLD_TAG → $NEW_TAG"

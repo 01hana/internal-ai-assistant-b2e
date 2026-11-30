@@ -97,12 +97,12 @@ test/                            只依賴已發布產物的資料測試（D11�
 ## D4. Tool 定義與 provisioning bundle
 
 - **Tool 定義檔**沿用現有 `tool-catalog.json` 的單筆格式（`name`、`version`、`description`、`resource`、`operation`、`inputSchema`、`outputSchema`、discovery metadata），一個檔案一個 Tool 版本。JSON Schema 規定 `operation` 只能是唯讀（`read`）。
-- **Provisioning bundle**（`provision/<environment>.json`）：customer／integration／hostApp、TrustProfile 參數、要登錄的 Tool 清單（引用 `tools/` 的檔案）、CustomerToolPolicy（Tool、角色或權限範圍、啟用狀態）。現在寫死在 `deploy.sh` 環境變數與 `provision.cjs` 的值，都改由 bundle 提供。
-- `provision.cjs` 搬進 deploy-kit（D6），並改成通用版：
-  - 讀 bundle 與 Tool 定義檔，先以 JSON Schema 驗證；
-  - 同名同版本且內容相同 → 不變更；內容不同 → 拒絕（以內容 checksum 比較，與 013 的 `experienceChecksum` 作法相同）；非唯讀 → 拒絕；
+- **Provisioning bundle**（`provision/<environment>.json`）：customer／integration／hostApp，以及每個 Tool 版本（引用 `tools/` 的檔案）與其 CustomerToolPolicy（啟用狀態、角色、權限範圍）。TrustProfile 與 Gateway 簽章金鑰的參數來自主機的 `identity-plan.json`（`host-config.sh` 依 deploy profile 與主機的金鑰產生），bundle 的 customer／integration／hostApp 必須與它相同。
+- `provision.cjs` 搬進 deploy-kit（D6），改寫為 ES Module `provision.mjs`（以 `createRequire` 載入 Gateway 的 CommonJS 產物，依 AGENTS.md §7），比對規則抽成純函式 `provision-plan.mjs`：
+  - 讀 bundle 與 Tool 定義檔並檢查 provisioning 依賴的不變條件（唯讀旗標、必要欄位、同名同版本不重複、policy 格式）；完整 JSON Schema 驗證在開發機由 `assistant validate` 執行（Gateway 映像不另外安裝驗證套件）；
+  - 同名同版本且內容相同 → 不變更；任一欄位不同 → 拒絕（逐欄比對，沿用原本的作法）；資料庫中有 bundle 沒列出的版本 → 拒絕；Customer 政策與 bundle 不同 → 拒絕；
   - 保留既有行為：所有衝突先檢查再寫入、`check`／`prepare`／`activate-key` 三種模式。
-- `scripts/seed.ts`：移除 `SHINMONE_REFERENCE_TOOL_DEFINITION` 與 `SHINMONE_ADDITIONAL_PERIOD_TOOL_DEFINITIONS`，只保留 mock 與合成客戶（D8）的 Tool。
+- `scripts/seed.ts`：移除 `SHINMONE_REFERENCE_TOOL_DEFINITION` 與 `SHINMONE_ADDITIONAL_PERIOD_TOOL_DEFINITIONS`，只保留 mock 與合成客戶（D8）的 Tool。約 20 支核心測試依賴這些 Tool，所以與合成客戶 fixture 一起在 Phase 3A 進行。
 - 新模正式環境的 Tool 名稱（`shinmone.kpistats.snapshot.*`）與版本不變，所以 Demo 主機上已登錄的 ToolDefinition 與 CustomerToolPolicy 不需要重建。重跑 provisioning 時應為「無變更」，這也是搬遷驗收的一項。
 
 ## D5. `assistant-cli`
@@ -119,10 +119,14 @@ test/                            只依賴已發布產物的資料測試（D11�
 
 ## D6. Deploy kit
 
-- `packages/deploy-kit` 收錄 `deploy/demo/` 中與客戶無關的部分：`deploy.sh`、`host-init.sh`、`host-inspect.sh`、`db-tunnel.sh`、`compose.yaml`（基底）、`compose.images.yaml`、`config/*.env.example`、通用版 `provision.cjs`。
-- 新模的值改為客戶 repo `deploy/demo/` 的 compose override 與 env：compose project 名稱、connector 映像名稱、`SHINMONE_RUNTIME_TOOL_MODE`、`host-config.sh` 中的新模設定。
-- `prepare-delivery.sh` 改為通用指令：從客戶 repo 組出交付目錄，內容包括 kit、bundle、Tool 定義、體驗設定、Active Pack 清單，以及指定版本的映像 tar 與 sha256。
-- 核心 repo 不再有 `deploy/demo/`。核心自己的部署驗證使用 `compose.local.yaml` 加上合成客戶。
+- `packages/deploy-kit` 收錄 `deploy/demo/` 中與客戶無關的部分：`deploy.sh`、`host-init.sh`、`host-config.sh`、`host-inspect.sh`、`db-tunnel.sh`、`compose.yaml`、`compose.company-nginx.yaml`、`connector.Caddyfile`、Nginx 路由範例、`config/*.env.example`、`provision/`。kit 的 `compose.yaml` 不含 build context（只部署已載入的映像），所以不再需要 `compose.images.yaml`。
+- **Deploy profile**（客戶 repo 的 `deploy/<environment>/deploy-profile.json`，schema 在 `packages/assistant-cli/schemas/`）提供所有客戶專屬的值：compose project 名稱、Connector 映像、context、Connector operation、binding 與 credential profile、upstream、Connector 額外環境變數（例：`SHINMONE_RUNTIME_TOOL_MODE`，由 compose 移到 `connector.env`）、IDX MenuDetail 路徑、Active Pack 與體驗設定的來源。產品固定值（Gateway 與 Connector 服務身分）留在 kit。
+  - `host-init.sh` 依 profile 在 `compose.env` 寫入 `DEMO_COMPOSE_PROJECT`、`DEMO_CONNECTOR_IMAGE`；`compose.yaml` 以這兩個變數設定 project 名稱與 Connector 映像。
+  - `host-config.sh` 依 profile 產生 env。以新模的 profile 比對改寫前後的輸出：bridge／core／gateway env 與 `identity-plan.json` 完全相同，`connector.env` 只多出 `SHINMONE_RUNTIME_TOOL_MODE`。
+  - `deploy.sh preflight` 新增兩項檢查：主機上既有 Assistant 容器的 compose project 必須等於 `DEMO_COMPOSE_PROJECT`；`connector.env`（manifest、credential profile、額外環境變數）、`core.env`（Pack 路徑）與已上傳的 Active Pack 必須與交付的 profile 一致。
+  - 環境變數維持 `DEMO_` 前綴，避免切換時更動現有主機的 `compose.env`。
+- `prepare-delivery.mjs`（取代 `prepare-delivery.sh`）：從客戶目錄組出交付目錄，內容包括 kit、`customer/deploy-profile.json`、`provision/`（bundle 的 Tool 路徑改為交付目錄內的 `tools/...`）、體驗設定、`packs/`、可選的映像 tar（檢查 sha256），以及列出每個檔案 sha256 的 `DELIVERY.json`。輸出目錄必須是空的；bundle 與 profile 的 customer 或 operation 不一致時拒絕。
+- 核心 repo 的 `deploy/demo/` 只剩 `build-images.sh`（Phase 4 由 `scripts/release.sh` 取代後移除）。新模 Demo 主機的 `compose.local.yaml`（指定 PostgreSQL 18 的 volume）是主機上的檔案，不進 repo，切換時保留在主機的部署目錄。
 
 ## D7. 發布流程與版本
 
@@ -177,7 +181,7 @@ test/                            只依賴已發布產物的資料測試（D11�
 | `contract/shinmone-assistant-experience.contract` | 體驗設定結構、與 Pack 交叉驗證、追問排除剛回答的期間 | 結構與交叉驗證 → `assistant validate`；追問規則 → 新模 repo 資料測試 |
 | `contract/shinmone-kpistats-demo-http.contract`（758 行） | 期間 binding 不符、兩期間比較拒答、無選單權限、副作用 Tool、Policy 停用、跨客戶、History 隔離、legacy session | 全部是 Core 通用行為 → 核心合成客戶測試（`test/contract/synthetic-kpi-http.contract.spec.ts`） |
 | `contract/shinmone-kpistats-demo.contract` | 不核准參數與上游錯誤、輸出 metadata 與 Result Policy、wire contract | manifest 回應檢查 → 新模 repo connector 測試；Result Policy → 核心合成客戶測試 |
-| `contract/shinmone-kpistats-local-provisioning.contract` | 本機 provisioning 的 idempotent、原子切換、其他 Integration 啟用時拒絕、NULL session 守門 | 通用 provisioning 安全規則 → deploy-kit `provision.cjs` 的核心測試；新模本機腳本隨 D9 移除 |
+| `contract/shinmone-kpistats-local-provisioning.contract` | 本機 provisioning 的 idempotent、原子切換、其他 Integration 啟用時拒絕、NULL session 守門 | 通用規則（idempotent、內容不同即拒絕）已由 deploy-kit 的 `provision-plan` 測試涵蓋，其他 Integration 啟用時拒絕沿用 `provision.mjs` 既有檢查；原子切換與 NULL session 守門只屬於本機的模式切換腳本，隨 D9 一起移除 |
 | `contract/shinmone-kpistats-postgres-http.contract` | Session 擁有權持久化與跨 Integration 拒絕 | 核心合成客戶測試 |
 | `contract/shinmone-kpistats-staged-config.contract` | 三個期間 binding、回應資料拒絕、不支援歷史期間 | binding 數量與期間 → 新模 repo 資料測試；回應拒絕 → 新模 repo connector 測試 |
 | `integration/shinmone-assistant-experience` | 開場、Quick Reply、權限、追問、點選解析 | Core 行為 → 核心合成客戶測試；新模的實際選項 → 018 黑箱 eval，過渡期以 Demo 回歸題組驗證 |
