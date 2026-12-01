@@ -300,3 +300,29 @@ test/                            只依賴已發布產物的資料測試（D11�
 | --- | --- |
 | keeps persisted Session ownership closed across Integration, Customer, Actor, and legacy NULL sessions | 同名 |
 | persists four HTTP/SSE turns and rejects cross-Integration or legacy access | 同名 |
+
+### `integration/shinmone-assistant-trust-negative`（已搬移）
+
+以 `git mv` 搬到 `test/integration/query-scope-trust-negative`：Pack 原本就是 Customer A 的合成 fixture，公司範圍詞彙由新模的 `company-scope.local.v1.json` 改為核心的合成詞彙（`test/fixtures/query-scope/synthetic-company-scope.v1.json`，經 `test/support/query-scope.fixture` 的 `syntheticQueryScopeRegistration()`）；request ID 與標題去掉客戶名稱。下列 19 個 `it`（含參數化共 30 個案例）名稱與斷言皆不變，全部通過。新模詞彙本身的實際判斷 → 018 eval（過渡期以 Demo 回歸題組驗證）；新模範圍設定涵蓋所有期間與 binding → 新模 repo 資料測試（D11 `unit/shinmone-c01-query-scope.policy`）。
+
+| 原本的 `it`（新測試中同名） |
+| --- |
+| preserves the ordinary current-month C01 query with Dashboard read |
+| denies a signed actor without Dashboard read before a Tool starts |
+| rejects a signed identity with no permission claim before a Tool starts |
+| does not execute the Customer A Tool for a mismatched %s（3 組） |
+| does not let a natural-language request for another company change the signed Customer scope |
+| does not execute C01 for an unverified %s（2 組） |
+| does not mistake a negated other-company request for a cross-company lookup |
+| keeps an explicit current-company C01 lookup executable |
+| allows an ordinary C01 phrasing without inventing a company target: %s（4 組） |
+| does not execute C01 after excluding the signed company: %s（4 組） |
+| clarifies a compound current/other-company request before a Tool starts |
+| fails closed when the required Customer policy is %s（3 組） |
+| revalidates a follow-up instead of inheriting the prior current-company result |
+| keeps a supported current-company C01 follow-up on the normal candidate gate |
+| keeps an unknown follow-up target as clarification without inventing a scope denial |
+| does not continue to Tool execution when a deny-only scope audit cannot be written |
+| revalidates a clarification continuation before allowing a Tool |
+| does not turn a denied other-company turn into a current-company follow-up execution |
+| executes an authorized Customer B Tool while Customer A scope registration is active |

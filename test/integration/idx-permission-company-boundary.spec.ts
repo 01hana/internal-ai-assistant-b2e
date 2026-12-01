@@ -11,7 +11,7 @@ import type { RequestIdentityContext } from '../../src/identity/identity-context
 import { ToolPermissionPrecheckService } from '../../src/permissions/tool-permission-precheck.service';
 
 // IDX menu permission projection, Tool permission precheck and the host-context boundary with the fictional
-// company-x customer repo example (rewritten from the Shinmone permission and company-gap test).
+// company-x customer repo example (origin: design appendix A).
 const TOOL_FILE = 'examples/customer-company-x/tools/company-x.inventory.low-stock/1.0.0.json';
 const INVENTORY_READ = 'menu:COMPANY_X_INVENTORY:read';
 

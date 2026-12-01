@@ -9,7 +9,7 @@ import { createFeature011DirectHarness } from '../support/feature011-direct.fixt
 /**
  * A customer's experience configuration on its own Active Pack and Tool definitions (the company-x customer repo
  * example), with real catalog and availability services: opening, overview suggestions, follow-ups and choice
- * resolution all follow the actor's permission (SC-001: shown ⇔ runnable). Rewritten from the Shinmone experience test.
+ * resolution all follow the actor's permission (SC-001: shown ⇔ runnable). Origin: design appendix A.
  */
 const REPO = 'examples/customer-company-x';
 const INVENTORY_READ = 'menu:COMPANY_X_INVENTORY:read';

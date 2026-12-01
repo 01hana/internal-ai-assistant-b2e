@@ -161,7 +161,7 @@ describe('LLM Tool Selection with an existing scoped C01 catalog', () => {
       toolCandidate: { key: 'work-orders.monthly-new-count' } });
   });
 
-  it('applies the same period check to a non-Shinmone capability', async () => {
+  it('applies the same period check to another customer capability', async () => {
     const c01 = await createFeature011DirectHarness([pack]);
     const base = (await c01.tools.resolveExactExecutableTool('work-orders.today-new-count', '1.0.0')).tool!;
     const harness = await createFeature011DirectHarness(['test/fixtures/capability-packs/customer-c-hr-leave.v1.json'], {

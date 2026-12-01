@@ -1,4 +1,4 @@
-// Moved from the Shinmone KPIStats Demo HTTP contract test onto the synthetic period dashboard (design appendix A).
+// HTTP, SSE and History behaviour of fixed-period dashboard Tools on synthetic data (origin: design appendix A).
 import type { INestApplication } from '@nestjs/common';
 import request = require('supertest');
 import { parseConnectorInvocationRequestV1, parseConnectorOperationManifestV1 } from '@internal-ai-assistant/connector-runtime-contract';

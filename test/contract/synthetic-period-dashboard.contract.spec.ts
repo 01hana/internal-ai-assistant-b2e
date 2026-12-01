@@ -12,7 +12,7 @@ import {
 } from '../support/synthetic-period-dashboard.fixture';
 
 // Fixed-period structured dashboard operations end to end: manifest request, closed response schema,
-// structured extraction and Result Policy projection (moved from the Shinmone KPIStats Demo contract test).
+// structured extraction and Result Policy projection (origin: design appendix A).
 const parsed = parseConnectorOperationManifestV1(periodDashboardManifest);
 const registry = new ToolRegistryService({} as never, {} as never);
 const projector = new AdapterResultProjectorService(new LlmInputSanitizerService());
