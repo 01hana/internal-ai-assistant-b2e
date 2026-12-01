@@ -96,7 +96,12 @@
 
 **3C：字串與本機工具**
 
-- [ ] T018 Gateway、Identity Bridge、`connector-runtime-contract`、runtime `diagnostics` 測試中的新模 ID 改為合成客戶 ID；`dev/local-assistant` 移除 `local-shinmone-mode.mjs`，預設使用 `company-x`；`dev/connector-local` 同上。
+- [x] T018 Gateway、Identity Bridge、`connector-runtime-contract`、runtime `diagnostics` 測試中的新模 ID 改為合成客戶 ID；`dev/local-assistant` 移除 `local-shinmone-mode.mjs`，預設使用 `company-x`；`dev/connector-local` 同上。
+
+T018 執行紀錄：
+- 批次 3C-1（測試字串）：Gateway leak regex 移除客戶名、選單改 `ERP_ORDERS`；Bridge connector-binding 測試改 `company-x-erp-bootstrap-v1`／`company-x-erp-api-key-v1`；contract binding 測試改 `IdxNativeToken`；runtime diagnostics 改用內嵌的合成 manifest。
+- 批次 3C-2a（本機工具）：新增 `local-customer.mjs`、`local-provision-customer.mjs`、`dev/connector-local/build-integration.mjs`；改寫 `generate-local-authority.mjs`、`start-runtime.mjs`、Caddyfile、compose；刪除 `local-shinmone-mode.mjs`、`local-config-merge.mjs` 與 `kpistats:local:provision`。VM：本機工具測試 34/34；以產生的 `runtime.env` 啟動 Connector Runtime，`/ready` 為 `productionReady: true`。
+- 批次 3C-2b：Bridge 本機 kid 改 `bridge-local-2026-01`；`local-feature007-provision.cjs` 與 `local-verify-session.cjs` 由產生的 `bridge.env` 取得 Customer、Integration、HostApp；`idx-proxy.conf` 改為 nginx 樣板 `idx-proxy.conf.template`，上游由 `LOCAL_IDX_UPSTREAM_ORIGIN` 提供；`local-verify-idx.cjs` 的直連探測同樣改讀此設定；`env/local.env.example` 改用 company-x。VM：Bridge `test/deployment` 65/65、Gateway feature007 provisioning 10/10（DB 測試 1 項留給 Gate 3）。
 - [ ] T019 **Gate 3**（使用者於 Mac）：全套測試（含 DB 測試）、typecheck、lint；`scripts/verify-example-connector.sh` 通過；確認 D11 對照的每一項都已落地或標記為 018。`FEATURE017_GATE_3=`
 
 ## Phase 4 — 發布 1.0.0

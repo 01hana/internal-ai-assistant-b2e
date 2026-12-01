@@ -165,6 +165,8 @@ test/                            只依賴已發布產物的資料測試（D11�
 - `dev/local-assistant`：移除 `local-shinmone-mode.mjs` 與新模 tool mode 的切換，預設以合成客戶 `company-x` 啟動，connector 使用 `examples/customer-company-x`。
 - `dev/connector-local`：同上，改用合成客戶。
 - 018 完成前，新模的本機開發改用 Demo 主機驗證（見 D10）；新模 repo 的 README 寫明這段過渡期的作法。
+- 本機要跑哪個客戶，由客戶 repo 的 `deploy/<env>/deploy-profile.json` 決定（`LOCAL_CUSTOMER_REPO`、`LOCAL_CUSTOMER_ENVIRONMENT`，預設 `examples/customer-company-x`／`demo`）。`local:start` 依 profile 編譯客戶 connector、產生 runtime／backend／bridge 三份 env，並以 deploy-kit 的規則寫入 Customer、ToolDefinition 與 Customer Tool policy；Gateway 的本機信任設定與 Bridge 的 session 驗證都讀產生的 `bridge.env`。
+- 客戶的上游與 IDX 位址只放在本機、不進版控的 `dev/connector-local/.env`（`LOCAL_UPSTREAM_TARGET`、`LOCAL_IDX_UPSTREAM_ORIGIN`），沒設定時服務仍可啟動，但不會轉到任何客戶系統。017 的本機只做到「服務能啟動、doctor 通過」；假 IDX、假上游 API 與本機問答工具屬於 018。
 
 ## D10. 搬遷與切換
 

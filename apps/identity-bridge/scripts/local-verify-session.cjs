@@ -5,14 +5,21 @@ const { randomUUID } = module.require('node:crypto');
 const { readFileSync } = module.require('node:fs');
 const { join, resolve } = module.require('node:path');
 const { spawnSync } = module.require('node:child_process');
+const { parseEnv } = module.require('node:util');
 const { readHiddenToken } = module.require('./local-verify-idx.cjs');
 
 const BRIDGE_EXCHANGE_URL = 'http://127.0.0.1:3107/identity/exchange';
 const GATEWAY_SESSION_URL = 'http://127.0.0.1:4000/api/v1/assistant/sessions';
 const REQUEST_TIMEOUT_MS = 12_000;
-const EXPECTED_CUSTOMER = 'customer-shinmone-scm-local';
-const EXPECTED_HOST_APP = 'shinmone-scm';
 const repositoryRoot = resolve(__dirname, '../../..');
+// The expected session owner is the Bridge deployment local:start generated from the selected customer repo profile.
+const LOCAL_BRIDGE_ENV = join(repositoryRoot, '.local-secrets/connector-local/bridge.env');
+
+function loadExpectedSession(path = LOCAL_BRIDGE_ENV) {
+  const context = JSON.parse(parseEnv(readFileSync(path, 'utf8')).BRIDGE_CONNECTOR_BINDING_CONTEXT_JSON);
+  if (!nonBlank(context?.customerId) || !nonBlank(context?.hostApp)) throw new Error('local_bridge_context_invalid');
+  return Object.freeze({ customerId: context.customerId, hostApp: context.hostApp });
+}
 
 class LocalSessionTimeoutError extends Error {
   constructor() { super('local_session_timeout'); this.name = 'LocalSessionTimeoutError'; }
@@ -31,6 +38,8 @@ async function executeSessionVerifier(options = {}) {
   const evidence = initialEvidence();
 
   if (!Array.isArray(argv) || argv.length !== 0 || interactive !== true) return finish(stdout, evidence, 'INCONCLUSIVE');
+  let expected;
+  try { expected = options.expectedSession ?? loadExpectedSession(options.bridgeEnvPath); } catch { return finish(stdout, evidence, 'INCONCLUSIVE'); }
 
   let nativeToken;
   let canonicalToken;
@@ -75,8 +84,8 @@ async function executeSessionVerifier(options = {}) {
     let persisted;
     try { persisted = await inspectSession(session.sessionId); } catch { return finish(stdout, evidence, 'INCONCLUSIVE'); }
     if (!plain(persisted)) return finish(stdout, evidence, 'INCONCLUSIVE');
-    evidence.SESSION_CUSTOMER_MATCH = persisted.customerId === EXPECTED_CUSTOMER ? 'YES' : 'NO';
-    evidence.SESSION_HOST_APP_MATCH = persisted.hostApp === EXPECTED_HOST_APP ? 'YES' : 'NO';
+    evidence.SESSION_CUSTOMER_MATCH = persisted.customerId === expected.customerId ? 'YES' : 'NO';
+    evidence.SESSION_HOST_APP_MATCH = persisted.hostApp === expected.hostApp ? 'YES' : 'NO';
     if (evidence.SESSION_CUSTOMER_MATCH !== 'YES' || evidence.SESSION_HOST_APP_MATCH !== 'YES') {
       return finish(stdout, evidence, 'GATEWAY_IDENTITY');
     }
@@ -227,7 +236,7 @@ function nonBlank(value) { return typeof value === 'string' && value.trim().leng
 function plain(value) { return typeof value === 'object' && value !== null && !Array.isArray(value) && Object.getPrototypeOf(value) === Object.prototype; }
 function exactKeys(value, expected) { const keys = Object.keys(value); return keys.length === expected.length && keys.every((key) => expected.includes(key)); }
 
-module.exports = Object.freeze({ executeSessionVerifier, readHiddenToken, defaultBridgeExchange, defaultGatewaySession, defaultInspectSession, LocalSessionTimeoutError });
+module.exports = Object.freeze({ executeSessionVerifier, loadExpectedSession, readHiddenToken, defaultBridgeExchange, defaultGatewaySession, defaultInspectSession, LocalSessionTimeoutError });
 
 if (require.main === module) {
   executeSessionVerifier().then((status) => { process.exitCode = status; });

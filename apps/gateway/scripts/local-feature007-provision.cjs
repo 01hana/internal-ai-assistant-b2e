@@ -5,15 +5,34 @@ const { randomUUID } = module.require('node:crypto');
 const { isIP } = module.require('node:net');
 const { resolve } = module.require('node:path');
 
-const AUTHORITY = Object.freeze({
-  customerId: 'customer-shinmone-scm-local',
-  integrationId: 'shinmone-scm-assistant-local',
-  hostApp: 'shinmone-scm',
-  profileId: 'trust-shinmone-scm-assistant-local-v1',
+const { readFileSync } = module.require('node:fs');
+const { parseEnv } = module.require('node:util');
+
+// The local Customer, Integration and HostApp come from the Bridge deployment that local:start generates from the
+// selected customer repo profile (dev/local-assistant/local-customer.mjs), so Gateway trusts exactly that Bridge.
+const LOCAL_BRIDGE_ENV = resolve(__dirname, '../../../.local-secrets/connector-local/bridge.env');
+const LOCAL_BRIDGE_TRUST = Object.freeze({
   issuer: 'https://bridge-local.example.test',
   audience: 'internal-ai-assistant-local',
   algorithm: 'RS256'
 });
+
+function localAuthority({ customerId, integrationId, hostApp }) {
+  for (const value of [customerId, integrationId, hostApp]) {
+    if (typeof value !== 'string' || !/^[a-z0-9][a-z0-9-]{0,127}$/.test(value)) throw new LocalFeature007ProvisionError();
+  }
+  return Object.freeze({ customerId, integrationId, hostApp, profileId: `trust-${integrationId}-local-v1`, ...LOCAL_BRIDGE_TRUST });
+}
+
+function loadLocalAuthority(path = LOCAL_BRIDGE_ENV) {
+  try {
+    return localAuthority(JSON.parse(parseEnv(readFileSync(path, 'utf8')).BRIDGE_CONNECTOR_BINDING_CONTEXT_JSON));
+  } catch (error) {
+    if (error instanceof LocalFeature007ProvisionError) throw error;
+    throw new LocalFeature007ProvisionError();
+  }
+}
+
 const JWKS_PATH = '/.well-known/jwks.json';
 const PRIVATE_JWK_FIELDS = Object.freeze(['d', 'p', 'q', 'dp', 'dq', 'qi', 'oth', 'k']);
 
@@ -37,6 +56,8 @@ async function executeLocalFeature007Provisioning(input) {
   try {
     (input.environmentValidator ?? validateLocalEnvironment)(input.environment);
     validateJwksUri(input.jwksUri);
+    const authority = input.authority;
+    if (!authority) throw new LocalFeature007ProvisionError();
     const dependencies = input.dependencies;
     const report = input.report ?? (() => undefined);
     try {
@@ -55,31 +76,31 @@ async function executeLocalFeature007Provisioning(input) {
     }
     if (input.verifyOnly) return Object.freeze({ verified: true, mutated: false });
 
-    const state = await preflight(dependencies, input.jwksUri);
+    const state = await preflight(dependencies, authority, input.jwksUri);
     if (state.conflict) throw new LocalFeature007ProvisionError('local_feature007_provision_conflict');
 
     report('LOCAL_FEATURE004_DB_MUTATION_STARTED', 'YES');
     let mutated = false;
     if (!state.customer) {
-      await dependencies.client.customer.create({ data: { id: AUTHORITY.customerId } });
+      await dependencies.client.customer.create({ data: { id: authority.customerId } });
       mutated = true;
     }
     const uuid = input.randomUUID ?? randomUUID;
     const binding = await dependencies.bindingCommand.execute({
-      customerId: AUTHORITY.customerId,
-      integrationId: AUTHORITY.integrationId,
-      allowedHostApp: AUTHORITY.hostApp,
+      customerId: authority.customerId,
+      integrationId: authority.integrationId,
+      allowedHostApp: authority.hostApp,
       enabled: true,
       requestId: uuid()
     });
     const profile = await dependencies.profileCommand.execute({
       action: 'create',
-      id: AUTHORITY.profileId,
-      integrationId: AUTHORITY.integrationId,
-      expectedIssuer: AUTHORITY.issuer,
-      expectedAudience: AUTHORITY.audience,
+      id: authority.profileId,
+      integrationId: authority.integrationId,
+      expectedIssuer: authority.issuer,
+      expectedAudience: authority.audience,
       jwksUri: input.jwksUri,
-      algorithm: AUTHORITY.algorithm,
+      algorithm: authority.algorithm,
       enabled: true,
       lifecycle: 'active',
       version: 1,
@@ -95,26 +116,26 @@ async function executeLocalFeature007Provisioning(input) {
   }
 }
 
-async function preflight(dependencies, jwksUri) {
+async function preflight(dependencies, authority, jwksUri) {
   const [customer, binding, profiles, profileById] = await Promise.all([
-    dependencies.client.customer.findUnique({ where: { id: AUTHORITY.customerId } }),
-    dependencies.bindingRepository.findByIntegrationId(AUTHORITY.integrationId),
-    dependencies.profileRepository.findByIntegrationId(AUTHORITY.integrationId),
-    typeof dependencies.profileRepository.findById === 'function' ? dependencies.profileRepository.findById(AUTHORITY.profileId) : Promise.resolve(null)
+    dependencies.client.customer.findUnique({ where: { id: authority.customerId } }),
+    dependencies.bindingRepository.findByIntegrationId(authority.integrationId),
+    dependencies.profileRepository.findByIntegrationId(authority.integrationId),
+    typeof dependencies.profileRepository.findById === 'function' ? dependencies.profileRepository.findById(authority.profileId) : Promise.resolve(null)
   ]);
-  const bindingConflict = Boolean(binding && (binding.customerId !== AUTHORITY.customerId || binding.allowedHostApp !== AUTHORITY.hostApp));
+  const bindingConflict = Boolean(binding && (binding.customerId !== authority.customerId || binding.allowedHostApp !== authority.hostApp));
   const profileRecords = [...profiles];
   if (profileById && !profileRecords.some((record) => record.id === profileById.id)) profileRecords.push(profileById);
-  const profileConflict = profileRecords.length > 1 || profileRecords.some((record) => !sameProfile(record, jwksUri));
+  const profileConflict = profileRecords.length > 1 || profileRecords.some((record) => !sameProfile(record, authority, jwksUri));
   return { customer, binding, conflict: bindingConflict || profileConflict };
 }
 
-function sameProfile(record, jwksUri) {
-  return record.id === AUTHORITY.profileId
-    && record.integrationId === AUTHORITY.integrationId
-    && record.expectedIssuer === AUTHORITY.issuer
-    && record.expectedAudience === AUTHORITY.audience
-    && record.algorithm === AUTHORITY.algorithm
+function sameProfile(record, authority, jwksUri) {
+  return record.id === authority.profileId
+    && record.integrationId === authority.integrationId
+    && record.expectedIssuer === authority.issuer
+    && record.expectedAudience === authority.audience
+    && record.algorithm === authority.algorithm
     && record.enabled === true
     && record.lifecycle === 'active'
     && record.version === 1
@@ -197,6 +218,7 @@ async function main() {
     dependencies = createRuntimeDependencies(process.env.DATABASE_URL);
     const result = await executeLocalFeature007Provisioning({
       ...args,
+      authority: loadLocalAuthority(),
       dependencies,
       environment: process.env,
       randomUUID,
@@ -218,6 +240,6 @@ async function main() {
   }
 }
 
-module.exports = { AUTHORITY, LocalFeature007ProvisionError, parseArguments, executeLocalFeature007Provisioning, validatePublicJwks, createRuntimeDependencies };
+module.exports = { localAuthority, loadLocalAuthority, LocalFeature007ProvisionError, parseArguments, executeLocalFeature007Provisioning, validatePublicJwks, createRuntimeDependencies };
 
 if (require.main === module) void main();

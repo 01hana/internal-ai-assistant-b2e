@@ -1,3 +1,4 @@
+# nginx template: the image renders it with IDX_UPSTREAM_ORIGIN (the customer's IDX origin, local configuration only).
 log_format idx_safe 'method=$request_method path=/APIs/Auth/APIs/Site/MenuDetail status=$status upstream_status=$upstream_status request_time=$request_time upstream_response_time=$upstream_response_time upstream_connect_time=$upstream_connect_time';
 
 server {
@@ -20,12 +21,12 @@ server {
     location = /APIs/Auth/APIs/Site/MenuDetail {
         access_log /dev/stdout idx_safe;
         limit_except GET { deny all; }
-        proxy_pass http://59.125.138.139/APIs/Auth/APIs/Site/MenuDetail;
+        proxy_pass ${IDX_UPSTREAM_ORIGIN}/APIs/Auth/APIs/Site/MenuDetail;
         proxy_method GET;
         proxy_set_header Authorization $http_authorization;
         proxy_set_header Accept $http_accept;
         proxy_set_header Content-Type $http_content_type;
-        proxy_set_header Host 59.125.138.139;
+        proxy_set_header Host $proxy_host;
         proxy_pass_request_body off;
         proxy_next_upstream off;
         proxy_intercept_errors off;

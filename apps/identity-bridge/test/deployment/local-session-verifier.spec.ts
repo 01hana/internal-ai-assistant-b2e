@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const bridgeRoot = join(__dirname, '../..');
@@ -13,8 +14,10 @@ type Verifier = Readonly<{
   defaultBridgeExchange(token: string, request: Record<string, unknown>, options: Record<string, unknown>): Promise<Record<string, unknown>>;
   defaultGatewaySession(token: string, request: Record<string, unknown>, options: Record<string, unknown>): Promise<Record<string, unknown>>;
   defaultInspectSession(sessionId: string, options: Record<string, unknown>): Record<string, unknown> | null;
+  loadExpectedSession(path?: string): Readonly<Record<string, unknown>>;
   LocalSessionTimeoutError: new () => Error;
 }>;
+const expectedSession = { customerId: 'company-x', hostApp: 'erp-portal' };
 
 describe('Feature 007 L004 local session verifier', () => {
   const load = (): Verifier => require(targetPath) as Verifier;
@@ -116,8 +119,8 @@ describe('Feature 007 L004 local session verifier', () => {
 
   it.each([
     ['missing row', null, 'INCONCLUSIVE'],
-    ['Customer mismatch', { customerId: 'wrong', hostApp: 'shinmone-scm' }, 'GATEWAY_IDENTITY'],
-    ['HostApp mismatch', { customerId: 'customer-shinmone-scm-local', hostApp: 'wrong' }, 'GATEWAY_IDENTITY']
+    ['Customer mismatch', { customerId: 'wrong', hostApp: 'erp-portal' }, 'GATEWAY_IDENTITY'],
+    ['HostApp mismatch', { customerId: 'company-x', hostApp: 'wrong' }, 'GATEWAY_IDENTITY']
   ])('fails closed for persisted %s', async (_case, session, stage) => {
     const harness = createHarness(load(), { session });
     await expect(load().executeSessionVerifier(harness.options)).resolves.toBe(1);
@@ -181,13 +184,28 @@ describe('Feature 007 L004 local session verifier', () => {
     expect(JSON.stringify(fetchImpl.mock.calls[1])).not.toContain(nativeToken);
   });
 
+  it('expects the session owner of the generated local Bridge deployment and stops before any token input without it', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'session-bridge-env-'));
+    try {
+      const bridgeEnv = join(directory, 'bridge.env');
+      writeFileSync(bridgeEnv, `BRIDGE_CONNECTOR_BINDING_CONTEXT_JSON=${JSON.stringify({ ...expectedSession, integrationId: 'company-x-erp-assistant' })}\n`);
+      expect(load().loadExpectedSession(bridgeEnv)).toEqual(expectedSession);
+      expect(() => load().loadExpectedSession(join(directory, 'missing.env'))).toThrow();
+      const harness = createHarness(load());
+      await expect(load().executeSessionVerifier({ ...harness.options, expectedSession: undefined, bridgeEnvPath: join(directory, 'missing.env') })).resolves.toBe(1);
+      expect(harness.readToken).not.toHaveBeenCalled();
+      expect(harness.output()).toContain('FAILURE_STAGE=INCONCLUSIVE');
+      await expect(load().executeSessionVerifier({ ...harness.options, expectedSession: undefined, bridgeEnvPath: bridgeEnv })).resolves.toBe(0);
+    } finally { rmSync(directory, { recursive: true, force: true }); }
+  });
+
   it('uses a read-only parameterized local assistant_dev persistence query and returns only safe authority fields', () => {
     const verifier = load();
-    const spawn = jest.fn((_command: string, _args: string[], _options: Record<string, any>) => ({ status: 0, stdout: 'customer-shinmone-scm-local\tshinmone-scm\n' }));
+    const spawn = jest.fn((_command: string, _args: string[], _options: Record<string, any>) => ({ status: 0, stdout: 'company-x\terp-portal\n' }));
     expect(verifier.defaultInspectSession('local-session-001', {
       databaseUrl: 'postgresql://local-user:local-password@127.0.0.1:5435/assistant_dev?schema=public',
       spawnSync: spawn
-    })).toEqual({ customerId: 'customer-shinmone-scm-local', hostApp: 'shinmone-scm' });
+    })).toEqual({ customerId: 'company-x', hostApp: 'erp-portal' });
     const [command, args, options] = spawn.mock.calls[0];
     expect(command).toBe('psql');
     expect(args).toEqual(expect.arrayContaining(['--no-psqlrc', '--no-password', '--dbname', 'assistant_dev']));
@@ -216,7 +234,7 @@ function createHarness(verifier: Verifier, overrides: Record<string, unknown> = 
     status: 201, body: { requestId: 'gateway-request-001', data: { sessionId: 'local-session-001', status: 'active' } }
   }));
   const inspectSession = jest.fn(async () => Object.prototype.hasOwnProperty.call(overrides, 'session') ? overrides.session : {
-    customerId: 'customer-shinmone-scm-local', hostApp: 'shinmone-scm'
+    customerId: 'company-x', hostApp: 'erp-portal'
   });
   const readToken = jest.fn(async () => nativeToken);
   const stdout: string[] = [];
@@ -224,7 +242,7 @@ function createHarness(verifier: Verifier, overrides: Record<string, unknown> = 
   return {
     bridge, gateway, inspectSession, readToken,
     options: {
-      argv: [], interactive: true, readToken, bridge, gateway, inspectSession,
+      argv: [], interactive: true, expectedSession, readToken, bridge, gateway, inspectSession,
       randomUUID: () => '00000000-0000-4000-8000-000000000004',
       stdout: (value: string) => stdout.push(value), stderr: (value: string) => stderr.push(value)
     },

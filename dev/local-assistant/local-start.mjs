@@ -129,9 +129,11 @@ try {
   saveState(state);
 
   const identityCompose = ['-f', 'apps/identity-bridge/compose.yaml', '-f', join(STATE_DIR, 'identity-network.override.yml'), '-f', 'dev/connector-local/identity-bridge.compose.override.yml'];
-  const identityComposeEnvironment = { ...process.env, CONNECTOR_LOCAL_BRIDGE_PRIVATE_TARGET: connectorBridgePrivateTarget() };
+  const identityComposeEnvironment = { ...process.env, CONNECTOR_LOCAL_BRIDGE_PRIVATE_TARGET: connectorBridgePrivateTarget(),
+    ...(connectorOverlayEnv.LOCAL_IDX_UPSTREAM_ORIGIN ? { LOCAL_IDX_UPSTREAM_ORIGIN: connectorOverlayEnv.LOCAL_IDX_UPSTREAM_ORIGIN } : {}) };
   const identityHealthy = dockerServiceHealthy(identityCompose, 'identity-bridge', identityComposeEnvironment) && dockerServiceHealthy(identityCompose, 'idx-https-proxy', identityComposeEnvironment);
-  const identityHash = hashFilesAndValues([join(ROOT, 'apps/identity-bridge/compose.yaml'), join(STATE_DIR, 'identity-network.override.yml'), join(ROOT, 'dev/connector-local/identity-bridge.compose.override.yml'), join(ROOT, '.local-secrets/identity-bridge/bridge-signing.env'), join(ROOT, '.local-secrets/connector-local/bridge.env')]);
+  const identityHash = hashFilesAndValues([join(ROOT, 'apps/identity-bridge/compose.yaml'), join(STATE_DIR, 'identity-network.override.yml'), join(ROOT, 'dev/connector-local/identity-bridge.compose.override.yml'), join(ROOT, '.local-secrets/identity-bridge/bridge-signing.env'), join(ROOT, '.local-secrets/connector-local/bridge.env'), join(ROOT, 'apps/identity-bridge/deploy/idx-proxy.conf.template')],
+    { idxUpstreamOrigin: connectorOverlayEnv.LOCAL_IDX_UPSTREAM_ORIGIN ?? '' });
   const identityConfig = beginAppliedConfigReconciliation(state.containers.identity?.configHash, identityHash);
   const desiredBridgeEnvironment = readEnvFile(join(ROOT, '.local-secrets/connector-local/bridge.env'));
   const identityExists = dockerServiceExists(identityCompose, 'identity-bridge', identityComposeEnvironment);
@@ -279,7 +281,8 @@ async function reconcileConnectorMaterial(ip) {
   const current = readEnvFile(envPath, { optional: true });
   writeEnvFile(envPath, { LOCAL_LAN_IP: ip, LOCAL_CONNECTOR_RUNTIME_HTTPS_PORT: current.LOCAL_CONNECTOR_RUNTIME_HTTPS_PORT ?? '3443',
     LOCAL_UPSTREAM_HTTPS_PORT: current.LOCAL_UPSTREAM_HTTPS_PORT ?? '3444',
-    CONNECTOR_RUNTIME_HTTP_PORT: current.CONNECTOR_RUNTIME_HTTP_PORT ?? '3100', LOCAL_UPSTREAM_TARGET: current.LOCAL_UPSTREAM_TARGET ?? '' });
+    CONNECTOR_RUNTIME_HTTP_PORT: current.CONNECTOR_RUNTIME_HTTP_PORT ?? '3100', LOCAL_UPSTREAM_TARGET: current.LOCAL_UPSTREAM_TARGET ?? '',
+    LOCAL_IDX_UPSTREAM_ORIGIN: current.LOCAL_IDX_UPSTREAM_ORIGIN ?? '' });
   const tlsDir = join(ROOT, '.local-secrets/connector-local/tls');
   const certificate = join(tlsDir, 'local-facades.crt');
   const key = join(tlsDir, 'local-facades.key');

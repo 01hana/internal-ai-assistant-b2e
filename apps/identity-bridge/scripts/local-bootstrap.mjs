@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import process from 'node:process';
 
-const localKid = 'shinmone-scm-local-2026-01';
+const localKid = 'bridge-local-2026-01';
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = resolve(scriptDirectory, '../../..');
 const secretDir = resolve(argument('--secret-dir') ?? join(repositoryRoot, '.local-secrets/identity-bridge'));

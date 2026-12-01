@@ -66,7 +66,7 @@ async function reportEntryState(path) {
 function assertPublicJwks(document) {
   if (!document || !Array.isArray(document.keys) || document.keys.length !== 1) fail('JWKS is invalid');
   const key = document.keys[0];
-  if (key.kid !== 'shinmone-scm-local-2026-01' || JSON.stringify(Object.keys(key).sort()) !== JSON.stringify(['alg', 'e', 'kid', 'kty', 'n', 'use'])) fail('JWKS shape or active kid is invalid');
+  if (key.kid !== 'bridge-local-2026-01' || JSON.stringify(Object.keys(key).sort()) !== JSON.stringify(['alg', 'e', 'kid', 'kty', 'n', 'use'])) fail('JWKS shape or active kid is invalid');
   if (['d', 'p', 'q', 'dp', 'dq', 'qi', 'oth', 'k'].some((field) => field in key)) fail('JWKS contains private material');
 }
 

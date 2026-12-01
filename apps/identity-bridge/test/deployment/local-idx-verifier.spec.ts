@@ -9,6 +9,7 @@ const verifier = require('../../scripts/local-verify-idx.cjs') as {
   readHiddenToken(options: Record<string, unknown>): Promise<string>;
   defaultExchange(nativeToken: string, request: Record<string, unknown>, options: Record<string, unknown>): Promise<{ status: number }>;
   defaultDirectMenuDetailProbe(nativeToken: string, options: Record<string, unknown>): Promise<Record<string, unknown>>;
+  directMenuDetailUrl(environment: Record<string, string | undefined>, overlayPath?: string): string | undefined;
 };
 
 const nativeToken = 'synthetic-native-token-never-print';
@@ -16,23 +17,23 @@ const canonicalToken = compact(
   { alg: 'RS256', kid: 'synthetic-kid' },
   {
     iss: 'https://bridge-local.example.test', aud: 'internal-ai-assistant-local', iat: 1_000, exp: 1_300,
-    jti: '00000000-0000-4000-8000-000000000001', integration_id: 'shinmone-scm-assistant-local',
-    sub: 'synthetic-subject', org_id: 'synthetic-organization', host_app: 'shinmone-scm', roles: [],
+    jti: '00000000-0000-4000-8000-000000000001', integration_id: 'company-x-erp-assistant',
+    sub: 'synthetic-subject', org_id: 'synthetic-organization', host_app: 'erp-portal', roles: [],
     permission_scopes: ['menu:synthetic:read']
   }
 );
 const localConfig = Object.freeze({
-  BRIDGE_INTEGRATION_ID: 'shinmone-scm-assistant-local', BRIDGE_HOST_APP: 'shinmone-scm',
+  BRIDGE_INTEGRATION_ID: 'company-x-erp-assistant', BRIDGE_HOST_APP: 'erp-portal',
   BRIDGE_ISSUER: 'https://bridge-local.example.test', BRIDGE_AUDIENCE: 'internal-ai-assistant-local'
 });
 
 describe('pre-Phase-10 real IDX local verifier tooling', () => {
   it('layers the ignored Customer override after the template and preserves its exact UUID', () => {
     expect(verifier.mergeEnvironmentFiles([
-      'BRIDGE_IDX_ALLOWED_ENTRIES=["<REPLACE_WITH_ACTUAL_ENTRY_UUID>"]\nBRIDGE_HOST_APP=shinmone-scm\n',
+      'BRIDGE_IDX_ALLOWED_ENTRIES=["<REPLACE_WITH_ACTUAL_ENTRY_UUID>"]\nBRIDGE_HOST_APP=erp-portal\n',
       'BRIDGE_IDX_ALLOWED_ENTRIES=["60290329-0000-a001-0001-000000000001"]\n'
     ])).toMatchObject({
-      BRIDGE_IDX_ALLOWED_ENTRIES: '["60290329-0000-a001-0001-000000000001"]', BRIDGE_HOST_APP: 'shinmone-scm'
+      BRIDGE_IDX_ALLOWED_ENTRIES: '["60290329-0000-a001-0001-000000000001"]', BRIDGE_HOST_APP: 'erp-portal'
     });
     const compose = readFileSync(join(bridgeRoot, 'compose.yaml'), 'utf8');
     expect(compose.indexOf('path: env/local.env.example')).toBeLessThan(compose.indexOf('path: env/local.env\n'));
@@ -209,10 +210,25 @@ describe('pre-Phase-10 real IDX local verifier tooling', () => {
     assertSafeFailure(harness.output(), 'IDX_TRANSPORT');
   });
 
+  it('sends the direct same-token probe only to the locally configured IDX origin', async () => {
+    expect(verifier.directMenuDetailUrl({ LOCAL_IDX_UPSTREAM_ORIGIN: 'http://idx.customer.example.test' }))
+      .toBe('http://idx.customer.example.test/APIs/Auth/APIs/Site/MenuDetail');
+    expect(verifier.directMenuDetailUrl({ LOCAL_IDX_UPSTREAM_ORIGIN: 'file:///etc/passwd' })).toBeUndefined();
+    expect(verifier.directMenuDetailUrl({}, join(bridgeRoot, 'missing.env'))).toBeUndefined();
+    const fetch = jest.fn();
+    await expect(verifier.defaultDirectMenuDetailProbe(nativeToken, { url: undefined, fetch })).resolves.toEqual({ conclusive: false });
+    expect(fetch).not.toHaveBeenCalled();
+    const response = { status: 401, json: async () => ({}) };
+    fetch.mockResolvedValueOnce(response);
+    await expect(verifier.defaultDirectMenuDetailProbe(nativeToken, { url: 'http://idx.customer.example.test/APIs/Auth/APIs/Site/MenuDetail', fetch }))
+      .resolves.toMatchObject({ status: 401, conclusive: true });
+    expect(fetch.mock.calls[0][0]).toBe('http://idx.customer.example.test/APIs/Auth/APIs/Site/MenuDetail');
+  });
+
   it('contains no Authentication call, localStorage scraping, token persistence, or Entry request body', () => {
     const source = readFileSync(join(bridgeRoot, 'scripts/local-verify-idx.cjs'), 'utf8');
     expect(source).not.toMatch(/stty|readline/);
-    expect(source).not.toMatch(/\/APIs\/Auth\/APIs\/Auth\/Authentication|localStorage|shinmone-SCM-AccessToken/);
+    expect(source).not.toMatch(/\/APIs\/Auth\/APIs\/Auth\/Authentication|localStorage|[A-Za-z]+-SCM-AccessToken/);
     expect(source).not.toMatch(/writeFile|appendFile|createWriteStream/);
     expect(source).not.toMatch(/body\s*:\s*(?:JSON\.stringify|\{|['"])/);
     expect(source).not.toMatch(/process\.env\.(?:ACCESS_TOKEN|IDX_ACCESS_TOKEN|TOKEN)/);
