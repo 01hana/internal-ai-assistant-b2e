@@ -50,7 +50,7 @@ describe('Gateway → Backend real trust-chain foundation (T071)', () => {
         .send({ pageContext: { module: 'orders' } });
 
       expect(response.status).toBe(201);
-      expect(response.body).toEqual({ requestId: 'phase8-happy-create', data: { sessionId: expect.any(String), status: 'active' } });
+      expect(response.body).toEqual({ requestId: 'phase8-happy-create', data: { sessionId: expect.any(String), status: 'active', opening: expect.any(Object) } });
       expect(harness.upstreamAuthority.transportEvidence.requestedUris).toEqual([harness.upstreamAuthority.jwksUri]);
       expect(harness.upstreamAuthority.transportEvidence.resolvedHostnames).toEqual(['gateway-upstream.test', 'gateway-upstream.test']);
       expect(harness.upstreamAuthority.transportEvidence.tlsAuthorizedConnections).toEqual([true]);

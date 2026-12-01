@@ -19,6 +19,14 @@ if (!outDir || packageDirs.length === 0) {
 }
 const npm = (args, cwd) => execFileSync('npm', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
 const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
+// `npm pack --json` prints an array of results up to npm 11 and a single result (or one keyed by package) in newer npm.
+const packResult = (output) => {
+  const parsed = JSON.parse(output);
+  const result = Array.isArray(parsed) ? parsed[0]
+    : parsed && typeof parsed === 'object' && !('filename' in parsed) ? Object.values(parsed)[0] : parsed;
+  if (!result || !Array.isArray(result.files) || typeof result.filename !== 'string') throw new Error('Unrecognized npm pack --json output.');
+  return result;
+};
 const out = resolve(outDir);
 mkdirSync(out, { recursive: true });
 const staging = mkdtempSync(join(tmpdir(), 'pack-packages-'));
@@ -26,7 +34,7 @@ try {
   for (const packageDir of packageDirs) {
     const source = resolve(ROOT, packageDir);
     const stage = join(staging, packageDir.replace(/[\\/]/g, '_'));
-    const [{ files }] = JSON.parse(npm(['pack', '--dry-run', '--json', '--ignore-scripts'], source));
+    const { files } = packResult(npm(['pack', '--dry-run', '--json', '--ignore-scripts'], source));
     for (const { path } of files) cpSync(join(source, path), join(stage, path));
     const manifest = readJson(join(source, 'package.json'));
     for (const field of ['dependencies', 'peerDependencies', 'optionalDependencies']) {
@@ -37,7 +45,7 @@ try {
     }
     delete manifest.devDependencies;
     writeFileSync(join(stage, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
-    const [{ filename }] = JSON.parse(npm(['pack', '--json', '--ignore-scripts', '--pack-destination', out], stage));
+    const { filename } = packResult(npm(['pack', '--json', '--ignore-scripts', '--pack-destination', out], stage));
     process.stdout.write(`${join(out, filename)}\n`);
   }
 } finally {

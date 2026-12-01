@@ -33,7 +33,6 @@ import { parseSseResponse } from '../support/us1-test-app.helper';
 // A customer built from the company-x repo example, end to end with production classes: Identity Bridge admission
 // (IDX menu projection, Connector binding), Gateway, Core capability resolution, the example's own Connector
 // integration on the Runtime, its manifest and Tool Result Policy, Evidence and SSE. Origin: design appendix A.
-const TLS_HOST = 'example-upstream.test';
 const TOOL_KEY = 'company-x.inventory.low-stock';
 const INVENTORY_MENU = 'COMPANY_X_INVENTORY';
 const CENTRAL_KEY_DOMAIN = 'example-connector-central-signing';
@@ -125,7 +124,7 @@ describe('company-x customer repo example vertical slice', () => {
         kid: 'example-bridge-identity', status: 'active', publicJwk: bridgeIdentityJwk,
         keyReference: `file://${bridgePrivateKeyPath}`
       }]),
-      BRIDGE_CONNECTOR_BINDING_URI: `https://${TLS_HOST}:${(runtimeServer.address() as AddressInfo).port}/v1/internal/connector-bindings`
+      BRIDGE_CONNECTOR_BINDING_URI: `https://${tlsFixture.hostname}:${(runtimeServer.address() as AddressInfo).port}/v1/internal/connector-bindings`
     };
     const bridgeConfig = new BridgeConfigService(bridgeEnvironment);
     const bridgeBindingClient = new ConnectorBindingClient(bridgeConfig, {
@@ -350,14 +349,14 @@ function runtimeEnvironmentFor(
     CONNECTOR_MANIFEST_FILES: JSON.stringify(mountedManifestPaths),
     CONNECTOR_CREDENTIAL_PROFILES_JSON: JSON.stringify(integration.credentialProfiles),
     CONNECTOR_UPSTREAMS_JSON: JSON.stringify(connector.upstreams.map((upstream) => ({
-      upstreamServiceRef: upstream.upstreamServiceRef, origin: `https://${TLS_HOST}:${upstreamPort}`, basePath: upstream.basePath,
+      upstreamServiceRef: upstream.upstreamServiceRef, origin: `https://${tlsFixture.hostname}:${upstreamPort}`, basePath: upstream.basePath,
       addressMode: 'test_loopback_tls', allowedCidrs: ['127.0.0.0/8']
     })))
   };
 }
 
 function centralEnvironment(privateKeyPath: string, centralJwk: Readonly<Record<string, unknown>>, runtimePort: number) {
-  const deployment = exampleConnectorDeployment(`https://${TLS_HOST}:${runtimePort}/v1/connector/invocations`);
+  const deployment = exampleConnectorDeployment(`https://${tlsFixture.hostname}:${runtimePort}/v1/connector/invocations`);
   return {
     ASSISTANT_CONNECTOR_SERVICE_ISSUER: 'urn:assistant:connector',
     ASSISTANT_CONNECTOR_DEPLOYMENTS_JSON: JSON.stringify([deployment]),

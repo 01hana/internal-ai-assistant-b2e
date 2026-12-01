@@ -48,6 +48,9 @@ import type { ToolRegistryService } from '../../src/tools/tool-registry.service'
 import type { QueryScopeActivation, QueryScopeRegistration } from '../../src/query-scope/query-scope.types';
 import { ConfigService } from '@nestjs/config';
 
+// Relative Capability Pack paths are repository paths, whichever package's Jest run (and cwd) loads this helper.
+const REPOSITORY_ROOT = resolve(__dirname, '../..');
+
 type SessionRecord = {
   id: string;
   customerId?: string;
@@ -494,7 +497,7 @@ export async function createUs1TestAppWithState(
     (options.capabilityPackPaths ?? [
       'test/fixtures/capability-packs/customer-a-reference.v1.json',
       'test/fixtures/capability-packs/customer-b-inventory.v1.json'
-    ]).map((path) => resolve(path))
+    ]).map((path) => resolve(REPOSITORY_ROOT, path))
   );
 
   const state = createInitialState();
