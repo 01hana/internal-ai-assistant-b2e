@@ -7,5 +7,6 @@ FROM ${CONNECTOR_BASE_IMAGE}
 COPY --chown=root:root dist/ /app/integration/
 COPY --chown=root:root package.json /app/integration/package.json
 USER root
-RUN chmod -R a-w /app/integration
+# Readable by the runtime user and writable by nobody, whatever modes the build context had.
+RUN chmod -R a=rX /app/integration
 USER node
