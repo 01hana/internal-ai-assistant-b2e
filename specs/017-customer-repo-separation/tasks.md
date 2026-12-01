@@ -85,13 +85,14 @@
 
 **3B：新模測試改寫為核心合成客戶測試**
 
-- [ ] T017 依 design D11 第一張表，改寫：`kpistats-demo-http`、`kpistats-postgres-http`、`connector-deployment`、`permission-company-gap`、`trust-negative` 的引擎行為、`assistant-experience` 的 Core 行為、`kpistats-demo` 的 Result Policy；`reference-vertical` 改以 `examples/customer-company-x` 進行。在 `design.md` 附錄記錄每個原本的 `it` 對應到的新測試，或標記為 018 eval。
+- [x] T017 依 design D11 第一張表，改寫：`kpistats-demo-http`、`kpistats-postgres-http`、`connector-deployment`、`permission-company-gap`、`trust-negative` 的引擎行為、`assistant-experience` 的 Core 行為、`kpistats-demo` 的 Result Policy；`reference-vertical` 改以 `examples/customer-company-x` 進行。在 `design.md` 附錄記錄每個原本的 `it` 對應到的新測試，或標記為 018 eval。
 
 **Phase 3B 執行證據（2026-12-01，VM；逐項對照見 design 附錄 A）**：
 
 - 批次 A：`shinmone-connector-deployment` → 核心 `connector-deployment.registry` 補兩項（單一欄位不同時不解析、wildcard instance）；`shinmone-permission-company-gap` → `test/integration/idx-permission-company-boundary`（company-x 範例的 Tool 與選單）；`shinmone-assistant-experience` → `test/integration/assistant-experience-active-pack`（company-x 範例的 Pack、體驗設定與 Tool，經真實的 catalog 與 availability service）；`shinmone-kpistats-demo.contract` → `test/contract/synthetic-period-dashboard.contract`，新增共用的虛構期間儀表板 fixture `test/support/synthetic-period-dashboard.fixture`（`llm-tool-selection` 改用它）。四支新模測試已刪除。
 - 批次 B：`shinmone-kpistats-demo-http`、`shinmone-kpistats-postgres-http` → `test/contract/synthetic-period-dashboard-http`、`synthetic-period-dashboard-postgres-http`，流程與斷言不變，資料改用虛構的期間儀表板 fixture（主題改為訂單統計，問句可由核心詞庫辨識）與 Customer A 的 Pack；`customer-b-context-isolation` 的同名 capability 改為 `dashboard.period-metrics`。兩支新模測試已刪除。
 - 批次 C：`shinmone-assistant-trust-negative` 以 `git mv` 搬到 `test/integration/query-scope-trust-negative`，公司範圍詞彙改用核心的合成詞彙，30 個案例全部通過。新測試的註解改為指向 design 附錄 A，不寫客戶名稱（配合 T025 的 denylist）。
+- 批次 D：`shinmone-reference-vertical` 以 `git mv` 搬到 `test/integration/example-customer-vertical`，改用 company-x 範例的 integration、manifest、Pack 與 provisioning bundle（`test/support/example-customer.fixture`），移除只屬於新模前端的本機瀏覽器演練。範例補正 Tool `outputSchema`（與 manifest 抽取一致、加上 Result Policy）與 Pack aliases；新增 VM 可執行的 `test/integration/example-customer-resolution`。刪除不再使用的 `shinmone-reference.fixture` 與 `shinmone-kpistats-demo.v1` Pack。T017 完成；`customers/shinmone/test/` 剩下的測試依 D11 於 Phase 5 搬到新模 repo（`assistant-experience` contract、`delivery-config`、`kpistats-local-provisioning`、`kpistats-staged-config`、`c01-query-scope` unit）。
 
 **3C：字串與本機工具**
 

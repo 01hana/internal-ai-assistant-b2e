@@ -63,6 +63,11 @@
         },
         "extraction": [
           {
+            "source": "operation_key",
+            "targetField": "metricKey",
+            "conversion": "string"
+          },
+          {
             "source": "response_pointer",
             "sourcePointer": "/lowStockItems",
             "targetField": "lowStockItems",

@@ -23,26 +23,44 @@
   },
   "outputSchema": {
     "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "metricKey",
+      "lowStockItems"
+    ],
     "properties": {
-      "Data": {
-        "type": "object",
-        "properties": {
-          "LowStockItems": {
-            "type": "number",
-            "description": "低庫存品項數",
-            "x-unit": "項"
-          }
-        },
-        "required": [
-          "LowStockItems"
+      "metricKey": {
+        "type": "string",
+        "enum": [
+          "company-x.inventory.low-stock"
         ],
-        "additionalProperties": false
+        "description": "查詢項目"
+      },
+      "lowStockItems": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "低於安全庫存的品項數",
+        "x-unit": "項"
       }
     },
-    "required": [
-      "Data"
-    ],
-    "additionalProperties": false
+    "x-assistant-result-policy": {
+      "version": "1",
+      "allowedFieldPaths": [
+        "metricKey",
+        "lowStockItems"
+      ],
+      "deniedFieldPaths": [],
+      "permissionMasks": [],
+      "limits": {
+        "maxDepth": 2,
+        "maxItems": 10,
+        "maxStringLength": 128,
+        "maxTotalBytes": 4096
+      },
+      "evidenceSafeProvenanceFields": [
+        "metricKey"
+      ]
+    }
   },
   "requiredPermissions": [
     "menu:COMPANY_X_INVENTORY:read"

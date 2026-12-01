@@ -326,3 +326,19 @@ test/                            只依賴已發布產物的資料測試（D11�
 | revalidates a clarification continuation before allowing a Tool |
 | does not turn a denied other-company turn into a current-company follow-up execution |
 | executes an authorized Customer B Tool while Customer A scope registration is active |
+
+### `integration/shinmone-reference-vertical`（已搬移並改寫）
+
+以 `git mv` 搬到 `test/integration/example-customer-vertical`，改用 `examples/customer-company-x` 範例：Connector 為範例自己的 integration（`connector/src`，`X-Api-Key` 套用方式）與 manifest；Core 載入範例的 Pack，測試資料庫以範例的 provisioning bundle 寫入 Customer、ToolDefinition 與 CustomerToolPolicy（`test/support/example-customer.fixture`，與 deploy-kit `provision.mjs` 相同）；Bridge 的 IDX 選單為 `COMPANY_X_INVENTORY`。需要 PostgreSQL。
+
+| 原本的 `it` 中的驗證 | 新測試中的對應 |
+| --- | --- |
+| Bridge exchange、IDX MenuDetail、Connector binding | 同（範例的 binding provider） |
+| 真實問題經 discovery 解析到 Tool，簽章的 central 與 Connector 呼叫，上游請求帶 `Authorization: Bearer` | 「北倉有幾個品項低於安全庫存？」經範例 Pack 解析到 `company-x.inventory.low-stock`（`warehouse=north`）；上游請求帶 `X-Api-Key`、不帶 `Authorization` |
+| 今天、本週兩個期間各一次 | 南倉一次（`warehouse=south`） |
+| Runtime 未就緒時 `tool_call_failed`、no_answer、不呼叫上游 | 同 |
+| ToolCall、EvidenceRef、AnswerDecision 的持久化內容 | 同（範例 Tool 的 Result Policy：`lowStockItems`、`metricKey`） |
+| 回應不含 native token、connectorContextRef、entry、內部 typ | 同，另檢查不含 `X-Api-Key` |
+| `FEATURE009_LOCAL_BROWSER_REHEARSAL`：以新模前端 worktree 進行的本機瀏覽器演練 | 新模 repo（屬新模前端的整合演練）；核心不保留 |
+
+範例本身補正兩處，讓照範例建立的客戶可以正確運作：Tool 的 `outputSchema` 改為與 manifest 抽取結果一致（`metricKey`、`lowStockItems`）並加上 Result Policy；Pack 的 aliases 加上「低於安全庫存」，讓範例問句可被解析。新增 `test/integration/example-customer-resolution`（VM 可執行）：範例 Pack 解析北倉與南倉的問句，範例 manifest 的請求對應與抽取結果經 Result Policy 投影。
