@@ -189,7 +189,7 @@ test/                            只依賴已發布產物的資料測試（D11�
 | 測試 | 驗證內容 | 去處 |
 | --- | --- | --- |
 | `contract/shinmone-assistant-experience.contract` | 體驗設定結構、與 Pack 交叉驗證、追問排除剛回答的期間 | 結構與交叉驗證 → `assistant validate`；追問規則 → 新模 repo 資料測試 |
-| `contract/shinmone-kpistats-demo-http.contract`（758 行） | 期間 binding 不符、兩期間比較拒答、無選單權限、副作用 Tool、Policy 停用、跨客戶、History 隔離、legacy session | 全部是 Core 通用行為 → 核心合成客戶測試（`test/contract/synthetic-kpi-http.contract.spec.ts`） |
+| `contract/shinmone-kpistats-demo-http.contract`（758 行） | 期間 binding 不符、兩期間比較拒答、無選單權限、副作用 Tool、Policy 停用、跨客戶、History 隔離、legacy session | 全部是 Core 通用行為 → 核心合成客戶測試（`test/contract/synthetic-period-dashboard-http.contract.spec.ts`） |
 | `contract/shinmone-kpistats-demo.contract` | 不核准參數與上游錯誤、輸出 metadata 與 Result Policy、wire contract | manifest 回應檢查 → 新模 repo connector 測試；Result Policy → 核心合成客戶測試 |
 | `contract/shinmone-kpistats-local-provisioning.contract` | 本機 provisioning 的 idempotent、原子切換、其他 Integration 啟用時拒絕、NULL session 守門 | 通用規則（idempotent、內容不同即拒絕）已由 deploy-kit 的 `provision-plan` 測試涵蓋，其他 Integration 啟用時拒絕沿用 `provision.mjs` 既有檢查；原子切換與 NULL session 守門只屬於本機的模式切換腳本，隨 D9 一起移除 |
 | `contract/shinmone-kpistats-postgres-http.contract` | Session 擁有權持久化與跨 Integration 拒絕 | 核心合成客戶測試 |
@@ -265,3 +265,38 @@ test/                            只依賴已發布產物的資料測試（D11�
 | rejects unapproved arguments, unknown fields, missing data, null data and upstream errors | 同上（通用的 manifest 與回應檢查）；新模 manifest 本身的回應檢查：新模 repo connector 測試 |
 | keeps output metadata bounded and applies the existing Result Policy | 同上 |
 | rejects an incomplete structured wire contract | 同上 |
+
+### `contract/shinmone-kpistats-demo-http.contract`（已刪除）
+
+改寫為 `test/contract/synthetic-period-dashboard-http.contract`：測試流程與斷言不變，資料改為虛構的期間儀表板（`test/support/synthetic-period-dashboard.fixture`，訂單統計：未出貨、已出貨、退貨訂單與準時出貨率）與 Customer A 的 `customer-a-dashboard-periods` Pack；跨客戶隔離的同名能力一併改名（`customer-b-context-isolation` 的 capability 改為 `dashboard.period-metrics`）。
+
+| 原本的 `it` | 新測試中的對應 |
+| --- | --- |
+| passes approved %s through exact period and six-field Evidence（6 組） | passes approved %s through exact period and every-metric Evidence（4 組，每項指標一組） |
+| keeps %s grounded in the same approved response（3 組） | 同名 |
+| rejects a model-selected period that does not match its exact Binding | 同名 |
+| never executes a valid but wrong-period Tool for %s（3 組） | 同名 |
+| does not answer a two-period comparison using a one-period Tool | 同名（問句改為「本週跟上週訂單筆數相比呢？」，以核心詞庫可辨識的資源詞觸發同一條判斷） |
+| allows a verified follow-up to move from today to %s（2 組） | 同名 |
+| does not offer or execute a Demo Tool without the synthetic menu permission | does not offer or execute a dashboard Tool without its permission |
+| rejects a model-selected side-effect Tool outside the Demo capability and read-only registry | rejects a model-selected side-effect Tool outside the dashboard capability and read-only registry |
+| does not let the read-only Demo identity confirm an existing write Draft or approve a write request | does not let the read-only dashboard identity confirm … |
+| never attaches Evidence from %s（5 組） | 同名 |
+| does not execute when the isolated Customer Tool Policy is disabled | does not execute when the Customer Tool Policy is disabled |
+| does not let another Customer use the Demo session or its Evidence | does not let another Customer use the dashboard session or its Evidence |
+| keeps same-named capabilities isolated across two Customers through selection and runtime | 同名 |
+| does not inherit a query across actor, organization, session, integration, or revoked permission | 同名 |
+| does not expose same-session History to a different Integration | 同名 |
+| does not let any Integration claim a legacy session without persisted ownership | 同名 |
+| persists the signed Integration and rejects an Integration supplied in the request body | 同名 |
+| keeps an ambiguous follow-up closed when prior model delivery or grounding cannot be verified | 同名 |
+| carries verified query context through four HTTP turns while fetching fresh Evidence | 同名 |
+
+### `contract/shinmone-kpistats-postgres-http.contract`（已刪除）
+
+改寫為 `test/contract/synthetic-period-dashboard-postgres-http.contract`（同樣需要 `ASSISTANT_ISOLATED_PG_URL`，未設定時跳過），資料替換同上。
+
+| 原本的 `it` | 新測試中的對應 |
+| --- | --- |
+| keeps persisted Session ownership closed across Integration, Customer, Actor, and legacy NULL sessions | 同名 |
+| persists four HTTP/SSE turns and rejects cross-Integration or legacy access | 同名 |

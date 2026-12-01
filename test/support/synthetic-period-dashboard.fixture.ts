@@ -2,7 +2,7 @@ import { RiskLevel, ToolOperation } from '../../src/generated/prisma/enums';
 import type { RegisteredToolDefinition } from '../../src/tools/tool-registry.types';
 
 /**
- * Fictional case-statistics dashboard with one fixed-period Connector operation per period (Customer A,
+ * Fictional order-statistics dashboard with one fixed-period Connector operation per period (Customer A,
  * pack test/fixtures/capability-packs/customer-a-dashboard-periods.v1.json). Each metric carries current and
  * previous values, so projections exercise nested Result Policy paths. Not a real Customer contract.
  */
@@ -16,7 +16,7 @@ export type PeriodDashboardWirePeriod = (typeof periodDashboardPeriods)[number][
 
 /** Metric names and the descriptions the Tool schema exposes. */
 export const periodDashboardMetrics = {
-  OpenCases: '未結案件統計', ResolvedCases: '已結案件統計', EscalatedCases: '升級案件統計', ResolutionRate: '結案率'
+  OpenOrders: '未出貨訂單統計', ShippedOrders: '已出貨訂單統計', ReturnedOrders: '退貨訂單統計', OnTimeRate: '準時出貨率'
 } as const;
 
 export type PeriodDashboardMetric = keyof typeof periodDashboardMetrics;
@@ -33,14 +33,14 @@ const wireData = closed({ ...Object.fromEntries(periodDashboardMetricNames.map((
   LastUpdated: wireString, Period: wireString });
 
 const outputMetric = (name: PeriodDashboardMetric) => {
-  const unit = name === 'ResolutionRate' ? '%' : '件';
+  const unit = name === 'OnTimeRate' ? '%' : '筆';
   return {
     type: 'object', additionalProperties: false, description: periodDashboardMetrics[name],
     required: ['Current', 'Previous', 'Change', 'Trend', 'ChangePercentage'],
     properties: {
       Current: { type: 'number', description: '本期', 'x-unit': unit },
       Previous: { type: 'number', description: '前期', 'x-unit': unit },
-      Change: { type: 'number', description: '本期減前期', 'x-unit': name === 'ResolutionRate' ? '百分點' : '件' },
+      Change: { type: 'number', description: '本期減前期', 'x-unit': name === 'OnTimeRate' ? '百分點' : '筆' },
       Trend: { type: 'string', enum: ['up', 'down', 'neutral'] },
       ChangePercentage: { type: 'number', description: '相對變化', 'x-unit': '%' }
     }
@@ -106,7 +106,7 @@ export function periodDashboardResponse(period: PeriodDashboardWirePeriod) {
   };
   return {
     Code: 200, ExecutionTime: '2026-10-28T00:00:00Z', Message: 'OK',
-    Data: { OpenCases: metric(1), ResolvedCases: metric(2), EscalatedCases: metric(3), ResolutionRate: metric(80, true),
+    Data: { OpenOrders: metric(1), ShippedOrders: metric(2), ReturnedOrders: metric(3), OnTimeRate: metric(80, true),
       LastUpdated: '2026-10-28T00:00:00Z', Period: period }
   };
 }

@@ -1,44 +1,47 @@
+// Moved from the Shinmone KPIStats PostgreSQL HTTP contract test onto the synthetic period dashboard (design appendix A).
 import type { INestApplication } from '@nestjs/common';
 import request = require('supertest');
 import { parseConnectorInvocationRequestV1, parseConnectorOperationManifestV1 } from '@internal-ai-assistant/connector-runtime-contract';
-import { OperationManifestRegistry } from '../../../../apps/customer-connector-runtime/src/manifest/operation-manifest.registry';
-import { BoundedJsonResponse } from '../../../../apps/customer-connector-runtime/src/upstream/bounded-json-response';
-import { ManifestResponseExtractor } from '../../../../apps/customer-connector-runtime/src/upstream/response-extractor';
-import type { DataAdapter, DataAdapterCompatibilityInput, DataAdapterExecuteInput } from '../../../../src/connectors/data-adapter.interface';
-import type { ConnectorExecuteResult, ConnectorToolDefinition, DependencyStatus } from '../../../../src/connectors/connector-adapter.interface';
-import { PrismaService } from '../../../../src/prisma/prisma.service';
-import { createPrismaClient } from '../../../../src/prisma/prisma-client.factory';
-import { LlmExecutionService } from '../../../../src/llm/llm-execution.service';
-import { ConversationContextLoaderService } from '../../../../src/assistant/conversation/conversation-context-loader.service';
+import { OperationManifestRegistry } from '../../apps/customer-connector-runtime/src/manifest/operation-manifest.registry';
+import { BoundedJsonResponse } from '../../apps/customer-connector-runtime/src/upstream/bounded-json-response';
+import { ManifestResponseExtractor } from '../../apps/customer-connector-runtime/src/upstream/response-extractor';
+import type { DataAdapter, DataAdapterCompatibilityInput, DataAdapterExecuteInput } from '../../src/connectors/data-adapter.interface';
+import type { ConnectorExecuteResult, ConnectorToolDefinition, DependencyStatus } from '../../src/connectors/connector-adapter.interface';
+import { PrismaService } from '../../src/prisma/prisma.service';
+import { createPrismaClient } from '../../src/prisma/prisma-client.factory';
+import { LlmExecutionService } from '../../src/llm/llm-execution.service';
+import { ConversationContextLoaderService } from '../../src/assistant/conversation/conversation-context-loader.service';
 import { createAuthorizedInternalIdentityHeaders, createUs1TestAppWithState, parseSseResponse,
-  type Us1TestState } from '../../../../test/support/us1-test-app.helper';
-import { DEFAULT_INTERNAL_IDENTITY_JWT_FIXTURE } from '../../../../test/support/internal-identity-jwt.helper';
-import { demoManifest, demoPeriods, demoResponse, demoToolOutputSchemaFor } from '../support/shinmone-kpistats-demo.fixture';
+  type Us1TestState } from '../support/us1-test-app.helper';
+import { DEFAULT_INTERNAL_IDENTITY_JWT_FIXTURE } from '../support/internal-identity-jwt.helper';
+import {
+  PERIOD_DASHBOARD_SCOPE, periodDashboardManifest, periodDashboardOutputSchema, periodDashboardPeriods, periodDashboardResponse
+} from '../support/synthetic-period-dashboard.fixture';
 
 const databaseUrl = process.env.ASSISTANT_ISOLATED_PG_URL;
 const describeIsolated = databaseUrl ? describe : describe.skip;
-const permission = 'menu:SCM_DASHBOARD:read';
-const metadata = { provider: 'stub', model: 'isolated-demo', fallbackUsed: false };
+const permission = PERIOD_DASHBOARD_SCOPE;
+const metadata = { provider: 'stub', model: 'synthetic-dashboard', fallbackUsed: false };
 
-class SyntheticKpiAdapter implements DataAdapter {
+class PeriodDashboardAdapter implements DataAdapter {
   readonly key = 'business';
-  readonly metadata = { adapterKey: 'business', sourceSystem: 'synthetic-kpistats',
-    supportedHostApps: ['erp'], supportedCapabilities: demoPeriods.map((period) => `demo.shinmone.kpistats.${period.suffix}`) };
+  readonly metadata = { adapterKey: 'business', sourceSystem: 'synthetic-dashboard-api',
+    supportedHostApps: ['erp'], supportedCapabilities: periodDashboardPeriods.map((period) => `synthetic.dashboard.period.${period.suffix}`) };
   readonly calls: string[] = [];
 
   listTools(): ConnectorToolDefinition[] {
-    return demoPeriods.map((period) => ({ key: `demo.shinmone.kpistats.${period.suffix}`,
-      name: `KPIStats Demo ${period.wire}`, description: 'Read synthetic KPIStats statistics.',
+    return periodDashboardPeriods.map((period) => ({ key: `synthetic.dashboard.period.${period.suffix}`,
+      name: `Synthetic dashboard ${period.wire}`, description: 'Read synthetic dashboard statistics.',
       operation: 'read', riskLevel: 'low', inputSchema: { type: 'object', properties: {}, required: [] },
       outputSchema: {}, requiredPermissionScopes: [permission] }));
   }
   isCompatible(input: DataAdapterCompatibilityInput) {
     return { compatible: input.host.hostApp === 'erp' &&
-      demoPeriods.some((period) => input.tool.key === `demo.shinmone.kpistats.${period.suffix}`) &&
+      periodDashboardPeriods.some((period) => input.tool.key === `synthetic.dashboard.period.${period.suffix}`) &&
       input.operation.canonicalToolKey === input.tool.key && input.operation.schemaVersion === input.tool.version };
   }
   async healthCheck(): Promise<DependencyStatus> {
-    return { dependency: 'synthetic-kpistats', status: 'healthy', checkedAt: '2026-10-29T00:00:00Z' };
+    return { dependency: 'synthetic-dashboard-api', status: 'healthy', checkedAt: '2026-10-29T00:00:00Z' };
   }
   async execute(input: DataAdapterExecuteInput): Promise<ConnectorExecuteResult> {
     const fail = (code: string): ConnectorExecuteResult => ({ toolKey: input.toolKey, status: 'failed',
@@ -47,7 +50,7 @@ class SyntheticKpiAdapter implements DataAdapter {
       input.organizationId !== input.host.organizationId || input.toolKey !== input.operation.canonicalToolKey) {
       return fail('SYNTHETIC_IDENTITY_MISMATCH');
     }
-    const manifest = parseConnectorOperationManifestV1(demoManifest);
+    const manifest = parseConnectorOperationManifestV1(periodDashboardManifest);
     if (!manifest.ok) return fail('SYNTHETIC_MANIFEST_INVALID');
     const invocation = parseConnectorInvocationRequestV1(Buffer.from(JSON.stringify({
       version: '1', requestId: input.requestId, remainingBudgetMs: 1000,
@@ -61,16 +64,16 @@ class SyntheticKpiAdapter implements DataAdapter {
     const operation = new OperationManifestRegistry([manifest.value]).prepare('business', input.toolKey,
       input.operation.schemaVersion, invocation.value.operation.arguments);
     if (!operation.ok || operation.value.request.profile !== 'GET_QUERY_V1') return fail('SYNTHETIC_OPERATION_INVALID');
-    const period = demoPeriods.find((entry) => entry.suffix === input.toolKey.split('.').at(-1));
+    const period = periodDashboardPeriods.find((entry) => entry.suffix === input.toolKey.split('.').at(-1));
     if (!period || operation.value.request.query.length !== 1 ||
-      operation.value.request.query[0]?.name !== 'TimeRange' ||
+      operation.value.request.query[0]?.name !== 'Period' ||
       operation.value.request.query[0]?.value !== period.wire || Object.keys(input.operation.arguments).length !== 0) {
       return fail('SYNTHETIC_PERIOD_MISMATCH');
     }
     this.calls.push(period.wire);
     const bounded = await new BoundedJsonResponse().read({ statusCode: 200,
       headers: { 'content-type': 'application/json' },
-      body: { async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(demoResponse(period.wire))); } }
+      body: { async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(periodDashboardResponse(period.wire))); } }
     }, operation.value);
     if (!bounded.ok) return fail(bounded.code);
     const extracted = new ManifestResponseExtractor().extract(bounded.value, operation.value, input.operation.arguments);
@@ -79,11 +82,11 @@ class SyntheticKpiAdapter implements DataAdapter {
   }
 }
 
-describeIsolated('KPIStats HTTP follow-up with isolated PostgreSQL persistence', () => {
+describeIsolated('Synthetic dashboard HTTP follow-up with isolated PostgreSQL persistence', () => {
   let app: INestApplication;
   let db: ReturnType<typeof createPrismaClient>;
   let llm: LlmExecutionService;
-  let adapter: SyntheticKpiAdapter;
+  let adapter: PeriodDashboardAdapter;
   let fixtureState: Us1TestState;
   let sessionId: string;
   const previousMode = process.env.ASSISTANT_LLM_TOOL_SELECTION_ENABLED;
@@ -99,25 +102,24 @@ describeIsolated('KPIStats HTTP follow-up with isolated PostgreSQL persistence',
     if (parsed.hostname !== '127.0.0.1' || Number(parsed.port) < 55440 ||
       !parsed.pathname.startsWith('/iaa_session_http_')) throw new Error('ISOLATED_POSTGRES_URL_REQUIRED');
     process.env.ASSISTANT_LLM_TOOL_SELECTION_ENABLED = 'true';
-    adapter = new SyntheticKpiAdapter();
+    adapter = new PeriodDashboardAdapter();
     const result = await createUs1TestAppWithState({
       isolatedDatabaseUrl: databaseUrl,
-      capabilityPackPaths: ['customers/shinmone/test/fixtures/capability-packs/shinmone-kpistats-demo.v1.json'],
+      capabilityPackPaths: ['test/fixtures/capability-packs/customer-a-dashboard-periods.v1.json'],
       augmentStateBeforeInit: (state) => {
         const prototype = state.toolDefinitions.find((tool) => tool.name === 'mock.orders.status.lookup');
         if (!prototype) throw new Error('DEMO_TOOL_PROTOTYPE_MISSING');
-        for (const period of demoPeriods) {
+        for (const period of periodDashboardPeriods) {
           const definition = structuredClone(prototype);
-          definition.id = `demo-kpistats-${period.suffix}`;
-          definition.name = `demo.shinmone.kpistats.${period.suffix}`;
-          definition.description = 'Read approved KPIStats Demo data: NewOrders 新增工單、CompletedOrders 完工工單、' +
-            'InProductionOrders 生產中工單、AvgCompletionRate 完工率、OverdueOrders 逾期工單、' +
-            'TodayShipments 出貨工單；含 Current 本期、Previous 前期、Change 差值、' +
-            'ChangePercentage 相對變化百分比、Trend 方向、LastUpdated 與 TimeRange。';
+          definition.id = `dashboard-period-${period.suffix}`;
+          definition.name = `synthetic.dashboard.period.${period.suffix}`;
+          definition.description = 'Read approved synthetic dashboard data: OpenOrders 未出貨訂單、ShippedOrders 已出貨訂單、' +
+            'ReturnedOrders 退貨訂單、OnTimeRate 準時出貨率；含 Current 本期、Previous 前期、Change 差值、' +
+            'ChangePercentage 相對變化百分比、Trend 方向、LastUpdated 與 Period。';
           definition.connectorKey = 'business';
           definition.requiredPermissions = [permission];
           definition.inputSchema = { type: 'object', properties: {}, required: [], additionalProperties: false };
-          definition.outputSchema = demoToolOutputSchemaFor(period.wire);
+          definition.outputSchema = periodDashboardOutputSchema(period.wire);
           state.toolDefinitions.push(definition);
           state.customerToolPolicies.push({ customerId: 'customer-a', toolDefinitionId: definition.id,
             enabled: true, requiredRoles: [], requiredPermissionScopes: [] });
@@ -132,7 +134,7 @@ describeIsolated('KPIStats HTTP follow-up with isolated PostgreSQL persistence',
     db = createPrismaClient(databaseUrl!);
     await db.$connect();
     await db.customer.create({ data: { id: 'customer-a' } });
-    for (const tool of result.state.toolDefinitions.filter((item) => item.id.startsWith('demo-kpistats-'))) {
+    for (const tool of result.state.toolDefinitions.filter((item) => item.id.startsWith('dashboard-period-'))) {
       await db.toolDefinition.create({ data: {
         id: tool.id, name: tool.name, version: tool.version, description: tool.description,
         resource: tool.resource, operation: tool.operation, inputSchema: tool.inputSchema as object,
@@ -210,17 +212,17 @@ describeIsolated('KPIStats HTTP follow-up with isolated PostgreSQL persistence',
       parameters: { timeRange: string }; recentQuestions?: string[] }; tools: Array<{ toolKey: string }> };
     const focusOf = (questions: string[]) => {
       const text = questions.join(' ');
-      return text.lastIndexOf('逾期') > text.lastIndexOf('新增') ? 'OverdueOrders' : 'NewOrders';
+      return text.lastIndexOf('退貨') > text.lastIndexOf('未出貨') ? 'ReturnedOrders' : 'OpenOrders';
     };
     const selector = jest.spyOn(llm, 'generateAnswer').mockImplementation(async (input) => {
       const prompt = JSON.parse(input.messages[0].content) as SelectionPrompt;
       const questions = [...(prompt.previous?.recentQuestions ?? []), prompt.question];
-      if (!questions.some((item) => item.includes('新增') || item.includes('逾期'))) throw new Error('QUERY_FOCUS_NOT_PROVIDED');
+      if (!questions.some((item) => item.includes('未出貨') || item.includes('退貨'))) throw new Error('QUERY_FOCUS_NOT_PROVIDED');
       const month = prompt.question.includes('這個月');
       const canonical = month ? 'this_month' : prompt.previous?.parameters.timeRange ?? 'today';
       const suffix = month ? 'monthly' : 'today';
-      expect(prompt.tools.some((tool) => tool.toolKey === `demo.shinmone.kpistats.${suffix}`)).toBe(true);
-      return { content: JSON.stringify({ decision: 'select', toolKey: `demo.shinmone.kpistats.${suffix}`,
+      expect(prompt.tools.some((tool) => tool.toolKey === `synthetic.dashboard.period.${suffix}`)).toBe(true);
+      return { content: JSON.stringify({ decision: 'select', toolKey: `synthetic.dashboard.period.${suffix}`,
         toolVersion: '1.0.0', parameters: { timeRange: canonical }, arguments: {} }), finishReason: 'stop', metadata };
     });
     jest.spyOn(llm, 'streamAnswer').mockImplementation(async function* (input) {
@@ -229,7 +231,7 @@ describeIsolated('KPIStats HTTP follow-up with isolated PostgreSQL persistence',
       const current = input.messages.find((message) => message.role === 'user')?.content.split('\n')[1] ?? '';
       const focus = focusOf([...questions, current]);
       const facts = input.messages.find((message) => message.role === 'tool')?.content.split('\n')[2];
-      const data = facts ? (JSON.parse(facts) as { Data: ReturnType<typeof demoResponse>['Data'] }).Data : undefined;
+      const data = facts ? (JSON.parse(facts) as { Data: ReturnType<typeof periodDashboardResponse>['Data'] }).Data : undefined;
       const citation = input.instructions?.split('allowedCitations=')[1]?.trim();
       if (!data || !citation) throw new Error('CURRENT_EVIDENCE_NOT_PROVIDED');
       const value = data[focus];
@@ -238,10 +240,10 @@ describeIsolated('KPIStats HTTP follow-up with isolated PostgreSQL persistence',
     });
 
     const turns = [
-      ['今天新增多少張工單？', 'today', 'NewOrders'],
-      ['跟前期相比呢？', 'today', 'NewOrders'],
-      ['那逾期的呢？', 'today', 'OverdueOrders'],
-      ['這個月呢？', 'thisMonth', 'OverdueOrders']
+      ['今天未出貨訂單有多少？', 'today', 'OpenOrders'],
+      ['跟前期相比呢？', 'today', 'OpenOrders'],
+      ['那退貨的呢？', 'today', 'ReturnedOrders'],
+      ['這個月呢？', 'thisMonth', 'ReturnedOrders']
     ] as const;
     const answers: string[] = [];
     for (const [index, [question, period, focus]] of turns.entries()) {
@@ -251,7 +253,7 @@ describeIsolated('KPIStats HTTP follow-up with isolated PostgreSQL persistence',
       expect(response.status).toBe(200);
       const events = parseSseResponse(response.text);
       const answer = events.find((event) => event.event === 'final')?.data.data.answer as string;
-      expect(answer).toContain(String(demoResponse(period).Data[focus].Current));
+      expect(answer).toContain(String(periodDashboardResponse(period).Data[focus].Current));
       expect(events.filter((event) => event.event === 'answer_delta').map((event) => event.data.data.delta).join('')).toBe(answer);
       const user = await db.assistantMessage.findFirstOrThrow({ where: { requestId, role: 'user' } });
       const assistant = await db.assistantMessage.findFirstOrThrow({ where: { requestId, role: 'assistant' } });
@@ -271,7 +273,7 @@ describeIsolated('KPIStats HTTP follow-up with isolated PostgreSQL persistence',
       expect(context.exchanges.at(-1)?.evidenceRefIds).toContain(evidence.id);
       const prompt = JSON.parse(selector.mock.calls[index]?.[0].messages[0].content ?? '{}') as SelectionPrompt;
       if (index > 0) {
-        expect(prompt.previous?.capabilityKey).toBe('demo.dashboard.kpistats');
+        expect(prompt.previous?.capabilityKey).toBe('dashboard.period-metrics');
         expect(prompt.previous?.recentQuestions).toEqual(turns.slice(0, index).map((item) => item[0]));
       }
       answers.push(answer);

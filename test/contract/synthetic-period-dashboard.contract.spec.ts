@@ -74,9 +74,9 @@ describe('synthetic fixed-period dashboard contracts', () => {
     for (const payload of [
       { ...valid, Data: { ...valid.Data, UnknownMetric: { Current: 1 } } },
       { ...valid, Data: null },
-      { ...valid, Data: { ...valid.Data, OpenCases: undefined } },
-      { ...valid, Data: { ...valid.Data, OpenCases: { ...valid.Data.OpenCases, Current: null } } },
-      { ...valid, Data: { ...valid.Data, EscalatedCases: { ...valid.Data.EscalatedCases, Trend: 1 } } }
+      { ...valid, Data: { ...valid.Data, OpenOrders: undefined } },
+      { ...valid, Data: { ...valid.Data, OpenOrders: { ...valid.Data.OpenOrders, Current: null } } },
+      { ...valid, Data: { ...valid.Data, ReturnedOrders: { ...valid.Data.ReturnedOrders, Trend: 1 } } }
     ]) {
       expect(await new BoundedJsonResponse().read(wire(payload), prepared.value)).toEqual({ ok: false, code: 'CONNECTOR_RESPONSE_INVALID' });
     }

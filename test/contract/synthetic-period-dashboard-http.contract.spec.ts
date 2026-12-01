@@ -1,57 +1,61 @@
+// Moved from the Shinmone KPIStats Demo HTTP contract test onto the synthetic period dashboard (design appendix A).
 import type { INestApplication } from '@nestjs/common';
 import request = require('supertest');
 import { parseConnectorInvocationRequestV1, parseConnectorOperationManifestV1 } from '@internal-ai-assistant/connector-runtime-contract';
-import { OperationManifestRegistry } from '../../../../apps/customer-connector-runtime/src/manifest/operation-manifest.registry';
-import { BoundedJsonResponse } from '../../../../apps/customer-connector-runtime/src/upstream/bounded-json-response';
-import { ManifestResponseExtractor } from '../../../../apps/customer-connector-runtime/src/upstream/response-extractor';
-import type { DataAdapter, DataAdapterCompatibilityInput, DataAdapterExecuteInput } from '../../../../src/connectors/data-adapter.interface';
-import type { ConnectorExecuteResult, ConnectorToolDefinition, DependencyStatus } from '../../../../src/connectors/connector-adapter.interface';
-import { MockConnectorAdapter } from '../../../../src/connectors/mock/mock-connector.adapter';
-import { LlmExecutionService } from '../../../../src/llm/llm-execution.service';
-import { ConversationContextLoaderService } from '../../../../src/assistant/conversation/conversation-context-loader.service';
-import { AssistantSessionService } from '../../../../src/assistant/session/assistant-session.service';
-import { createCustomerScopeFromHostIntegrationContext } from '../../../../src/host-integration/host-integration-request.factory';
+import { OperationManifestRegistry } from '../../apps/customer-connector-runtime/src/manifest/operation-manifest.registry';
+import { BoundedJsonResponse } from '../../apps/customer-connector-runtime/src/upstream/bounded-json-response';
+import { ManifestResponseExtractor } from '../../apps/customer-connector-runtime/src/upstream/response-extractor';
+import type { DataAdapter, DataAdapterCompatibilityInput, DataAdapterExecuteInput } from '../../src/connectors/data-adapter.interface';
+import type { ConnectorExecuteResult, ConnectorToolDefinition, DependencyStatus } from '../../src/connectors/connector-adapter.interface';
+import { MockConnectorAdapter } from '../../src/connectors/mock/mock-connector.adapter';
+import { LlmExecutionService } from '../../src/llm/llm-execution.service';
+import { ConversationContextLoaderService } from '../../src/assistant/conversation/conversation-context-loader.service';
+import { AssistantSessionService } from '../../src/assistant/session/assistant-session.service';
+import { createCustomerScopeFromHostIntegrationContext } from '../../src/host-integration/host-integration-request.factory';
 import { createAuthorizedInternalIdentityHeaders, createUs1TestAppWithState, parseSseResponse,
-  type Us1TestState } from '../../../../test/support/us1-test-app.helper';
-import { DEFAULT_INTERNAL_IDENTITY_JWT_FIXTURE } from '../../../../test/support/internal-identity-jwt.helper';
-import { demoManifest, demoMetricNames, demoPeriods, demoResponse, demoToolOutputSchemaFor } from '../support/shinmone-kpistats-demo.fixture';
+  type Us1TestState } from '../support/us1-test-app.helper';
+import { DEFAULT_INTERNAL_IDENTITY_JWT_FIXTURE } from '../support/internal-identity-jwt.helper';
+import {
+  PERIOD_DASHBOARD_SCOPE, type PeriodDashboardMetric, periodDashboardManifest, periodDashboardMetricNames, periodDashboardOutputSchema,
+  periodDashboardPeriods, periodDashboardResponse
+} from '../support/synthetic-period-dashboard.fixture';
 
-const metadata = { provider: 'stub', model: 'isolated-demo', fallbackUsed: false };
-const permission = 'menu:SCM_DASHBOARD:read';
+const metadata = { provider: 'stub', model: 'synthetic-dashboard', fallbackUsed: false };
+const permission = PERIOD_DASHBOARD_SCOPE;
 
-class DemoConnectorAdapter implements DataAdapter {
+class PeriodDashboardAdapter implements DataAdapter {
   readonly key = 'business';
-  readonly metadata = { adapterKey: 'business', sourceSystem: 'synthetic-shinmone-scm-api',
-    supportedHostApps: ['erp'], supportedCapabilities: demoPeriods.map((period) => `demo.shinmone.kpistats.${period.suffix}`) };
+  readonly metadata = { adapterKey: 'business', sourceSystem: 'synthetic-dashboard-api',
+    supportedHostApps: ['erp'], supportedCapabilities: periodDashboardPeriods.map((period) => `synthetic.dashboard.period.${period.suffix}`) };
   readonly calls: string[] = [];
   responseOverride: unknown;
   statusCode = 200;
 
   listTools(): ConnectorToolDefinition[] {
-    return demoPeriods.map((period) => ({ key: `demo.shinmone.kpistats.${period.suffix}`,
-      name: `KPIStats Demo ${period.wire}`, description: 'Read approved synthetic KPIStats statistics.',
+    return periodDashboardPeriods.map((period) => ({ key: `synthetic.dashboard.period.${period.suffix}`,
+      name: `Synthetic dashboard ${period.wire}`, description: 'Read approved synthetic dashboard statistics.',
       operation: 'read', riskLevel: 'low', inputSchema: { type: 'object', properties: {}, required: [] },
       outputSchema: {}, requiredPermissionScopes: [permission] }));
   }
 
   isCompatible(input: DataAdapterCompatibilityInput) {
     return { compatible: input.host.hostApp === 'erp' &&
-      demoPeriods.some((period) => input.tool.key === `demo.shinmone.kpistats.${period.suffix}`) &&
+      periodDashboardPeriods.some((period) => input.tool.key === `synthetic.dashboard.period.${period.suffix}`) &&
       input.operation.canonicalToolKey === input.tool.key && input.operation.schemaVersion === input.tool.version };
   }
 
   async healthCheck(): Promise<DependencyStatus> {
-    return { dependency: 'synthetic-shinmone-scm-api', status: 'healthy', checkedAt: '2026-10-28T00:00:00Z' };
+    return { dependency: 'synthetic-dashboard-api', status: 'healthy', checkedAt: '2026-10-28T00:00:00Z' };
   }
 
   async execute(input: DataAdapterExecuteInput): Promise<ConnectorExecuteResult> {
     const fail = (code: string): ConnectorExecuteResult => ({ toolKey: input.toolKey, status: 'failed',
-      error: { code, message: 'Isolated Demo operation rejected.' } });
+      error: { code, message: 'Synthetic dashboard operation rejected.' } });
     if (input.requestId !== input.host.requestId || input.actorId !== input.host.actorId ||
       input.organizationId !== input.host.organizationId || input.toolKey !== input.operation.canonicalToolKey) {
       return fail('SYNTHETIC_IDENTITY_MISMATCH');
     }
-    const manifest = parseConnectorOperationManifestV1(demoManifest);
+    const manifest = parseConnectorOperationManifestV1(periodDashboardManifest);
     if (!manifest.ok) return fail('SYNTHETIC_MANIFEST_INVALID');
     const invocation = parseConnectorInvocationRequestV1(Buffer.from(JSON.stringify({
       version: '1', requestId: input.requestId, remainingBudgetMs: 1000,
@@ -65,14 +69,14 @@ class DemoConnectorAdapter implements DataAdapter {
     const operation = new OperationManifestRegistry([manifest.value]).prepare('business', input.toolKey,
       input.operation.schemaVersion, invocation.value.operation.arguments);
     if (!operation.ok || operation.value.request.profile !== 'GET_QUERY_V1') return fail('SYNTHETIC_OPERATION_INVALID');
-    const period = demoPeriods.find((entry) => entry.suffix === input.toolKey.split('.').at(-1));
+    const period = periodDashboardPeriods.find((entry) => entry.suffix === input.toolKey.split('.').at(-1));
     if (!period || operation.value.request.query.length !== 1 ||
-      operation.value.request.query[0]?.name !== 'TimeRange' ||
+      operation.value.request.query[0]?.name !== 'Period' ||
       operation.value.request.query[0]?.value !== period.wire || Object.keys(input.operation.arguments).length !== 0) {
       return fail('SYNTHETIC_PERIOD_MISMATCH');
     }
     this.calls.push(period.wire);
-    const payload = this.responseOverride ?? demoResponse(period.wire);
+    const payload = this.responseOverride ?? periodDashboardResponse(period.wire);
     const bounded = await new BoundedJsonResponse().read({ statusCode: this.statusCode,
       headers: { 'content-type': 'application/json' },
       body: { async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(payload)); } }
@@ -107,12 +111,12 @@ class IsolatedInventoryAdapter implements DataAdapter {
   }
 }
 
-describe('isolated KPIStats Demo through HTTP, SSE and History', () => {
+describe('synthetic period dashboard through HTTP, SSE and History', () => {
   const previousMode = process.env.ASSISTANT_LLM_TOOL_SELECTION_ENABLED;
   let app: INestApplication;
   let state: Us1TestState;
   let llm: LlmExecutionService;
-  let adapter: DemoConnectorAdapter;
+  let adapter: PeriodDashboardAdapter;
   let inventoryAdapter: IsolatedInventoryAdapter;
 
   const claims = { ...DEFAULT_INTERNAL_IDENTITY_JWT_FIXTURE.canonicalClaims.customerA,
@@ -120,26 +124,25 @@ describe('isolated KPIStats Demo through HTTP, SSE and History', () => {
 
   beforeEach(async () => {
     process.env.ASSISTANT_LLM_TOOL_SELECTION_ENABLED = 'true';
-    adapter = new DemoConnectorAdapter();
+    adapter = new PeriodDashboardAdapter();
     inventoryAdapter = new IsolatedInventoryAdapter();
     ({ app, state } = await createUs1TestAppWithState({
-      capabilityPackPaths: ['customers/shinmone/test/fixtures/capability-packs/shinmone-kpistats-demo.v1.json',
+      capabilityPackPaths: ['test/fixtures/capability-packs/customer-a-dashboard-periods.v1.json',
         'test/fixtures/capability-packs/customer-b-context-isolation.v1.json'],
       augmentStateBeforeInit: (fixture) => {
         const prototype = fixture.toolDefinitions.find((item) => item.name === 'mock.orders.status.lookup');
         if (!prototype) throw new Error('DEMO_TOOL_PROTOTYPE_MISSING');
-        for (const period of demoPeriods) {
+        for (const period of periodDashboardPeriods) {
           const definition = structuredClone(prototype);
-          definition.id = `demo-kpistats-${period.suffix}`;
-          definition.name = `demo.shinmone.kpistats.${period.suffix}`;
-          definition.description = 'Read approved KPIStats Demo data: NewOrders 新增工單、CompletedOrders 完工工單、' +
-            'InProductionOrders 生產中工單、AvgCompletionRate 完工率、OverdueOrders 逾期工單、' +
-            'TodayShipments 出貨工單；含 Current 本期、Previous 前期、Change 差值、' +
-            'ChangePercentage 相對變化百分比、Trend 方向、LastUpdated 與 TimeRange。';
+          definition.id = `dashboard-period-${period.suffix}`;
+          definition.name = `synthetic.dashboard.period.${period.suffix}`;
+          definition.description = 'Read approved synthetic dashboard data: OpenOrders 未出貨訂單、ShippedOrders 已出貨訂單、' +
+            'ReturnedOrders 退貨訂單、OnTimeRate 準時出貨率；含 Current 本期、Previous 前期、Change 差值、' +
+            'ChangePercentage 相對變化百分比、Trend 方向、LastUpdated 與 Period。';
           definition.connectorKey = 'business';
           definition.requiredPermissions = [permission];
           definition.inputSchema = { type: 'object', properties: {}, required: [], additionalProperties: false };
-          definition.outputSchema = demoToolOutputSchemaFor(period.wire);
+          definition.outputSchema = periodDashboardOutputSchema(period.wire);
           fixture.toolDefinitions.push(definition);
           fixture.customerToolPolicies.push({ customerId: 'customer-a', toolDefinitionId: definition.id,
             enabled: true, requiredRoles: [], requiredPermissionScopes: [] });
@@ -188,13 +191,13 @@ describe('isolated KPIStats Demo through HTTP, SSE and History', () => {
 
   function stubSelection(suffix: string, canonical: string) {
     jest.mocked(llm.generateAnswer).mockResolvedValue({
-      content: JSON.stringify({ decision: 'select', toolKey: `demo.shinmone.kpistats.${suffix}`,
+      content: JSON.stringify({ decision: 'select', toolKey: `synthetic.dashboard.period.${suffix}`,
         toolVersion: '1.0.0', parameters: { timeRange: canonical }, arguments: {} }),
       finishReason: 'stop', metadata
     });
   }
 
-  function stubGroundedAnswer(name: (typeof demoMetricNames)[number]) {
+  function stubGroundedAnswer(name: PeriodDashboardMetric) {
     jest.mocked(llm.streamAnswer).mockImplementation(async function* (input) {
       const content = input.messages.find((message) => message.role === 'tool')?.content;
       const facts = content?.split('\n')[2];
@@ -215,13 +218,11 @@ describe('isolated KPIStats Demo through HTTP, SSE and History', () => {
   }
 
   it.each([
-    ['今天新增多少張工單？', demoPeriods[0], 'NewOrders'],
-    ['今天有多少工單完成？', demoPeriods[0], 'CompletedOrders'],
-    ['本週正在生產的工單有多少？', demoPeriods[1], 'InProductionOrders'],
-    ['這個月的完工率是多少？', demoPeriods[2], 'AvgCompletionRate'],
-    ['今天逾期工單有幾張？', demoPeriods[0], 'OverdueOrders'],
-    ['今天出貨工單統計是多少？', demoPeriods[0], 'TodayShipments']
-  ] as const)('passes approved %s through exact period and six-field Evidence', async (question, period, name) => {
+    ['今天未出貨訂單有多少？', periodDashboardPeriods[0], 'OpenOrders'],
+    ['今天出貨了幾筆訂單？', periodDashboardPeriods[0], 'ShippedOrders'],
+    ['本週退貨訂單有多少？', periodDashboardPeriods[1], 'ReturnedOrders'],
+    ['這個月的準時出貨率是多少？', periodDashboardPeriods[2], 'OnTimeRate']
+  ] as const)('passes approved %s through exact period and every-metric Evidence', async (question, period, name) => {
     stubSelection(period.suffix, period.canonical);
     stubGroundedAnswer(name);
     const requestId = `demo-${period.suffix}-${name}`;
@@ -229,15 +230,15 @@ describe('isolated KPIStats Demo through HTTP, SSE and History', () => {
     expect(response.status).toBe(200);
     expect(state.auditEvents.find((item) => item.requestId === requestId && item.eventType === 'llm_tool_selection_completed')?.metadata)
       .toEqual(expect.objectContaining({ reason: 'SELECTED', modelCalled: true,
-        toolKey: `demo.shinmone.kpistats.${period.suffix}` }));
+        toolKey: `synthetic.dashboard.period.${period.suffix}` }));
     const selectionInput = JSON.parse(jest.mocked(llm.generateAnswer).mock.calls[0]?.[0].messages[0]?.content ?? '{}') as
       { tools: Array<{ description: string }> };
     expect(selectionInput.tools).toHaveLength(3);
-    for (const metricName of demoMetricNames) {
+    for (const metricName of periodDashboardMetricNames) {
       expect(selectionInput.tools.map((item) => item.description).join(' ')).toContain(metricName);
     }
-    expect(JSON.stringify(selectionInput)).not.toContain('/Dashboard/KpiStats');
-    expect(JSON.stringify(selectionInput)).not.toContain('shinmone-idx-bearer-v1');
+    expect(JSON.stringify(selectionInput)).not.toContain('/dashboard/period-stats');
+    expect(JSON.stringify(selectionInput)).not.toContain('synthetic-dashboard-bearer-v1');
     expect(adapter.calls).toEqual([period.wire]);
     expect(state.toolCalls.find((item) => item.requestId === requestId)).toEqual(expect.objectContaining({ status: 'success' }));
     const evidence = state.evidenceRefs.find((item) => item.requestId === requestId);
@@ -251,14 +252,14 @@ describe('isolated KPIStats Demo through HTTP, SSE and History', () => {
     })}`);
     expect(evidence).toBeDefined();
     const fields = (evidence?.summary as { fields: { Data: Record<string, unknown> } })?.fields;
-    for (const metricName of demoMetricNames) expect(fields.Data).toHaveProperty(metricName);
-    expect(fields.Data.TimeRange).toBe(period.wire);
+    for (const metricName of periodDashboardMetricNames) expect(fields.Data).toHaveProperty(metricName);
+    expect(fields.Data.Period).toBe(period.wire);
     const answer = events.find((event) => event.event === 'final')?.data.data.answer as string;
     if (!answer) throw new Error(`DEMO_ANSWER_MISSING:${JSON.stringify({ events: events.map((event) => event.event),
       audits: state.auditEvents.filter((item) => item.requestId === requestId).map((item) => ({
         type: item.eventType, metadata: ['answer_generated', 'grounded_retrieval_lane_rejected'].includes(item.eventType)
           ? item.metadata : undefined })) })}`);
-    expect(answer).toContain(String(demoResponse(period.wire).Data[name].Current));
+    expect(answer).toContain(String(periodDashboardResponse(period.wire).Data[name].Current));
     expect(events.filter((event) => event.event === 'answer_delta').map((event) => event.data.data.delta).join(''))
       .toBe(answer);
     expect(events.find((event) => event.event === 'final')?.data.data.evidenceRefs).toEqual([evidence?.id]);
@@ -277,29 +278,29 @@ describe('isolated KPIStats Demo through HTTP, SSE and History', () => {
     jest.mocked(llm.streamAnswer).mockImplementation(async function* (input) {
       const content = input.messages.find((message) => message.role === 'tool')?.content;
       const facts = content?.split('\n')[2];
-      const data = facts ? (JSON.parse(facts) as { Data: ReturnType<typeof demoResponse>['Data'] }).Data : undefined;
+      const data = facts ? (JSON.parse(facts) as { Data: ReturnType<typeof periodDashboardResponse>['Data'] }).Data : undefined;
       const citation = input.instructions?.split('allowedCitations=')[1]?.trim();
       if (!data || !citation) throw new Error('DEMO_EVIDENCE_NOT_IN_GENERATION');
       const answer = kind === 'comparison'
-        ? `新增工單本期 ${data.NewOrders.Current} 張，前期 ${data.NewOrders.Previous} 張，差 ${data.NewOrders.Change} 張，` +
-          `相對變化 ${data.NewOrders.ChangePercentage}%，方向 ${data.NewOrders.Trend}。`
+        ? `未出貨訂單本期 ${data.OpenOrders.Current} 筆，前期 ${data.OpenOrders.Previous} 筆，差 ${data.OpenOrders.Change} 筆，` +
+          `相對變化 ${data.OpenOrders.ChangePercentage}%，方向 ${data.OpenOrders.Trend}。`
         : kind === 'rate'
-          ? `完工率本期 ${data.AvgCompletionRate.Current}%，前期 ${data.AvgCompletionRate.Previous}%，` +
-            `差 ${data.AvgCompletionRate.Change} 個百分點；相對變化 ${data.AvgCompletionRate.ChangePercentage}%。`
-          : demoMetricNames.map((name) => `${name} ${data[name].Current}`).join('、') + '。';
+          ? `準時出貨率本期 ${data.OnTimeRate.Current}%，前期 ${data.OnTimeRate.Previous}%，` +
+            `差 ${data.OnTimeRate.Change} 個百分點；相對變化 ${data.OnTimeRate.ChangePercentage}%。`
+          : periodDashboardMetricNames.map((name) => `${name} ${data[name].Current}`).join('、') + '。';
       yield { type: 'text_delta', text: `${answer} [${citation}]` };
       yield { type: 'completed', finishReason: 'stop', metadata };
     });
     const requestId = `demo-${kind}`;
-    const { events } = await ask(kind === 'comparison' ? '本月新增工單比前期多還是少？'
-      : kind === 'rate' ? '比較本月與前期完工率。' : '摘要本月 KPI。', requestId);
+    const { events } = await ask(kind === 'comparison' ? '本月未出貨訂單比前期多還是少？'
+      : kind === 'rate' ? '比較本月與前期準時出貨率。' : '摘要本月訂單統計。', requestId);
     const evidence = state.evidenceRefs.find((item) => item.requestId === requestId);
     expect(evidence).toBeDefined();
-    const data = (evidence?.summary as { fields: { Data: ReturnType<typeof demoResponse>['Data'] } })?.fields.Data;
-    expect(data).toEqual(demoResponse('thisMonth').Data);
+    const data = (evidence?.summary as { fields: { Data: ReturnType<typeof periodDashboardResponse>['Data'] } })?.fields.Data;
+    expect(data).toEqual(periodDashboardResponse('thisMonth').Data);
     const answer = events.find((event) => event.event === 'final')?.data.data.answer as string;
-    expect(answer).toContain(String(kind === 'rate' ? data.AvgCompletionRate.Change : data.NewOrders.Current));
-    if (kind === 'summary') for (const name of demoMetricNames) expect(answer).toContain(name);
+    expect(answer).toContain(String(kind === 'rate' ? data.OnTimeRate.Change : data.OpenOrders.Current));
+    if (kind === 'summary') for (const name of periodDashboardMetricNames) expect(answer).toContain(name);
     expect(events.filter((event) => event.event === 'answer_delta').map((event) => event.data.data.delta).join(''))
       .toBe(answer);
     expect(events.find((event) => event.event === 'final')?.data.data.evidenceRefs).toEqual([evidence?.id]);
@@ -307,16 +308,16 @@ describe('isolated KPIStats Demo through HTTP, SSE and History', () => {
 
   it('rejects a model-selected period that does not match its exact Binding', async () => {
     stubSelection('today', 'this_month');
-    const { response } = await ask('這個月新增多少張工單？', 'demo-period-mismatch');
+    const { response } = await ask('這個月未出貨訂單有多少？', 'demo-period-mismatch');
     expect(response.status).toBe(200);
     expect(adapter.calls).toHaveLength(0);
     expect(state.toolCalls.filter((item) => item.requestId === 'demo-period-mismatch')).toHaveLength(0);
   });
 
   it.each([
-    ['昨天新增多少張工單？', 'today', 'today'],
-    ['上週新增多少張工單？', 'weekly', 'this_week'],
-    ['上個月新增多少張工單？', 'monthly', 'this_month']
+    ['昨天未出貨訂單有多少？', 'today', 'today'],
+    ['上週未出貨訂單有多少？', 'weekly', 'this_week'],
+    ['上個月未出貨訂單有多少？', 'monthly', 'this_month']
   ])('never executes a valid but wrong-period Tool for %s', async (question, suffix, canonical) => {
     stubSelection(suffix, canonical);
     const requestId = `demo-explicit-period-${suffix}`;
@@ -335,7 +336,7 @@ describe('isolated KPIStats Demo through HTTP, SSE and History', () => {
   it('does not answer a two-period comparison using a one-period Tool', async () => {
     stubSelection('weekly', 'this_week');
     const requestId = 'demo-two-period-comparison';
-    const { response } = await ask('本週跟上週新增工單相比呢？', requestId);
+    const { response } = await ask('本週跟上週訂單筆數相比呢？', requestId);
     expect(response.status).toBe(200);
     expect(adapter.calls).toHaveLength(0);
     expect(state.toolCalls.filter((item) => item.requestId === requestId)).toHaveLength(0);
@@ -349,9 +350,9 @@ describe('isolated KPIStats Demo through HTTP, SSE and History', () => {
     ['那本週呢？', 'weekly', 'this_week', 'thisWeek'],
     ['那這個月呢？', 'monthly', 'this_month', 'thisMonth']
   ])('allows a verified follow-up to move from today to %s', async (question, suffix, canonical, wire) => {
-    stubGroundedAnswer('NewOrders');
+    stubGroundedAnswer('OpenOrders');
     stubSelection('today', 'today');
-    await ask('今天新增多少張工單？', 'demo-followup-period-first');
+    await ask('今天未出貨訂單有多少？', 'demo-followup-period-first');
     stubSelection(suffix, canonical);
     const requestId = `demo-followup-period-${suffix}`;
     const { response, events } = await ask(question, requestId);
@@ -360,19 +361,19 @@ describe('isolated KPIStats Demo through HTTP, SSE and History', () => {
     expect(state.toolCalls.filter((item) => item.requestId === requestId)).toHaveLength(1);
     expect(state.evidenceRefs.filter((item) => item.requestId === requestId)).toHaveLength(1);
     expect(events.find((event) => event.event === 'final')?.data.data.answer)
-      .toContain(String(demoResponse(wire as 'thisWeek' | 'thisMonth').Data.NewOrders.Current));
+      .toContain(String(periodDashboardResponse(wire as 'thisWeek' | 'thisMonth').Data.OpenOrders.Current));
   });
 
-  it('does not offer or execute a Demo Tool without the synthetic menu permission', async () => {
+  it('does not offer or execute a dashboard Tool without its permission', async () => {
     const selector = jest.mocked(llm.generateAnswer);
-    const { response } = await ask('今天新增多少張工單？', 'demo-no-permission', []);
+    const { response } = await ask('今天未出貨訂單有多少？', 'demo-no-permission', []);
     expect(response.status).toBe(200);
     expect(selector).not.toHaveBeenCalled();
     expect(adapter.calls).toHaveLength(0);
     expect(state.evidenceRefs.filter((item) => item.requestId === 'demo-no-permission')).toHaveLength(0);
   });
 
-  it('rejects a model-selected side-effect Tool outside the Demo capability and read-only registry', async () => {
+  it('rejects a model-selected side-effect Tool outside the dashboard capability and read-only registry', async () => {
     jest.mocked(llm.generateAnswer).mockResolvedValue({
       content: JSON.stringify({ decision: 'select', toolKey: 'mock.orders.status.update',
         toolVersion: '1.0.0', parameters: {}, arguments: { entityId: 'SO-10001' } }),
@@ -392,7 +393,7 @@ describe('isolated KPIStats Demo through HTTP, SSE and History', () => {
     expect(jest.mocked(llm.streamAnswer)).not.toHaveBeenCalled();
   });
 
-  it('does not let the read-only Demo identity confirm an existing write Draft or approve a write request', async () => {
+  it('does not let the read-only dashboard identity confirm an existing write Draft or approve a write request', async () => {
     const executeWrite = jest.spyOn(app.get(MockConnectorAdapter, { strict: false }), 'execute');
     const beforeToolCalls = state.toolCalls.length;
     const draft = state.actionDrafts.find((item) => item.id === 'action-draft-waiting-001');
@@ -420,41 +421,41 @@ describe('isolated KPIStats Demo through HTTP, SSE and History', () => {
   });
 
   it.each([
-    ['unknown field', { ...demoResponse('today'), Data: { ...demoResponse('today').Data, Extra: 9 } }],
-    ['missing KPI', { ...demoResponse('today'), Data: { ...demoResponse('today').Data, NewOrders: undefined } }],
-    ['null Data', { ...demoResponse('today'), Data: null }],
-    ['invalid Trend', { ...demoResponse('today'), Data: { ...demoResponse('today').Data,
-      NewOrders: { ...demoResponse('today').Data.NewOrders, Trend: 'sideways' } } }],
-    ['wrong response period', { ...demoResponse('today'), Data: { ...demoResponse('today').Data,
-      TimeRange: 'thisMonth' } }]
+    ['unknown field', { ...periodDashboardResponse('today'), Data: { ...periodDashboardResponse('today').Data, Extra: 9 } }],
+    ['missing metric', { ...periodDashboardResponse('today'), Data: { ...periodDashboardResponse('today').Data, OpenOrders: undefined } }],
+    ['null Data', { ...periodDashboardResponse('today'), Data: null }],
+    ['invalid Trend', { ...periodDashboardResponse('today'), Data: { ...periodDashboardResponse('today').Data,
+      OpenOrders: { ...periodDashboardResponse('today').Data.OpenOrders, Trend: 'sideways' } } }],
+    ['wrong response period', { ...periodDashboardResponse('today'), Data: { ...periodDashboardResponse('today').Data,
+      Period: 'thisMonth' } }]
   ])('never attaches Evidence from %s', async (scenario, payload) => {
     stubSelection('today', 'today');
     adapter.responseOverride = payload;
     const requestId = `demo-invalid-${scenario.replaceAll(' ', '-')}`;
-    const { response } = await ask('今天新增多少張工單？', requestId);
+    const { response } = await ask('今天未出貨訂單有多少？', requestId);
     expect(response.status).toBe(200);
     expect(adapter.calls).toEqual(['today']);
     expect(state.evidenceRefs.filter((item) => item.requestId === requestId)).toHaveLength(0);
     expect(jest.mocked(llm.streamAnswer)).not.toHaveBeenCalled();
   });
 
-  it('does not execute when the isolated Customer Tool Policy is disabled', async () => {
-    for (const policy of state.customerToolPolicies.filter((item) => item.toolDefinitionId.startsWith('demo-kpistats-'))) {
+  it('does not execute when the Customer Tool Policy is disabled', async () => {
+    for (const policy of state.customerToolPolicies.filter((item) => item.toolDefinitionId.startsWith('dashboard-period-'))) {
       policy.enabled = false;
     }
-    const { response } = await ask('今天新增多少張工單？', 'demo-policy-disabled');
+    const { response } = await ask('今天未出貨訂單有多少？', 'demo-policy-disabled');
     expect(response.status).toBe(200);
     expect(jest.mocked(llm.generateAnswer)).not.toHaveBeenCalled();
     expect(adapter.calls).toHaveLength(0);
   });
 
-  it('does not let another Customer use the Demo session or its Evidence', async () => {
+  it('does not let another Customer use the dashboard session or its Evidence', async () => {
     const requestId = 'demo-cross-customer';
     const response = await request(app.getHttpServer()).post('/api/v1/assistant/sessions/session-owned-001/messages')
       .set(createAuthorizedInternalIdentityHeaders(DEFAULT_INTERNAL_IDENTITY_JWT_FIXTURE, {
         claims: { ...DEFAULT_INTERNAL_IDENTITY_JWT_FIXTURE.canonicalClaims.customerB,
           permission_scopes: [permission] }, requestId
-      })).send({ message: '今天新增多少張工單？', pageContext: { module: 'dashboard' } });
+      })).send({ message: '今天未出貨訂單有多少？', pageContext: { module: 'dashboard' } });
     expect(response.status).not.toBe(200);
     expect(jest.mocked(llm.generateAnswer)).not.toHaveBeenCalled();
     expect(adapter.calls).toHaveLength(0);
@@ -463,8 +464,8 @@ describe('isolated KPIStats Demo through HTTP, SSE and History', () => {
 
   it('keeps same-named capabilities isolated across two Customers through selection and runtime', async () => {
     stubSelection('today', 'today');
-    stubGroundedAnswer('NewOrders');
-    await ask('今天新增多少張工單？', 'isolation-a-first');
+    stubGroundedAnswer('OpenOrders');
+    await ask('今天未出貨訂單有多少？', 'isolation-a-first');
     const aEvidence = state.evidenceRefs.find((item) => item.requestId === 'isolation-a-first');
     expect(aEvidence).toBeDefined();
 
@@ -476,8 +477,8 @@ describe('isolated KPIStats Demo through HTTP, SSE and History', () => {
       } else expect(prompt.previous).toBeUndefined();
       expect(prompt.tools).toHaveLength(1);
       expect(prompt.tools[0]).toEqual(expect.objectContaining({
-        capabilityKey: 'demo.dashboard.kpistats', toolKey: 'demo.customer-b.inventory.snapshot' }));
-      expect(JSON.stringify(prompt)).not.toMatch(/NewOrders|新增工單|demo\.shinmone|isolation-a-first/);
+        capabilityKey: 'dashboard.period-metrics', toolKey: 'demo.customer-b.inventory.snapshot' }));
+      expect(JSON.stringify(prompt)).not.toMatch(/OpenOrders|未出貨訂單|synthetic\.dashboard|isolation-a-first/);
       return { content: JSON.stringify({ decision: 'select', toolKey: 'demo.customer-b.inventory.snapshot',
         toolVersion: '1.0.0', parameters: {}, arguments: {} }),
       finishReason: 'stop', metadata };
@@ -491,7 +492,7 @@ describe('isolated KPIStats Demo through HTTP, SSE and History', () => {
       const value = focus === 'AvailableStock' ? 39 : 47;
       expect(content).toContain(focus);
       expect(content).toContain(String(value));
-      expect(content).not.toContain(String(demoResponse('today').Data.NewOrders.Current));
+      expect(content).not.toContain(String(periodDashboardResponse('today').Data.OpenOrders.Current));
       yield { type: 'text_delta', text: `${focus} ${value}。 [${citation}]` };
       yield { type: 'completed', finishReason: 'stop', metadata };
     });
@@ -530,13 +531,13 @@ describe('isolated KPIStats Demo through HTTP, SSE and History', () => {
       }));
     expect(history.status).toBe(200);
     expect(JSON.stringify(history.body)).not.toContain(aEvidence?.id);
-    expect(JSON.stringify(history.body)).not.toContain('新增工單');
+    expect(JSON.stringify(history.body)).not.toContain('未出貨訂單');
   });
 
   it('does not inherit a query across actor, organization, session, integration, or revoked permission', async () => {
     stubSelection('today', 'today');
-    stubGroundedAnswer('NewOrders');
-    await ask('今天新增多少張工單？', 'isolation-scope-anchor');
+    stubGroundedAnswer('OpenOrders');
+    await ask('今天未出貨訂單有多少？', 'isolation-scope-anchor');
     const anchorEvidenceId = state.evidenceRefs.find((item) => item.requestId === 'isolation-scope-anchor')?.id;
     expect(anchorEvidenceId).toBeDefined();
     const selector = jest.mocked(llm.generateAnswer);
@@ -576,7 +577,7 @@ describe('isolated KPIStats Demo through HTTP, SSE and History', () => {
     expect(state.toolCalls.filter((item) => item.requestId === 'isolation-integration')).toHaveLength(0);
     expect(JSON.stringify(otherIntegration.body)).not.toContain(anchorEvidenceId);
     expect(state.messages.filter((item) => item.requestId === 'isolation-integration')).toHaveLength(0);
-    for (const policy of state.customerToolPolicies.filter((item) => item.toolDefinitionId.startsWith('demo-kpistats-'))) {
+    for (const policy of state.customerToolPolicies.filter((item) => item.toolDefinitionId.startsWith('dashboard-period-'))) {
       policy.enabled = false;
     }
     await ask('跟昨天相比呢？', 'isolation-policy-revoked');
@@ -587,8 +588,8 @@ describe('isolated KPIStats Demo through HTTP, SSE and History', () => {
 
   it('does not expose same-session History to a different Integration', async () => {
     stubSelection('today', 'today');
-    stubGroundedAnswer('NewOrders');
-    await ask('今天新增多少張工單？', 'history-integration-anchor');
+    stubGroundedAnswer('OpenOrders');
+    await ask('今天未出貨訂單有多少？', 'history-integration-anchor');
     const ownHistory = await request(app.getHttpServer()).get('/api/v1/assistant/sessions/session-owned-001/messages')
       .set(createAuthorizedInternalIdentityHeaders(DEFAULT_INTERNAL_IDENTITY_JWT_FIXTURE, {
         claims, requestId: 'history-integration-owner'
@@ -603,7 +604,7 @@ describe('isolated KPIStats Demo through HTTP, SSE and History', () => {
     const otherHistory = await request(app.getHttpServer()).get('/api/v1/assistant/sessions/session-owned-001/messages')
       .set(otherHeaders);
     expect(otherHistory.status).toBe(404);
-    expect(JSON.stringify(otherHistory.body)).not.toContain('今天新增多少張工單？');
+    expect(JSON.stringify(otherHistory.body)).not.toContain('今天未出貨訂單有多少？');
     const otherMessage = await request(app.getHttpServer()).post('/api/v1/assistant/sessions/session-owned-001/messages')
       .set(otherHeaders).send({ message: '跟昨天相比呢？' });
     expect(otherMessage.status).toBe(404);
@@ -666,8 +667,8 @@ describe('isolated KPIStats Demo through HTTP, SSE and History', () => {
 
   it('keeps an ambiguous follow-up closed when prior model delivery or grounding cannot be verified', async () => {
     stubSelection('today', 'today');
-    stubGroundedAnswer('NewOrders');
-    await ask('今天新增多少張工單？', 'unverified-prior-first');
+    stubGroundedAnswer('OpenOrders');
+    await ask('今天未出貨訂單有多少？', 'unverified-prior-first');
     const selector = jest.mocked(llm.generateAnswer);
     expect(selector).toHaveBeenCalledTimes(1);
     const selectionAuditIndex = state.auditEvents.findIndex((item) => item.requestId === 'unverified-prior-first' &&
@@ -680,7 +681,7 @@ describe('isolated KPIStats Demo through HTTP, SSE and History', () => {
     const grounding = state.groundingChecks.find((item) => item.requestId === 'unverified-prior-first');
     expect(grounding).toBeDefined();
     if (grounding) grounding.covered = false;
-    await ask('那逾期的呢？', 'unverified-prior-third');
+    await ask('那退貨的呢？', 'unverified-prior-third');
     expect(selector).toHaveBeenCalledTimes(1);
     expect(state.evidenceRefs.filter((item) => item.requestId === 'unverified-prior-third')).toHaveLength(0);
   });
@@ -690,17 +691,17 @@ describe('isolated KPIStats Demo through HTTP, SSE and History', () => {
       parameters: { timeRange: string }; recentQuestions?: string[] }; tools: Array<{ toolKey: string }> };
     const focusOf = (questions: string[]) => {
       const text = questions.join(' ');
-      return text.lastIndexOf('逾期') > text.lastIndexOf('新增') ? 'OverdueOrders' : 'NewOrders';
+      return text.lastIndexOf('退貨') > text.lastIndexOf('未出貨') ? 'ReturnedOrders' : 'OpenOrders';
     };
     jest.mocked(llm.generateAnswer).mockImplementation(async (input) => {
       const prompt = JSON.parse(input.messages[0].content) as SelectionPrompt;
       const questions = [...(prompt.previous?.recentQuestions ?? []), prompt.question];
-      if (!questions.some((item) => item.includes('新增') || item.includes('逾期'))) throw new Error('QUERY_FOCUS_NOT_PROVIDED');
+      if (!questions.some((item) => item.includes('未出貨') || item.includes('退貨'))) throw new Error('QUERY_FOCUS_NOT_PROVIDED');
       const month = prompt.question.includes('這個月');
       const canonical = month ? 'this_month' : prompt.previous?.parameters.timeRange ?? 'today';
       const suffix = month ? 'monthly' : 'today';
-      expect(prompt.tools.some((tool) => tool.toolKey === `demo.shinmone.kpistats.${suffix}`)).toBe(true);
-      return { content: JSON.stringify({ decision: 'select', toolKey: `demo.shinmone.kpistats.${suffix}`,
+      expect(prompt.tools.some((tool) => tool.toolKey === `synthetic.dashboard.period.${suffix}`)).toBe(true);
+      return { content: JSON.stringify({ decision: 'select', toolKey: `synthetic.dashboard.period.${suffix}`,
         toolVersion: '1.0.0', parameters: { timeRange: canonical }, arguments: {} }), finishReason: 'stop', metadata };
     });
     jest.mocked(llm.streamAnswer).mockImplementation(async function* (input) {
@@ -709,7 +710,7 @@ describe('isolated KPIStats Demo through HTTP, SSE and History', () => {
       const current = input.messages.find((message) => message.role === 'user')?.content.split('\n')[1] ?? '';
       const focus = focusOf([...questions, current]);
       const facts = input.messages.find((message) => message.role === 'tool')?.content.split('\n')[2];
-      const data = facts ? (JSON.parse(facts) as { Data: ReturnType<typeof demoResponse>['Data'] }).Data : undefined;
+      const data = facts ? (JSON.parse(facts) as { Data: ReturnType<typeof periodDashboardResponse>['Data'] }).Data : undefined;
       const citation = input.instructions?.split('allowedCitations=')[1]?.trim();
       if (!data || !citation) throw new Error('CURRENT_EVIDENCE_NOT_PROVIDED');
       const value = data[focus];
@@ -720,10 +721,10 @@ describe('isolated KPIStats Demo through HTTP, SSE and History', () => {
       yield { type: 'completed', finishReason: 'stop', metadata };
     });
     const turns = [
-      ['今天新增多少張工單？', 'today', 'NewOrders'],
-      ['那跟前一期相比呢？', 'today', 'NewOrders'],
-      ['那逾期的呢？', 'today', 'OverdueOrders'],
-      ['這個月呢？', 'thisMonth', 'OverdueOrders']
+      ['今天未出貨訂單有多少？', 'today', 'OpenOrders'],
+      ['那跟前一期相比呢？', 'today', 'OpenOrders'],
+      ['那退貨的呢？', 'today', 'ReturnedOrders'],
+      ['這個月呢？', 'thisMonth', 'ReturnedOrders']
     ] as const;
     for (const [index, [question, period, focus]] of turns.entries()) {
       const requestId = `demo-followup-${index + 1}`;
@@ -731,7 +732,7 @@ describe('isolated KPIStats Demo through HTTP, SSE and History', () => {
       expect(response.status).toBe(200);
       const prompt = JSON.parse(jest.mocked(llm.generateAnswer).mock.calls[index]?.[0].messages[0].content ?? '{}') as SelectionPrompt;
       if (index > 0) {
-        expect(prompt.previous?.capabilityKey).toBe('demo.dashboard.kpistats');
+        expect(prompt.previous?.capabilityKey).toBe('dashboard.period-metrics');
         expect(prompt.previous?.recentQuestions).toEqual(turns.slice(0, index).map((item) => item[0]));
       }
       expect(state.auditEvents.find((item) => item.requestId === requestId && item.eventType === 'llm_tool_selection_completed')?.metadata)
@@ -740,8 +741,8 @@ describe('isolated KPIStats Demo through HTTP, SSE and History', () => {
       const evidence = state.evidenceRefs.find((item) => item.requestId === requestId);
       expect(evidence).toBeDefined();
       const answer = events.find((event) => event.event === 'final')?.data.data.answer as string;
-      expect(answer).toContain(String(demoResponse(period).Data[focus].Current));
-      if (index === 1) expect(answer).toContain(String(demoResponse(period).Data[focus].Previous));
+      expect(answer).toContain(String(periodDashboardResponse(period).Data[focus].Current));
+      if (index === 1) expect(answer).toContain(String(periodDashboardResponse(period).Data[focus].Previous));
       expect(events.filter((event) => event.event === 'answer_delta').map((event) => event.data.data.delta).join('')).toBe(answer);
       expect(events.find((event) => event.event === 'final')?.data.data.evidenceRefs).toEqual([evidence?.id]);
       expect(state.messages.find((item) => item.requestId === requestId && item.role === 'assistant')?.content).toBe(answer);
@@ -752,7 +753,7 @@ describe('isolated KPIStats Demo through HTTP, SSE and History', () => {
       .set(createAuthorizedInternalIdentityHeaders(DEFAULT_INTERNAL_IDENTITY_JWT_FIXTURE, { claims, requestId: 'demo-followup-history' }));
     expect(history.status).toBe(200);
     expect(history.body.data.messages).toEqual(expect.arrayContaining([
-      expect.objectContaining({ content: expect.stringContaining(String(demoResponse('thisMonth').Data.OverdueOrders.Current)) })
+      expect.objectContaining({ content: expect.stringContaining(String(periodDashboardResponse('thisMonth').Data.ReturnedOrders.Current)) })
     ]));
   });
 });

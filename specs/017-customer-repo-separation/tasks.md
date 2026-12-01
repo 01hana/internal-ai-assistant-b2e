@@ -90,6 +90,7 @@
 **Phase 3B 執行證據（2026-12-01，VM；逐項對照見 design 附錄 A）**：
 
 - 批次 A：`shinmone-connector-deployment` → 核心 `connector-deployment.registry` 補兩項（單一欄位不同時不解析、wildcard instance）；`shinmone-permission-company-gap` → `test/integration/idx-permission-company-boundary`（company-x 範例的 Tool 與選單）；`shinmone-assistant-experience` → `test/integration/assistant-experience-active-pack`（company-x 範例的 Pack、體驗設定與 Tool，經真實的 catalog 與 availability service）；`shinmone-kpistats-demo.contract` → `test/contract/synthetic-period-dashboard.contract`，新增共用的虛構期間儀表板 fixture `test/support/synthetic-period-dashboard.fixture`（`llm-tool-selection` 改用它）。四支新模測試已刪除。
+- 批次 B：`shinmone-kpistats-demo-http`、`shinmone-kpistats-postgres-http` → `test/contract/synthetic-period-dashboard-http`、`synthetic-period-dashboard-postgres-http`，流程與斷言不變，資料改用虛構的期間儀表板 fixture（主題改為訂單統計，問句可由核心詞庫辨識）與 Customer A 的 Pack；`customer-b-context-isolation` 的同名 capability 改為 `dashboard.period-metrics`。兩支新模測試已刪除。
 
 **3C：字串與本機工具**
 
