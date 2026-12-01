@@ -19,14 +19,14 @@
 - Gate 0 第 1 輪（Codex，2026-11-30）修正：(1) Mac 上 runtime 有自己的 `node_modules`，根目錄 typecheck 與 jest 同時載入兩份 Nest（TS2322）→ 根目錄 `tsconfig.spec.json` `paths` 與 jest `moduleNameMapper` 固定使用根目錄的 `@nestjs/*`；(2) Nest CLI 把 SDK 的 `paths` 改寫成 `../../src/sdk/index.ts` → runtime `tsconfig.json` 只含 `src/`、不設 SDK alias，新模以 `tsconfig.integrations.json`（SDK 指向 `dist/src/sdk/*.d.ts`）用 tsc 編譯，scripts 改為 `build:runtime`、`build:integrations`；SDK alias 只留在 `tsconfig.test.json`；(3) 新模 Dockerfile `--omit=peer` 仍向 registry 查 SDK → 改 `--legacy-peer-deps`；基底 Dockerfile 改用 `build:runtime`。
 - VM 驗證：runtime typecheck、根目錄 `tsconfig.spec.json` typecheck、eslint 通過；runtime 全部 44 suites／468 tests 通過（原 458，加 10）；根目錄 `shinmone-kpistats-staged-config`、`shinmone-reference-boundary.guard`、`connectors-module` 通過，`shinmone-reference-vertical` 需要 PostgreSQL，由 Gate 0 在 Mac 執行。以編譯後的 dist 模擬容器配置（SDK 經連結、新模放在獨立的 integration 目錄、manifest 唯讀）啟動：`productionReady: true`，integration 解析到的 SDK 與 runtime 為同一份。
 
-- T005 Gate 0（Codex 於 Mac，2026-11-30，共 4 輪，說明見 `gates/gate-0.md`）：runtime lock 檔更新（`semver`）；runtime typecheck、44 suites／468 tests；根目錄 typecheck、lint；`customers/shinmone` 158 tests（含 PostgreSQL 的 `shinmone-reference-vertical`）；全套 253 suites／2289 tests 通過（311 skipped）。基底映像單獨啟動回報 `integration_package_missing`；新模映像建置成功，`/app/integration` 唯讀、只安裝 jose、SDK 只有一份；以測試 fixture 啟動 `/ready` 為 `productionReady: true`、health `healthy`；manifest 設定不符時回報 `manifest_configuration_mismatch`。第 1 輪的 Nest 重複載入、Nest CLI 改寫 SDK 路徑、`--omit=peer` 查 registry，與第 2 輪 Dockerfile 漏 COPY `tsconfig.integrations.json` 已修正（見上方 Phase 0 證據）；第 2 輪全套一次 `Parse Error: Expected HTTP/`（`shinmone-kpistats-demo-http`）於第 3 輪單獨 2 次、全套 1 次皆通過，判定為平行執行的偶發。第 3 輪 Mac 主機 3100 被占用，第 4 輪改用 13100。`FEATURE017_GATE_0=PASS`。
+- T005 Gate 0：runtime lock 檔更新（`semver`）；runtime typecheck、44 suites／468 tests；根目錄 typecheck、lint；`customers/shinmone` 158 tests（含 PostgreSQL 的 `shinmone-reference-vertical`）；全套 253 suites／2289 tests 通過（311 skipped）。基底映像單獨啟動回報 `integration_package_missing`；新模映像建置成功，`/app/integration` 唯讀、只安裝 jose、SDK 只有一份；以測試 fixture 啟動 `/ready` 為 `productionReady: true`、health `healthy`；manifest 設定不符時回報 `manifest_configuration_mismatch`。第 1 輪的 Nest 重複載入、Nest CLI 改寫 SDK 路徑、`--omit=peer` 查 registry，與第 2 輪 Dockerfile 漏 COPY `tsconfig.integrations.json` 已修正（見上方 Phase 0 證據）；第 2 輪全套一次 `Parse Error: Expected HTTP/`（`shinmone-kpistats-demo-http`）於第 3 輪單獨 2 次、全套 1 次皆通過，判定為平行執行的偶發。第 3 輪 Mac 主機 3100 被占用，第 4 輪改用 13100。`FEATURE017_GATE_0=PASS`。
 
 ## Phase 1 — Tool 定義、provisioning 與 deploy-kit
 
 - [x] T006 JSON Schema（`packages/assistant-cli/schemas/`）：Tool 定義（只能唯讀）、provisioning bundle（customer、integration、hostApp、Tool 與 Customer 政策）、deploy profile（客戶專屬的部署值）；新模的 `tools/`、`provision/demo.json`、`deploy/demo/deploy-profile.json`。
 - [x] T007 `packages/deploy-kit/provision/provision.mjs`（由 `deploy/demo/provision/provision.cjs` 改寫為 ES Module 的通用版）與 `provision-plan.mjs`（純函式）：讀取 bundle 與 Tool 定義檔；同版本內容相同略過、任一欄位不同即拒絕；拒絕非唯讀 Tool；bundle 必須與主機 identity-plan 的 customer 相同；保留 `check`／`prepare`／`activate-key` 與「先檢查衝突再寫入」。
 - [x] T008 `packages/deploy-kit`：以 `git mv` 搬入通用的部署腳本、compose 與 env 範本；客戶專屬的值改由 deploy profile 提供（`host-init.sh`、`host-config.sh`、`db-tunnel.sh`、`compose.yaml`）；`deploy.sh preflight` 檢查 compose project 與既有部署一致、主機 env 與 Pack 與 profile 一致；通用版 `prepare-delivery.mjs`。映像匯出（`export-images`）移到 T020，在那之前沿用 `deploy/demo/build-images.sh`。
-- [x] T010 **Gate 1**（Codex 於 Mac，說明見 `gates/gate-1.md`）：`npm install`（`ajv` 改為直接相依）；deploy-kit 測試；新模設定資料測試；typecheck、lint；以新模產生交付目錄；`provision.mjs check` 連到本機測試資料庫（只讀）；bundle 不正確時在讀資料庫前停止。`FEATURE017_GATE_1=PASS`
+- [x] T010 **Gate 1**：`npm install`（`ajv` 改為直接相依）；deploy-kit 測試；新模設定資料測試；typecheck、lint；以新模產生交付目錄；`provision.mjs check` 連到本機測試資料庫（只讀）；bundle 不正確時在讀資料庫前停止。`FEATURE017_GATE_1=PASS`
 
 **Phase 1 執行證據（2026-11-30，VM）**：
 
@@ -43,7 +43,7 @@
 - [x] T011 `packages/assistant-cli`：以 `tsc` 一併編譯核心的 pack parser、query-scope 解析、體驗設定 parser 與交叉驗證、manifest 驗證（規則抽成純函式，design D5）；`assistant validate [dir]` 依 `assistant.config.json` 尋找檔案；輸出 `<檔案>:<JSON pointer> <錯誤碼> <訊息>`，有錯誤時以 1 結束，支援 `--json`。
 - [x] T012 交叉檢查：bundle 引用的 Tool 檔案存在；Pack binding 指向的 Tool 名稱與版本都有定義檔；體驗設定引用的能力存在於 Active Pack 且為 active。
 - [x] T013 測試：合成客戶的設定全部通過；每一類檔案各準備一份故意寫錯的版本，確認錯誤碼與位置；以新模目前的檔案執行，全部通過。
-- [x] T014 **Gate 2**（VM＋Codex 於 Mac，說明見 `gates/gate-2.md`）：CLI 測試、typecheck、lint；在核心 repo 以外的目錄安裝打包後的 CLI tarball 並執行。`FEATURE017_GATE_2=PASS`
+- [x] T014 **Gate 2**：CLI 測試、typecheck、lint；在核心 repo 以外的目錄安裝打包後的 CLI tarball 並執行。`FEATURE017_GATE_2=PASS`
 
 **Phase 2 執行證據（2026-11-30，VM）**：
 
@@ -102,7 +102,15 @@ T018 執行紀錄：
 - 批次 3C-1（測試字串）：Gateway leak regex 移除客戶名、選單改 `ERP_ORDERS`；Bridge connector-binding 測試改 `company-x-erp-bootstrap-v1`／`company-x-erp-api-key-v1`；contract binding 測試改 `IdxNativeToken`；runtime diagnostics 改用內嵌的合成 manifest。
 - 批次 3C-2a（本機工具）：新增 `local-customer.mjs`、`local-provision-customer.mjs`、`dev/connector-local/build-integration.mjs`；改寫 `generate-local-authority.mjs`、`start-runtime.mjs`、Caddyfile、compose；刪除 `local-shinmone-mode.mjs`、`local-config-merge.mjs` 與 `kpistats:local:provision`。VM：本機工具測試 34/34；以產生的 `runtime.env` 啟動 Connector Runtime，`/ready` 為 `productionReady: true`。
 - 批次 3C-2b：Bridge 本機 kid 改 `bridge-local-2026-01`；`local-feature007-provision.cjs` 與 `local-verify-session.cjs` 由產生的 `bridge.env` 取得 Customer、Integration、HostApp；`idx-proxy.conf` 改為 nginx 樣板 `idx-proxy.conf.template`，上游由 `LOCAL_IDX_UPSTREAM_ORIGIN` 提供；`local-verify-idx.cjs` 的直連探測同樣改讀此設定；`env/local.env.example` 改用 company-x。VM：Bridge `test/deployment` 65/65、Gateway feature007 provisioning 10/10（DB 測試 1 項留給 Gate 3）。
-- [ ] T019 **Gate 3**（使用者於 Mac）：全套測試（含 DB 測試）、typecheck、lint；`scripts/verify-example-connector.sh` 通過；確認 D11 對照的每一項都已落地或標記為 018。`FEATURE017_GATE_3=`
+- [x] T019 **Gate 3**（使用者於 Mac）：全套測試（含 DB 測試）、typecheck、lint；`scripts/verify-example-connector.sh` 通過；確認 D11 對照的每一項都已落地或標記為 018。`FEATURE017_GATE_3=PASS`
+
+T019 Gate 3：
+- 第 1 輪修正：example vertical 的 TLS 主機名稱改用憑證 fixture、`pack-packages.mjs` 支援 npm 12 的 `npm pack --json`、測試 helper 由 repo 根目錄解析 Pack 路徑、Feature 011 inventory 改指 Customer A pack、Bridge 測試 typecheck 固定單一 `@nestjs`、JWKS 掃描略過公鑰 modulus、trust-chain e2e 補 Feature 013 的 `opening`。
+- 第 2 輪修正：範例 Connector 映像改為 `chmod -R a=rX /app/integration`（Mac 上原始檔為 0600 時的 EACCES）；第 2 輪其餘失敗為第 1 輪 `local:stop` 停掉測試 DB 所致。
+- 第 3 輪（Node 22）：Core 260 suites／2,303 tests、e2e 7／29、Gateway 83／1,589 全數通過（skip 只有選用開關）；隔離 PostgreSQL contract 2/2；`verify:example-connector` PASS（`productionReady: true`、不相符 manifest 遭拒）。前輪已通過：Bridge 43／390、Runtime 44／468、contract 10／85、deploy-kit 11、CLI 29、local-assistant 34、lint、typecheck、IDX proxy 樣板。
+- 使用者手動 `npm run local:start`：全部 PASS，`LOCAL_ASSISTANT_READY=YES`。
+- D11 每一列均已落地，或標記為 018／Phase 5。
+
 
 ## Phase 4 — 發布 1.0.0
 
