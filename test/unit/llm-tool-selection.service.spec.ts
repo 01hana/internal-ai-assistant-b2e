@@ -5,29 +5,12 @@ import { RuleBasedQueryUnderstandingPipeline } from '../../src/query-understandi
 import { DefaultTokenizerAdapter } from '../../src/query-understanding/default-tokenizer.adapter';
 import type { ToolResultPolicyResolution } from '../../src/tools/tool-registry.types';
 import { RiskLevel, ToolOperation } from '../../src/generated/prisma/enums';
+import { periodDashboardMetrics, periodDashboardPeriods, periodDashboardTool } from '../support/synthetic-period-dashboard.fixture';
 
 const pack = 'test/fixtures/capability-packs/customer-a-work-orders.v1.json';
 const host = { customerId: 'customer-a', integrationId: 'integration-a',
   hostApp: 'admin', organizationId: 'org', actorId: 'actor', roles: [],
   permissionScopes: ['menu:ERP_DASHBOARD:read'], requestId: 'request' };
-// Synthetic dashboard: one capability with three period bindings, each a Tool with the same described metrics.
-const dashboardPeriods = [
-  { suffix: 'today', label: 'today' }, { suffix: 'weekly', label: 'thisWeek' }, { suffix: 'monthly', label: 'thisMonth' }
-] as const;
-const dashboardMetrics = { OpenTickets: '未結案件數', ResolvedTickets: '已結案件數', ResolutionRate: '結案率' } as const;
-const dashboardOutputSchema = (period: string) => ({
-  type: 'object', additionalProperties: false, required: ['Data'], properties: {
-    Data: { type: 'object', additionalProperties: false, required: [...Object.keys(dashboardMetrics), 'Period'], properties: {
-      ...Object.fromEntries(Object.entries(dashboardMetrics).map(([name, description]) => [name, { type: 'number', description }])),
-      Period: { type: 'string', enum: [period], description: '本次統計期間' }
-    } }
-  },
-  'x-assistant-result-policy': {
-    version: '1', allowedFieldPaths: ['Data', 'Data.Period'], deniedFieldPaths: [], permissionMasks: [],
-    limits: { maxDepth: 4, maxItems: 100, maxStringLength: 512, maxTotalBytes: 16 * 1024 },
-    evidenceSafeProvenanceFields: ['Data.Period']
-  }
-});
 const input = (text: string, override = {}) => ({ text, requestId: 'request', sessionId: 'session',
   messageId: 'message', host: { ...host, ...override }, identity: {} as never });
 const choice = (extra = {}) => JSON.stringify({ decision: 'select', toolKey: 'work-orders.monthly-new-count',
@@ -83,16 +66,9 @@ describe('LLM Tool Selection with an existing scoped C01 catalog', () => {
   });
 
   it('describes the schema metrics of one scoped synthetic Dashboard capability across its periods', async () => {
-    const additionalTools = Object.fromEntries(dashboardPeriods.map((period) => {
-      const key = `synthetic.dashboard.period.${period.suffix}`;
-      return [key, { customerId: 'customer-a', tool: {
-        id: key, key, name: key, version: '1.0.0', description: '合成儀表板統計',
-        operation: ToolOperation.read, riskLevel: RiskLevel.low, active: true,
-        connectorKey: 'synthetic', timeoutMs: 1000, requiredPermissionScopes: ['dashboard:read'],
-        inputSchema: { type: 'object', properties: {}, required: [], additionalProperties: false },
-        outputSchema: dashboardOutputSchema(period.label),
-        hasSideEffect: false, requiresConfirmation: false, requiresApproval: false
-      } }];
+    const additionalTools = Object.fromEntries(periodDashboardPeriods.map((period) => {
+      const tool = periodDashboardTool(period);
+      return [tool.key, { customerId: 'customer-a', tool }];
     }));
     const harness = await createFeature011DirectHarness(
       ['test/fixtures/capability-packs/customer-a-dashboard-periods.v1.json'], { additionalTools });
@@ -106,7 +82,7 @@ describe('LLM Tool Selection with an existing scoped C01 catalog', () => {
     expect(new Set(available.map((entry) => entry.label)).size).toBe(available.length);
     expect(available.some((entry) => ['今天', '本週', '本月'].every((period) => entry.periods.includes(period)))).toBe(true);
     const description = JSON.stringify(available);
-    for (const metric of Object.values(dashboardMetrics)) expect(description).toContain(metric);
+    for (const metric of Object.values(periodDashboardMetrics)) expect(description).toContain(metric);
     expect(description).toContain('今天');
     expect(description).toContain('本週');
     expect(description).toContain('本月');

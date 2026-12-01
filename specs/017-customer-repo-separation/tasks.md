@@ -87,6 +87,10 @@
 
 - [ ] T017 依 design D11 第一張表，改寫：`kpistats-demo-http`、`kpistats-postgres-http`、`connector-deployment`、`permission-company-gap`、`trust-negative` 的引擎行為、`assistant-experience` 的 Core 行為、`kpistats-demo` 的 Result Policy；`reference-vertical` 改以 `examples/customer-company-x` 進行。在 `design.md` 附錄記錄每個原本的 `it` 對應到的新測試，或標記為 018 eval。
 
+**Phase 3B 執行證據（2026-12-01，VM；逐項對照見 design 附錄 A）**：
+
+- 批次 A：`shinmone-connector-deployment` → 核心 `connector-deployment.registry` 補兩項（單一欄位不同時不解析、wildcard instance）；`shinmone-permission-company-gap` → `test/integration/idx-permission-company-boundary`（company-x 範例的 Tool 與選單）；`shinmone-assistant-experience` → `test/integration/assistant-experience-active-pack`（company-x 範例的 Pack、體驗設定與 Tool，經真實的 catalog 與 availability service）；`shinmone-kpistats-demo.contract` → `test/contract/synthetic-period-dashboard.contract`，新增共用的虛構期間儀表板 fixture `test/support/synthetic-period-dashboard.fixture`（`llm-tool-selection` 改用它）。四支新模測試已刪除。
+
 **3C：字串與本機工具**
 
 - [ ] T018 Gateway、Identity Bridge、`connector-runtime-contract`、runtime `diagnostics` 測試中的新模 ID 改為合成客戶 ID；`dev/local-assistant` 移除 `local-shinmone-mode.mjs`，預設使用 `company-x`；`dev/connector-local` 同上。

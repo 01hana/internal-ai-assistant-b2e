@@ -224,3 +224,44 @@ test/                            只依賴已發布產物的資料測試（D11�
 - `AGENTS.md`：移除 `customers/<customer>/` 放置規則與已知例外清單，改為「客戶資料放在各自的客戶 repo；核心不得出現客戶專屬內容」。
 - `docs/customer-onboarding/`：保留串接流程與審核規則（`AUTO_EXTRACTED`／`AI_INFERRED`／`HUMAN_VERIFIED`），檔案位置改為客戶 repo 的結構（D1）。完整的串接工程師指南在 018 撰寫。
 - 新增 `docs/release/compatibility.md`（D7）與 `docs/release/CHANGELOG.md`。
+
+## 附錄 A. 新模測試的逐項對照（T017）
+
+依 D11 改寫後，每個原本的 `it` 對應到的新測試。「新模 repo」表示 Phase 5（T023）搬到新模 repo；「018 eval」表示由 018 黑箱 eval 驗證，過渡期以 Demo 回歸題組驗證。
+
+### `integration/shinmone-connector-deployment`（已刪除）
+
+| 原本的 `it` | 去處 |
+| --- | --- |
+| resolves only the complete five-part active tuple and declares one exact operation version | `test/unit/connector-deployment.registry`：resolves only the exact five-part active tuple；`test/unit/productized-adapter-binding.registry`：parses one exact adapter-to-instance binding |
+| rejects wrong %s without fallback（5 個欄位） | `test/unit/connector-deployment.registry`：does not resolve when only %s differs, and never falls back（新增） |
+| rejects inactive, wildcard, duplicate, and undeclared-operation reference configuration | `test/unit/connector-deployment.registry`：never resolves inactive entries、rejects wildcard／wildcard instance（新增）、rejects an exact duplicate；operation 宣告由 adapter binding 測試的精確比對涵蓋 |
+
+### `integration/shinmone-permission-company-gap`（已刪除）
+
+| 原本的 `it` | 去處 |
+| --- | --- |
+| projects Dashboard read from the presence of a native MenuDetail menu | `test/integration/idx-permission-company-boundary`：projects menu read from the presence of a native MenuDetail menu（company-x 範例的 Tool 與選單） |
+| prechecks the required Dashboard scope before Tool execution（3 組） | 同上：prechecks the Tool's required menu scope before execution |
+| rejects a mismatched Customer/integration/HostApp/organization | 同上，跨客戶的值改用 company-y |
+| documents the current company-proof gap | 同上 |
+
+### `integration/shinmone-assistant-experience`（已刪除）
+
+| 原本的 `it` | 去處 |
+| --- | --- |
+| opens the dashboard with the greeting and all four Quick Replies | Core 行為：`test/integration/assistant-experience-active-pack`（company-x 範例的 Pack、體驗設定與 Tool）；新模的實際問句與選項：018 eval |
+| offers only the overview on another page | 頁面範圍：`test/unit/assistant-experience.service`：applies page scope only when the page module matches；新模的頁面設定：018 eval |
+| offers nothing without the dashboard permission | `test/integration/assistant-experience-active-pack`：offers nothing without the Tool permission |
+| suggests the dashboard questions after an overview regardless of page | 同上：suggests the capability questions after an overview |
+| suggests other periods after answering %s（3 組） | 同上：suggests follow-ups declared for warehouse %s；「不重複剛回答的期間」：`test/unit/assistant-experience.service`：drops a follow-up that would repeat the answered request；新模的追問組合：新模 repo 資料測試（D11） |
+| resolves every shown choice and refuses every choice when nothing is shown (SC-001) | `test/integration/assistant-experience-active-pack`：resolves every shown choice and refuses every choice without permission |
+
+### `contract/shinmone-kpistats-demo.contract`（已刪除）
+
+| 原本的 `it` | 去處 |
+| --- | --- |
+| uses an exact, fixed $wire period and projects six approved KPIs（3 組） | `test/contract/synthetic-period-dashboard.contract`：uses an exact, fixed $wire period and projects every approved metric（虛構的期間儀表板 fixture `test/support/synthetic-period-dashboard.fixture`） |
+| rejects unapproved arguments, unknown fields, missing data, null data and upstream errors | 同上（通用的 manifest 與回應檢查）；新模 manifest 本身的回應檢查：新模 repo connector 測試 |
+| keeps output metadata bounded and applies the existing Result Policy | 同上 |
+| rejects an incomplete structured wire contract | 同上 |

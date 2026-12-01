@@ -32,6 +32,7 @@ describe('ConnectorDeploymentRegistry', () => {
   it.each([
     ['blank', { customerId: '' }],
     ['wildcard', { connectorKey: '*' }],
+    ['wildcard instance', { connectorInstanceId: '*' }],
     ['http', { invocationUri: 'http://runtime.customer.test/v1/connector/invocations' }],
     ['userinfo', { invocationUri: 'https://u:p@runtime.customer.test/v1/connector/invocations' }],
     ['wrong route', { invocationUri: 'https://runtime.customer.test/other' }],
@@ -43,6 +44,16 @@ describe('ConnectorDeploymentRegistry', () => {
   ])('rejects %s configuration', (_name, override) => {
     expect(() => ConnectorDeploymentRegistry.fromJson(JSON.stringify([deployment(override)]))).toThrow('CONNECTOR_CONFIGURATION_INVALID');
   });
+
+  it.each(['customerId', 'integrationId', 'hostApp', 'connectorKey', 'connectorInstanceId'] as const)(
+    'does not resolve when only %s differs, and never falls back',
+    (field) => {
+      const registry = ConnectorDeploymentRegistry.fromJson(JSON.stringify([deployment()]));
+      const tuple = { customerId: 'customer-a', integrationId: 'integration-a', hostApp: 'host-a', connectorKey: 'business', connectorInstanceId: 'instance-a' };
+      expect(registry.resolve(tuple).ok).toBe(true);
+      expect(registry.resolve({ ...tuple, [field]: `wrong-${field}` })).toEqual({ ok: false, code: 'CONNECTOR_UNAVAILABLE' });
+    }
+  );
 
   it('rejects an exact duplicate five-part tuple', () => {
     expect(() => ConnectorDeploymentRegistry.fromJson(JSON.stringify([deployment(), deployment()]))).toThrow('CONNECTOR_CONFIGURATION_INVALID');
