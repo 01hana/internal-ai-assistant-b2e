@@ -58,7 +58,7 @@ describe('Direct trusted JWT reference fixture (T053/T054)', () => {
 
   it('has no Customer, browser-signing, production-credential, or verifier authority surface', () => {
     const source = readFileSync(resolve(__dirname, './direct-jwt.fixture.ts'), 'utf8');
-    expect(source).not.toMatch(/Shinmone|IntegrationBinding|CanonicalIdentityResolver|GatewayBackendClient|RemoteJwksUpstreamTokenVerifier|privateKey|privatePem|customerId|customer_id|browser/i);
+    expect(source).not.toMatch(/IntegrationBinding|CanonicalIdentityResolver|GatewayBackendClient|RemoteJwksUpstreamTokenVerifier|privateKey|privatePem|customerId|customer_id|browser/i);
     expect(source).not.toMatch(/mapPermissions|mapUser|translateTenant|resolveCustomer|nativeClaims|claimMapping/);
     expect(fixture).not.toHaveProperty('privateKey');
     expect(fixture).not.toHaveProperty('privatePem');

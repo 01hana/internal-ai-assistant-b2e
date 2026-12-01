@@ -150,9 +150,9 @@ describeGatewayRegistry('Feature 004 multi-profile A/B trust chain (T057/T060)',
     const exchangeFixture = source('../upstream-auth/token-exchange.fixture.ts');
     expect(multi).not.toMatch(/IntegrationBinding|CanonicalIdentityResolver|CanonicalGatewayIdentity|Customer|RemoteJwksUpstreamTokenVerifier|GATEWAY_UPSTREAM_JWT_(?:ISSUER|AUDIENCE|JWKS_URI)/);
     expect(candidate).not.toMatch(/Customer|IntegrationBinding|CanonicalIdentityResolver|fetch\s*\(|pageContext|request\.body|request\.query/);
-    expect(`${directFixture}\n${exchangeFixture}`).not.toMatch(/IntegrationBinding|CanonicalIdentityResolver|GatewayBackendClient|resolveCustomer|Shinmone/);
+    expect(`${directFixture}\n${exchangeFixture}`).not.toMatch(/IntegrationBinding|CanonicalIdentityResolver|GatewayBackendClient|resolveCustomer/);
     const production = [multi, source('../../src/gateway.module.ts'), source('../../src/backend-client/gateway-trust-chain.handler.ts')].join('\n');
-    expect(production).not.toMatch(/\bcustomer-a\b|\bcustomer-b\b|\bintegration-a\b|\bintegration-b\b|Shinmone/);
+    expect(production).not.toMatch(/\bcustomer-a\b|\bcustomer-b\b|\bintegration-a\b|\bintegration-b\b/);
   });
 });
 

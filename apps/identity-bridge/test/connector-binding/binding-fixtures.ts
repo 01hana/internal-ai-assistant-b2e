@@ -25,7 +25,7 @@ export function bindingEnvironment(options: Readonly<{
     BRIDGE_CONNECTOR_BINDING_CONTEXT_JSON: JSON.stringify({
       customerId: 'reference-customer', integrationId: 'configured-integration', hostApp: 'configured-host-app',
       connectorInstanceId: 'reference-connector-1', bootstrapProfileKey: 'BRIDGE_BINDING_TRANSPORT_V1',
-      providerKey: 'shinmone-idx-bootstrap-v1', ...options.contextOverride
+      providerKey: 'company-x-erp-bootstrap-v1', ...options.contextOverride
     }),
     BRIDGE_CONNECTOR_BINDING_SERVICE_AUTH_JSON: JSON.stringify({
       profileKey: 'BRIDGE_BINDING_TRANSPORT_V1', typ: 'assistant-connector-binding+jwt',

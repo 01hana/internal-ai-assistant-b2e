@@ -29,7 +29,7 @@ describe('Bridge binding service authentication', () => {
       iat: 1_800_000_000, nbf: 1_800_000_000, exp: 1_800_000_030, jti, proof_version: 1,
       customer_id: 'reference-customer', integration_id: 'configured-integration', host_app: 'configured-host-app',
       connector_instance_id: 'reference-connector-1', organization_id: 'company-a', actor_id: 'user-a',
-      bootstrap_profile_key: 'BRIDGE_BINDING_TRANSPORT_V1', provider_key: 'shinmone-idx-bootstrap-v1', request_id: requestId,
+      bootstrap_profile_key: 'BRIDGE_BINDING_TRANSPORT_V1', provider_key: 'company-x-erp-bootstrap-v1', request_id: requestId,
       body_sha256: createHash('sha256').update(signed.value.bytes).digest('base64url')
     });
     const auth = config.configuration.connectorBinding!.serviceAuth;
@@ -104,7 +104,7 @@ describe('Bridge binding service authentication', () => {
     const exact = {
       kind: 'binding-bootstrap' as const, profileKey: 'BRIDGE_BINDING_TRANSPORT_V1', typ: 'assistant-connector-binding+jwt',
       issuer: 'urn:reference:bridge', subject: 'reference-bridge', audience: 'urn:connector-binding:reference',
-      keyDomain: 'reference-bridge-binding-signing', acceptedKids: ['binding-phase8'], providerKey: 'shinmone-idx-bootstrap-v1'
+      keyDomain: 'reference-bridge-binding-signing', acceptedKids: ['binding-phase8'], providerKey: 'company-x-erp-bootstrap-v1'
     };
     expect(parseBindingBootstrapServiceProofV1(input, exact).ok).toBe(true);
     for (const profile of [

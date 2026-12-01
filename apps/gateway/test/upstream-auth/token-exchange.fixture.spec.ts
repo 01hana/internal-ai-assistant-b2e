@@ -100,7 +100,7 @@ describe('Trusted server-side Token Exchange reference fixture (T055/T056)', () 
 
   it('has no Customer, binding, browser-signing, production-exchange, or secret authority surface', () => {
     const source = readFileSync(resolve(__dirname, './token-exchange.fixture.ts'), 'utf8');
-    expect(source).not.toMatch(/Shinmone|IntegrationBinding|CanonicalIdentityResolver|GatewayBackendClient|GatewayIdentityAuditWriter|customerId|customer_id|privateKey|privatePem|browser|POST\s*\(|oauth|production/i);
+    expect(source).not.toMatch(/IntegrationBinding|CanonicalIdentityResolver|GatewayBackendClient|GatewayIdentityAuditWriter|customerId|customer_id|privateKey|privatePem|browser|POST\s*\(|oauth|production/i);
     expect(source).not.toMatch(/resolveCustomer|uuid.*mapping|permissionIds|companyCode|userInfo/);
     expect(exchange).not.toHaveProperty('privateKey');
     expect(exchange).not.toHaveProperty('privatePem');

@@ -1,17 +1,43 @@
-import { readFileSync } from 'node:fs';
 import { parseConnectorOperationManifestV1 } from '@internal-ai-assistant/connector-runtime-contract';
 import { LocalConnectorDiagnostics, type RuntimeDiagnosticEvent } from '../../src/diagnostics/local-connector-diagnostics';
 import { OperationManifestRegistry } from '../../src/manifest/operation-manifest.registry';
 import { BoundedJsonResponse } from '../../src/upstream/bounded-json-response';
-import { SHINMONE_MANIFEST_PATH, SHINMONE_OPERATION_KEY } from '../../integrations/shinmone';
 import { boundedArguments } from '../fixtures/phase5-manifests';
+
+// Synthetic monthly order-count operation: one declared response pointer and an application code.
+const OPERATION_KEY = 'orders.monthly-open-count';
+const MANIFEST = {
+  version: '1', connectorKey: 'business', operations: [{
+    operationKey: OPERATION_KEY, contractVersion: '1.0.0',
+    inputSchema: { type: 'object', properties: {}, required: [], additionalProperties: false },
+    upstreamServiceRef: 'synthetic-orders-api',
+    request: { profile: 'GET_QUERY_V1', path: '/reports/orders', fixedQuery: { Period: 'thisMonth' }, argumentMappings: [] },
+    credentialProfileRef: 'synthetic-orders-bearer-v1', readOnly: true,
+    response: {
+      validationProfile: 'DECLARED_POINTERS_V1', acceptedHttpStatuses: [200], acceptedApplicationCodes: [200],
+      applicationCodePointer: '/Code', contentType: 'application/json',
+      schema: { type: 'object', required: ['Code', 'Data'], additionalProperties: false, properties: {
+        Code: { type: 'integer' },
+        Data: { type: 'object', required: ['OpenOrders'], additionalProperties: false, properties: {
+          OpenOrders: { type: 'object', required: ['Current'], additionalProperties: false, properties: { Current: { type: 'integer', minimum: 0 } } }
+        } }
+      } },
+      extraction: [
+        { source: 'operation_key', targetField: 'metricKey', conversion: 'string' },
+        { source: 'response_pointer', sourcePointer: '/Data/OpenOrders/Current', targetField: 'count', conversion: 'non_negative_integer' }
+      ]
+    },
+    limits: { maxRequestBytes: 4096, maxResponseBytes: 262144, maxDepth: 8, maxItems: 100, maxStringLength: 1024, timeoutMs: 3500 },
+    errorMap: {}, readinessDependency: 'synthetic-orders-api'
+  }]
+};
 
 describe('local invocation structural diagnostics', () => {
   it('emits only allowlisted response structure and never the business value or body', async () => {
-    const manifest = parseConnectorOperationManifestV1(JSON.parse(readFileSync(SHINMONE_MANIFEST_PATH, 'utf8')));
+    const manifest = parseConnectorOperationManifestV1(MANIFEST);
     if (!manifest.ok) throw new Error('fixture manifest');
     const prepared = new OperationManifestRegistry([manifest.value]).prepare(
-      'business', SHINMONE_OPERATION_KEY, '1.0.0', boundedArguments({})
+      'business', OPERATION_KEY, '1.0.0', boundedArguments({})
     );
     if (!prepared.ok) throw new Error('fixture operation');
     const events: RuntimeDiagnosticEvent[] = [];
@@ -29,7 +55,7 @@ describe('local invocation structural diagnostics', () => {
       diagnostics,
       metadata: {
         requestId: 'request-structure-safe',
-        operationKey: SHINMONE_OPERATION_KEY,
+        operationKey: OPERATION_KEY,
         operationVersion: '1.0.0'
       }
     });
@@ -59,10 +85,10 @@ describe('local invocation structural diagnostics', () => {
   });
 
   it('classifies a missing expected field without exposing unrelated keys or values', async () => {
-    const manifest = parseConnectorOperationManifestV1(JSON.parse(readFileSync(SHINMONE_MANIFEST_PATH, 'utf8')));
+    const manifest = parseConnectorOperationManifestV1(MANIFEST);
     if (!manifest.ok) throw new Error('fixture manifest');
     const prepared = new OperationManifestRegistry([manifest.value]).prepare(
-      'business', SHINMONE_OPERATION_KEY, '1.0.0', boundedArguments({})
+      'business', OPERATION_KEY, '1.0.0', boundedArguments({})
     );
     if (!prepared.ok) throw new Error('fixture operation');
     const events: RuntimeDiagnosticEvent[] = [];
@@ -73,7 +99,7 @@ describe('local invocation structural diagnostics', () => {
     const response = pascalResponse(1);
     const rawBody = Buffer.from(JSON.stringify({
       ...response,
-      Data: { ...response.Data, NewOrders: undefined, UnrelatedBusinessRecord: 'business-record-secret-sentinel' }
+      Data: { ...response.Data, OpenOrders: undefined, UnrelatedBusinessRecord: 'business-record-secret-sentinel' }
     }));
 
     const result = await new BoundedJsonResponse().read({
@@ -112,12 +138,9 @@ function pascalResponse(current: number) {
     ExecutionTime: '00:00:00.001',
     Message: 'synthetic fixture',
     Data: {
-      NewOrders: kpi(current),
-      CompletedOrders: kpi(1),
-      InProductionOrders: kpi(1),
-      AvgCompletionRate: kpi(1, null),
-      OverdueOrders: kpi(1),
-      TodayShipments: kpi(1),
+      OpenOrders: kpi(current),
+      ShippedOrders: kpi(1),
+      OnTimeRate: kpi(1, null),
       LastUpdated: '2026-09-20T00:00:00.000Z'
     }
   };

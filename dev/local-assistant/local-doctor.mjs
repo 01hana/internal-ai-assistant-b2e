@@ -33,11 +33,11 @@ try { observedLan = detectLanAddress(); } catch { /* reported by network and hos
 const connectorCompose = ['--env-file', 'dev/connector-local/.env', '-f', 'dev/connector-local/docker-compose.yml'];
 const connectorOverlayEnv = readEnvFile(join(ROOT, 'dev/connector-local/.env'), { optional: true });
 const connectorHttpsPort = Number(connectorOverlayEnv.LOCAL_CONNECTOR_RUNTIME_HTTPS_PORT ?? PORTS.connectorTls);
-const shinmoneHttpsPort = Number(connectorOverlayEnv.LOCAL_SHINMONE_HTTPS_PORT ?? PORTS.shinmoneTls);
+const upstreamHttpsPort = Number(connectorOverlayEnv.LOCAL_UPSTREAM_HTTPS_PORT ?? PORTS.upstreamTls);
 const connectorTls = dockerHealthy(connectorCompose, 'connector-local-tls');
 const connectorBindings = observedLan && connectorTlsBindingsMatch(
   inspectDockerPublishedBindings({ composeArgs: connectorCompose, service: 'connector-local-tls' }),
-  observedLan.address, connectorHttpsPort, shinmoneHttpsPort
+  observedLan.address, connectorHttpsPort, upstreamHttpsPort
 );
 if (connectorTls && connectorBindings && tlsProbe('connector-runtime.local.test', connectorHttpsPort)) pass('CONNECTOR_TLS_OVERLAY'); else fail('CONNECTOR_TLS_OVERLAY');
 

@@ -16,8 +16,8 @@ export const ADMIN_COMPILED_ENTRYPOINT = 'dist/src/admin-main.js';
 export const LOCAL_ADMIN_WEBSITE_PORT = 3300;
 export const HOSTS_BEGIN = '# BEGIN internal-ai-assistant-local';
 export const HOSTS_END = '# END internal-ai-assistant-local';
-export const HOSTNAMES = Object.freeze(['connector-runtime.local.test', 'shinmone-upstream.local.test']);
-export const PORTS = Object.freeze({ postgres: 5435, backend: 3000, connectorRuntime: 3100, connectorTls: 3443, shinmoneTls: 3444, identityBridge: 3107, jwksProxy: 3110, gateway: 4000, admin: 3200 });
+export const HOSTNAMES = Object.freeze(['connector-runtime.local.test', 'customer-upstream.local.test']);
+export const PORTS = Object.freeze({ postgres: 5435, backend: 3000, connectorRuntime: 3100, connectorTls: 3443, upstreamTls: 3444, identityBridge: 3107, jwksProxy: 3110, gateway: 4000, admin: 3200 });
 export const SECRET_KEY_PATTERN = /(?:access|refresh)[_-]?token|authorization|bearer|private[_-]?key|openai[_-]?api[_-]?key|canonical[_-]?jwt/i;
 
 export class LocalAssistantError extends Error {
@@ -309,7 +309,7 @@ export function parseDockerPublishedBindings(value) {
   return Object.freeze(bindings);
 }
 
-export function connectorTlsBindingsMatch(inspection, lanIp, runtimePort = PORTS.connectorTls, upstreamPort = PORTS.shinmoneTls) {
+export function connectorTlsBindingsMatch(inspection, lanIp, runtimePort = PORTS.connectorTls, upstreamPort = PORTS.upstreamTls) {
   if (!inspection?.confirmed) return false;
   const expected = [
     ['3443/tcp', String(runtimePort)],
