@@ -11,6 +11,9 @@
       "default": "./dist/index.js"
     }
   },
+  "files": [
+    "dist/"
+  ],
   "scripts": {
     "test": "node ../../node_modules/jest/bin/jest.js --config jest.config.cjs",
     "build": "node ../../node_modules/typescript/bin/tsc -p tsconfig.json",

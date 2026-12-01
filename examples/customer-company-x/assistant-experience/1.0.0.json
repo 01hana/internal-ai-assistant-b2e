@@ -4,7 +4,7 @@
   "customerId": "company-x",
   "integrationId": "company-x-erp-assistant",
   "hostApps": [
-    "company-x-erp"
+    "erp-portal"
   ],
   "locale": "zh-TW",
   "semanticReviewStatus": "HUMAN_VERIFIED",

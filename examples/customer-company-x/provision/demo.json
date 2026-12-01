@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "customerId": "company-x",
   "integrationId": "company-x-erp-assistant",
-  "hostApp": "company-x-erp",
+  "hostApp": "erp-portal",
   "tools": [
     {
       "definition": "../tools/company-x.inventory.low-stock/1.0.0.json",

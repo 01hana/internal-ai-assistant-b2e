@@ -8,13 +8,14 @@ import { after, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import cli from '../dist/packages/assistant-cli/src/index.js';
 
-// Runs against the built CLI (`npm run build` first). Each case copies the synthetic company-x repo,
+// Runs against the built CLI (`npm run build` first). Each case copies the example company-x repo,
 // breaks exactly one thing and checks the reported file, JSON pointer and code.
 
 const { validateProject } = cli;
 const PACKAGE = join(dirname(fileURLToPath(import.meta.url)), '..');
 const REPO = join(PACKAGE, '..', '..');
-const COMPANY_X = join(REPO, 'test/fixtures/synthetic-customers/company-x');
+const COMPANY_X = join(REPO, 'examples/customer-company-x');
+const COMPANY_Y = join(REPO, 'test/fixtures/synthetic-customers/company-y');
 const MAIN = join(PACKAGE, 'dist/packages/assistant-cli/src/main.js');
 const TOOL = 'tools/company-x.inventory.low-stock/1.0.0.json';
 const PACK = 'capability-packs/company-x-erp-inventory/1.0.0.json';
@@ -29,7 +30,7 @@ let copies = 0;
 
 function companyXCopy() {
   const directory = join(workspace, `company-x-${copies++}`);
-  cpSync(COMPANY_X, directory, { recursive: true });
+  cpSync(COMPANY_X, directory, { recursive: true, filter: (source) => !/[\\/](node_modules|dist)$/.test(source) });
   return directory;
 }
 
@@ -56,6 +57,12 @@ describe('assistant validate: valid repos', () => {
     assert.equal(report.ok, true);
     assert.equal(report.files.tools, 1);
     assert.equal(report.files.connectorManifests, 1);
+  });
+
+  it('accepts the second synthetic customer', async () => {
+    const report = await validateProject(COMPANY_Y);
+    assert.deepEqual(report.diagnostics, []);
+    assert.equal(report.files.provisionBundles, 1);
   });
 
   it("accepts Shinmone's current configuration", async () => {

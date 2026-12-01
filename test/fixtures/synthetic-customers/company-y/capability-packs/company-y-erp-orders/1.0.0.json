@@ -1,0 +1,63 @@
+{
+  "version": "1",
+  "packId": "company-y-erp-orders",
+  "packVersion": "1.0.0",
+  "customerId": "company-y",
+  "integrationId": "company-y-erp-assistant",
+  "hostApps": [
+    "erp-portal"
+  ],
+  "active": true,
+  "capabilities": [
+    {
+      "version": "1",
+      "capabilityKey": "orders.awaiting-shipment",
+      "active": true,
+      "kind": "READ_ONLY_TOOL",
+      "safeLabel": "待出貨訂單數",
+      "semanticProfiles": [
+        {
+          "version": "1",
+          "locale": "zh-TW",
+          "aliases": [
+            "待出貨訂單",
+            "還沒出貨的訂單"
+          ],
+          "examples": [
+            "目前有幾筆訂單待出貨？"
+          ],
+          "resourceTerms": [
+            "訂單"
+          ],
+          "intentTerms": [
+            "查詢"
+          ],
+          "metricTerms": [
+            "待出貨"
+          ],
+          "requiredSignalGroups": [
+            "resource",
+            "metric"
+          ]
+        }
+      ],
+      "parameters": []
+    }
+  ],
+  "bindings": [
+    {
+      "version": "1",
+      "bindingId": "orders.awaiting-shipment",
+      "bindingVersion": "1.0.0",
+      "active": true,
+      "capabilityKey": "orders.awaiting-shipment",
+      "semanticConstraints": [],
+      "target": {
+        "kind": "TOOL",
+        "toolKey": "company-y.orders.awaiting-shipment",
+        "toolVersion": "1.0.0"
+      },
+      "mappings": []
+    }
+  ]
+}

@@ -4,7 +4,7 @@
   "context": {
     "customerId": "company-x",
     "integrationId": "company-x-erp-assistant",
-    "hostApp": "company-x-erp",
+    "hostApp": "erp-portal",
     "connectorInstanceId": "company-x-erp-connector-1"
   },
   "connector": {

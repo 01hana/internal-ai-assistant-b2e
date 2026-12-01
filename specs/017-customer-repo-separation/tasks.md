@@ -50,7 +50,7 @@
 - T011 核心重構（行為不變）：CLI 需要的規則抽成純函式，Nest service 只包一層呼叫：`src/tools/tool-operation-validation.ts`（Tool 參數驗證；`normalizeToolJsonSchema` 由 `tool-registry.service.ts` 移出）、`src/capabilities/capability-parameter-values.ts`、`capability-binding.rules.ts`（`CapabilityToolSource` 介面）、`capability-catalog.build.ts`、`src/assistant-experience/assistant-experience.rules.ts`（`ExperienceCatalogSource` 介面）；`CapabilityCatalogScope`／`CapabilityCatalogResolution` 型別移到 `capability-pack.types.ts`（registry 再匯出）。搬移的函式內容以 diff 確認沒有改動。`admin-boundary.guard` 的 allowlist 加入新的純函式檔案、移除 admin 不再載入的 `capability-parameter-resolver.service.ts`。
 - T011 CLI：`packages/assistant-cli/src/`（`config`、`schemas`、`files`、`environments`、`validate`、`diagnostics`、`main`、`index`），`tsc`（`rootDir` 為 repo 根目錄）編譯出的程式只包含 CLI、上述純函式、pack／體驗設定／query-scope parser 與 runtime 的 manifest registry，沒有 Nest service 或 Prisma client。`connector-runtime-contract` 與 `ajv` 是一般相依。新增 `schemas/assistant-config.v1.schema.json`；`customers/shinmone/assistant.config.json` 只列出會交付的兩個 Pack（`shinmone-scm-local` 指向沒有定義檔的本機 Tool，隨 D9 移除），manifest 指向目前 runtime 內的 integration。root script `test:assistant-cli`（建置後執行 `node:test`）。
 - T012 交叉檢查：逐檔檢查之外，每個 `deploy/<環境>/deploy-profile.json` 視為一次交付：bundle 的 context 與 Tool、Tool 的 connectorKey、manifest 的 connectorKey／credential profile／upstream／operation、Active Pack 的存在／啟用／context／binding Tool 是否已 provision、Pack 之間不重複、體驗設定以該環境的 Active Pack 交叉驗證。
-- T013 測試：合成客戶 `test/fixtures/synthetic-customers/company-x/`（虛構的 ERP 倉庫低庫存品項；Tool、bundle、deploy profile、Pack、query-scope、體驗設定、manifest 各一份，Phase 3 沿用並擴充）。`packages/assistant-cli/test/validate.test.mjs` 28 tests：合成客戶與新模目前的設定都通過；每類檔案各一份故意寫錯的版本（13 項）與 8 項環境交叉錯誤，確認檔案、JSON pointer 與錯誤碼；指令的 exit code（0／1／2）、輸出格式與 `--json`；子行程確認執行期不載入 Nest、Prisma 或資料庫 client。
+- T013 測試：合成客戶 `examples/customer-company-x/`（虛構的 ERP 倉庫低庫存品項；Tool、bundle、deploy profile、Pack、query-scope、體驗設定、manifest 各一份，Phase 3 沿用並擴充）。`packages/assistant-cli/test/validate.test.mjs` 28 tests：合成客戶與新模目前的設定都通過；每類檔案各一份故意寫錯的版本（13 項）與 8 項環境交叉錯誤，確認檔案、JSON pointer 與錯誤碼；指令的 exit code（0／1／2）、輸出格式與 `--json`；子行程確認執行期不載入 Nest、Prisma 或資料庫 client。
 - VM 驗證：根目錄 typecheck（`tsconfig.spec.json`）與 CLI typecheck、eslint 通過；CLI 28 tests 通過；核心 unit 135 suites、與 capability／experience／Tool 相關的 integration 與 contract、`customers/shinmone` 與 `test/architecture` 皆通過。VM 環境無法執行的兩項：`customers/shinmone` 的 `shinmone-reference-vertical`（需要 PostgreSQL）與 `repository-safety.guard`（工作副本沒有 `.git`），留給 Gate 2 在 Mac 執行。
 
 - T014 Gate 2：CLI 28 tests、根目錄與 CLI typecheck、核心測試、離線 tarball 安裝已在 VM 通過；Codex 於 Mac（2026-11-30，第 1 輪，macOS 26.6.2、Node v26.13.1、npm 12.2.3）執行 VM 無法驗證的項目：全 repo lint exit 0；`shinmone-reference-vertical` 與 `repository-safety.guard` 2 suites／6 tests 通過；在 repo 外連網安裝 contract 與 CLI tarball（同一指令，未向 registry 查詢 contract），合成客戶與新模的 `assistant validate` 皆 exit 0；沒有留下 `dist/` 或 tarball。`FEATURE017_GATE_2=PASS`。
@@ -59,7 +59,7 @@
 
 **3A：合成客戶與既有核心測試**
 
-- [ ] T015 `test/fixtures/synthetic-customers/`：`company-x`、`company-y` 的 Pack、query-scope（合成詞彙）、體驗設定、Tool 定義、bundle；內容全部虛構（design D8）。`examples/connector-company-x/`：只依賴 `connector-sdk` tarball 的 integration 與 manifest；腳本 `scripts/verify-example-connector.sh` 在乾淨目錄安裝 tarball、編譯、以基底映像啟動並檢查 `/ready`。
+- [x] T015 合成客戶（內容全部虛構，design D8）：`examples/customer-company-x/` 為完整的客戶 repo 範例（Pack、query-scope、體驗設定、Tool 定義、bundle、deploy profile 與只依賴 `connector-sdk` 的 `connector/`）；`test/fixtures/synthetic-customers/company-y/` 為第二個客戶。`scripts/verify-example-connector.sh` 在乾淨目錄安裝 tarball、編譯、以基底映像啟動並檢查 `/ready`。
 - [x] T009 `scripts/seed.ts` 移除 `SHINMONE_REFERENCE_TOOL_DEFINITION` 與 `SHINMONE_ADDITIONAL_PERIOD_TOOL_DEFINITIONS`，改為合成客戶的 Tool（與 T016 一起，讓依賴這些 Tool 的核心測試同時改用合成客戶）。
 - [x] T016 讀取新模 Pack 或 fixture 的核心測試改用合成客戶（design D11 第三張表第一列）；`test/support/feature011-direct.fixture`、`us1-test-app.helper` 改為不引用新模。
 
@@ -76,9 +76,16 @@
   - 核心 `test/` 中剩下的新模字樣只有外洩檢查的 regex 與兩支守門測試（`shinmone-reference-boundary.guard`、`query-understanding-generic-routing.guard`），由 T025 的 denylist 守門一起改寫。
 - VM 驗證：typecheck、eslint 通過；核心 unit、eval、contract、architecture、integration 與 `customers/shinmone` 全部通過，VM 無法執行的只有需要 PostgreSQL 的 `customer-reset-seed`、`customer-migration-enforcement`、`gateway-key-rotation.remote-jwks`、`shinmone-reference-vertical`，以及需要 `.git` 的 `repository-safety.guard`，留給 Gate 3。
 
+**Phase 3A 第 2 批執行證據（2026-11-30，VM）**：
+
+- T015 company-x：CLI 用的設定檔由 `test/fixtures/synthetic-customers/company-x/` 以 `git mv` 移到 `examples/customer-company-x/`，加上 `connector/`（`src/`：bootstrap／credential provider、`X-Api-Key` 套用方式、`createIntegration()`；`manifests/`；`test/integration.test.mjs`；`Dockerfile`；`.dockerignore`）與 README，成為完整的客戶 repo 範例，manifest 只有一份。hostApp 改為與 company-y 共用的 `erp-portal`。
+- T015 company-y：`test/fixtures/synthetic-customers/company-y/`（虛構的待出貨訂單數；Tool、bundle、Pack、query-scope、體驗設定），`assistant validate` 通過，CLI 測試新增一項（29 tests）。
+- T015 驗證腳本：`scripts/pack-packages.mjs`（暫存複製套件、`file:` 相依改為 `^<版本>`、打包；Phase 4 `release.sh` 沿用）；SDK 與 contract 的 `package.json` 加上 `files`（SDK 只含 `dist/src/`，不含 integration；contract 只含 `dist/`）。`scripts/example-connector-env.mjs` 依 deploy profile 產生 Connector env。`scripts/verify-example-connector.sh`：打包 → 乾淨目錄安裝與建置、`npm test` → 建置基底與範例映像 → `/ready` 為 `productionReady: true` → manifest 不符時以 `manifest_configuration_mismatch` 拒絕。
+- VM 驗證（無 Docker、無網路）：範例以 repo 內的 SDK 編譯、4 tests 通過；以模擬映像的目錄（integration 檔案唯讀、SDK 連結）與產生的 env 在 process 內啟動 Runtime，readiness 全部就緒、`/health` 為 healthy；兩個 tarball 的內容與改寫後的相依正確、SDK tarball 沒有新模檔案；runtime `sdk-boundary`（掃描 `examples/`）與 SDK bootstrap 測試通過；eslint 通過。Docker 與 npm registry 的完整流程留給 Gate 3。
+
 **3B：新模測試改寫為核心合成客戶測試**
 
-- [ ] T017 依 design D11 第一張表，改寫：`kpistats-demo-http`、`kpistats-postgres-http`、`connector-deployment`、`permission-company-gap`、`trust-negative` 的引擎行為、`assistant-experience` 的 Core 行為、`kpistats-demo` 的 Result Policy；`reference-vertical` 改以 `examples/connector-company-x` 進行。在 `design.md` 附錄記錄每個原本的 `it` 對應到的新測試，或標記為 018 eval。
+- [ ] T017 依 design D11 第一張表，改寫：`kpistats-demo-http`、`kpistats-postgres-http`、`connector-deployment`、`permission-company-gap`、`trust-negative` 的引擎行為、`assistant-experience` 的 Core 行為、`kpistats-demo` 的 Result Policy；`reference-vertical` 改以 `examples/customer-company-x` 進行。在 `design.md` 附錄記錄每個原本的 `it` 對應到的新測試，或標記為 018 eval。
 
 **3C：字串與本機工具**
 
@@ -89,7 +96,7 @@
 
 - [ ] T020 `scripts/release.sh <version>`（design D7）：檢查工作區與版本、更新各套件版本、建置、以 buildx 建置 amd64 映像、推送映像與 npm 套件、寫入 CHANGELOG、建立 tag；任一步驟失敗即作廢該版本號。各套件 `publishConfig` 指向 npm.pkg.github.com；registry 位置集中在一個設定。deploy-kit 新增 `export-images <version>`（tar＋sha256），取代並移除 `deploy/demo/build-images.sh`。
 - [ ] T021 `docs/release/compatibility.md`（版本規則、各合約的升版規則、客戶 repo 如何鎖定與升級）與 `docs/release/CHANGELOG.md`。
-- [ ] T022 **Gate 4**（使用者於 Mac）：執行 `release.sh 1.0.0`；在另一個沒有核心原始碼的目錄，只用 GitHub 帳號 `npm install` 全部套件、`docker pull` 全部映像，並以 `examples/connector-company-x` 的複本完成建置。`FEATURE017_GATE_4=`
+- [ ] T022 **Gate 4**（使用者於 Mac）：執行 `release.sh 1.0.0`；在另一個沒有核心原始碼的目錄，只用 GitHub 帳號 `npm install` 全部套件、`docker pull` 全部映像，並以 `examples/customer-company-x` 的複本完成建置。`FEATURE017_GATE_4=`
 
 ## Phase 5 — 新模 repo 與 Demo 切換
 

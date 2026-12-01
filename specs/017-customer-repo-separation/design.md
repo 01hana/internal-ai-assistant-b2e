@@ -152,17 +152,17 @@ test/                            只依賴已發布產物的資料測試（D11�
 
 ## D8. 合成客戶
 
-- 名稱：`company-x`（integration `company-x-erp-assistant`、hostApp `company-x-erp`）；第二個合成客戶 `company-y` 用於跨客戶隔離測試。兩者刻意使用相同的 `organizationId`、`actorId`、`hostApp`（憲章 C2）。
+- 名稱：`company-x`（integration `company-x-erp-assistant`）、`company-y`（integration `company-y-erp-assistant`）；兩者刻意使用相同的 hostApp `erp-portal`，以及相同的 `organizationId`、`actorId`（憲章 C2），用於跨客戶隔離測試。
 - `company-x`、`company-y` 是虛構的測試客戶，不對應任何真實客戶；刻意不用 A、B，以免與核心既有的測試客戶 `customer-a`、`customer-b` 混淆。
 - 位置：
-  - `test/fixtures/synthetic-customers/`：Pack、query-scope（合成詞彙）、體驗設定、Tool 定義、bundle；
-  - `examples/connector-company-x/`：只依賴打包後的 `connector-sdk` tarball（`npm pack` 產生）建置的 integration，用來證明 SC-004。CI 在乾淨目錄安裝 tarball、編譯並啟動，再檢查 `/ready`。
+  - `examples/customer-company-x/`：完整的客戶 repo 範例（D3 的結構：設定檔與 `connector/`），供 `assistant validate`、新客戶參考，以及證明 SC-004。`connector/` 只依賴 `connector-sdk`；`scripts/verify-example-connector.sh` 以 `scripts/pack-packages.mjs` 打包 SDK 與 contract（把套件之間的 `file:` 相依改為版本範圍），在 repo 以外的乾淨目錄安裝、編譯、測試，建置映像並檢查 `/ready`，再確認 manifest 不符時拒絕啟動。Runtime 環境由 `scripts/example-connector-env.mjs` 依 deploy profile 產生（與 deploy-kit `host-config.sh` 的對應相同，金鑰為臨時公鑰）。
+  - `test/fixtures/synthetic-customers/company-y/`：第二個虛構客戶的 Pack、query-scope（合成詞彙）、體驗設定、Tool 定義、bundle。
 - 合成客戶的業務語意全部是虛構的，不得從新模資料改名而來，以免核心 repo 間接留下新模的業務詞彙。
 - 核心既有的合成 Customer A（`customer-a`／`integration-erp`、`integration-a`）原本就使用通用的 `work-orders` 工單領域。只需要「依期間查工單數」的核心測試沿用 Customer A 的 fixture（`test/fixtures/capability-packs/customer-a-*.v1.json`），不改用 company-x；新模專屬的 customerId、integrationId、hostApp、選單 ID（`SCM_*`）與端點不得出現在核心。`company-x`／`company-y` 用於客戶 repo 形式的資料（CLI、example connector）與 3B 改寫的跨客戶測試。
 
 ## D9. 本機開發
 
-- `dev/local-assistant`：移除 `local-shinmone-mode.mjs` 與新模 tool mode 的切換，預設以合成客戶 `company-x` 啟動，connector 使用 `examples/connector-company-x`。
+- `dev/local-assistant`：移除 `local-shinmone-mode.mjs` 與新模 tool mode 的切換，預設以合成客戶 `company-x` 啟動，connector 使用 `examples/customer-company-x`。
 - `dev/connector-local`：同上，改用合成客戶。
 - 018 完成前，新模的本機開發改用 Demo 主機驗證（見 D10）；新模 repo 的 README 寫明這段過渡期的作法。
 
@@ -171,7 +171,7 @@ test/                            只依賴已發布產物的資料測試（D11�
 依下列順序進行，每一步完成後核心的 `npm test` 都必須維持全數通過：
 
 1. 建立 SDK、基底映像入口、`assistant-cli validate`、deploy-kit、Tool 定義 schema，此時新模仍在核心 repo，並改用這些新介面（證明介面足夠）。
-2. 建立合成客戶與 `examples/connector-company-x`，把核心測試從新模 fixture 改用合成客戶（D11 對照表）。
+2. 建立合成客戶與 `examples/customer-company-x`，把核心測試從新模 fixture 改用合成客戶（D11 對照表）。
 3. 發布 `1.0.0`。
 4. 建立新模 repo，搬入 D1 的內容，以 `1.0.0` 完成 validate、Connector 測試、映像建置。
 5. 部署到 Demo 主機：
@@ -198,7 +198,7 @@ test/                            只依賴已發布產物的資料測試（D11�
 | `integration/shinmone-assistant-trust-negative`（380 行） | C01 公司範圍、權限、否定句、複合句、追問重新驗證、audit 失敗時不執行 | 引擎行為 → 核心合成客戶測試（合成詞彙）；新模詞彙的實際判斷 → 018 黑箱 eval，過渡期以 Demo 回歸題組驗證 |
 | `integration/shinmone-connector-deployment` | 部署 tuple 精確解析、拒絕 wildcard 與重複 | 核心合成客戶測試 |
 | `integration/shinmone-permission-company-gap` | IDX 選單投影、host-context 不符、公司證明缺口 | 核心合成客戶測試（IDX 屬於核心） |
-| `integration/shinmone-reference-vertical`（527 行） | Bridge 到 Connector 的完整垂直流程 | 核心以 `examples/connector-company-x` 改寫；新模的完整流程 → 018 黑箱 eval＋Demo 回歸 |
+| `integration/shinmone-reference-vertical`（527 行） | Bridge 到 Connector 的完整垂直流程 | 核心以 `examples/customer-company-x` 改寫；新模的完整流程 → 018 黑箱 eval＋Demo 回歸 |
 | `unit/shinmone-c01-query-scope.policy` | 新模範圍設定涵蓋所有期間與 binding | 檔案有效性 → `assistant validate`；涵蓋檢查 → 新模 repo 資料測試 |
 
 **`apps/customer-connector-runtime/test/integrations/shinmone-*.spec.ts`（5 支，577 行）**：全部搬到新模 repo 的 `connector/test/`，改 import `connector-sdk` 與 `connector-sdk/testing`。搬遷時若遇到 SDK 沒有匯出的內部模組，代表 SDK 介面缺漏，應補進 D2 的公開入口，不得在新模 repo 直接引用內部檔案。

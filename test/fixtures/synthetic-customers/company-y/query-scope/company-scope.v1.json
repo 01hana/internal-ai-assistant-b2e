@@ -1,9 +1,9 @@
 {
   "version": "1",
-  "policyId": "company-x-current-company",
+  "policyId": "company-y-current-company",
   "kind": "CURRENT_COMPANY_ONLY",
   "locale": "zh-TW",
-  "description": "Synthetic company-x policy for Core tests only; not a real Customer configuration.",
+  "description": "Synthetic company-y policy for Core tests only; not a real Customer configuration.",
   "vocabulary": {
     "currentCompanyPrefixes": [
       "本",
@@ -116,12 +116,12 @@
   },
   "applyTo": [
     {
-      "customerId": "company-x",
-      "integrationId": "company-x-erp-assistant",
-      "hostApp": "company-x-erp",
-      "capabilityKey": "inventory.low-stock",
-      "bindingId": "inventory.low-stock-by-warehouse",
-      "toolKey": "company-x.inventory.low-stock",
+      "customerId": "company-y",
+      "integrationId": "company-y-erp-assistant",
+      "hostApp": "erp-portal",
+      "capabilityKey": "orders.awaiting-shipment",
+      "bindingId": "orders.awaiting-shipment",
+      "toolKey": "company-y.orders.awaiting-shipment",
       "toolVersion": "1.0.0"
     }
   ]

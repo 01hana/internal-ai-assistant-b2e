@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "customerId": "company-y",
+  "integrationId": "company-y-erp-assistant",
+  "hostApp": "erp-portal",
+  "tools": [
+    {
+      "definition": "../tools/company-y.orders.awaiting-shipment/1.0.0.json",
+      "policy": {
+        "enabled": true,
+        "requiredRoles": [],
+        "requiredPermissionScopes": []
+      }
+    }
+  ]
+}

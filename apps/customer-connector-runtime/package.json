@@ -16,6 +16,9 @@
     },
     "./package.json": "./package.json"
   },
+  "files": [
+    "dist/src/"
+  ],
   "scripts": {
     "test": "node ../../node_modules/jest/bin/jest.js --config jest.config.cjs",
     "build": "npm run build:runtime && npm run build:integrations",

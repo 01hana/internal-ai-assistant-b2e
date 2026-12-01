@@ -5,7 +5,7 @@
   "customerId": "company-x",
   "integrationId": "company-x-erp-assistant",
   "hostApps": [
-    "company-x-erp"
+    "erp-portal"
   ],
   "active": true,
   "capabilities": [
