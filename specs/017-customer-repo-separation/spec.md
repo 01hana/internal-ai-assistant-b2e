@@ -141,12 +141,13 @@
 ## Assumptions
 
 - 每個客戶是一套獨立部署（獨立主機與資料庫），所以 Tool 名稱只需在單一部署內唯一，不加客戶前綴；現有新模 Tool 名稱不改。
-- 核心 repo 目前是個人帳號下的 private repo，先發布到該帳號的 GitHub Packages；轉移到公司 GitHub 後再改位置。
+- 核心 repo 目前在個人帳號下；產品套件與映像發布到公司 GitHub 組織 Ideaxpress（`@ideaxpress`、`ghcr.io/ideaxpress`），發布者為該組織的成員帳號。repo 日後可轉移到公司組織，已發布的套件不受影響。
 - 前端 `@internal-ai-assistant/assistant-sdk` 的發布由 `internal-ai-assistant` repo 另外處理，新模前端暫時沿用 vendor 中的 tgz。
 - 018 完成前，新模沒有 `assistant dev up` 可用；這段期間的本機驗證以 validate、Connector 測試與 Demo 主機回歸為主。
 
 ## Decisions
 
 - 2026-11-30：採用「每個客戶一個獨立 repo」（做法 B）；發布到 GitHub Packages；串接工程師的本機環境目標是完整環境（018）；先搬新模，以真實客戶驗證這個模式。
-- 2026-11-30：Tool 名稱不加客戶前綴；先發布到個人帳號的 GitHub Packages；018 前新模沒有 `dev up`（皆已確認）。
+- 2026-11-30：Tool 名稱不加客戶前綴；018 前新模沒有 `dev up`（皆已確認）。
+- 2026-12-02：發布位置改為公司 GitHub 組織 Ideaxpress，npm scope 由 `@internal-ai-assistant` 改為 `@ideaxpress`（GitHub Packages 的 scope 必須等於擁有者）；外部客戶以唯讀帳號或交付檔案（tarball、映像 tar）取得。
 - 2026-11-30：IDX（IdeaXpress 宿主平台）的身份與權限投影屬於核心，不隨新模搬出；新模的 IDX credential provider 先留在新模 repo，出現第二個 IDX 客戶時再評估是否提升為共用套件。

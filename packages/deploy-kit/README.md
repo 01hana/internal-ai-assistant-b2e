@@ -10,6 +10,14 @@ deploy-kit 是所有客戶共用的部署工具，不含任何客戶專屬的值
 | `provision/<環境>.json` | provisioning bundle：Customer、Integration、HostApp，以及每個 Tool 版本與其 Customer 政策。格式：`provision-bundle.v1.schema.json` |
 | `tools/<name>/<version>.json` | 唯讀 Tool 定義。格式：`tool-definition.v1.schema.json` |
 
+映像來自已發布的產品版本（`registry.json` 的 `ghcr.io/ideaxpress`）。主機連不到 registry 時，在開發機把產品映像與客戶的 Connector 映像（`<repository>:<version>-amd64`）匯出成 `deploy.sh load`／`upgrade` 使用的 tar 與 sha256（需 `docker login ghcr.io`，`read:packages`）：
+
+```sh
+node packages/deploy-kit/export-images.mjs <version> <connector-image-repository> [out-dir]
+```
+
+主機 `compose.env` 的 `DEMO_IMAGE_TAG` 設為同一個 `<version>`。
+
 在開發機產生交付目錄（輸出目錄必須是空的）：
 
 ```sh

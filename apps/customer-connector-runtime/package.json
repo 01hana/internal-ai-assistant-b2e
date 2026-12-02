@@ -2,7 +2,6 @@
   "name": "@ideaxpress/connector-sdk",
   "version": "1.0.0-alpha.0",
   "description": "Connector Runtime and its public SDK for customer integrations.",
-  "private": true,
   "main": "dist/src/sdk/index.js",
   "types": "dist/src/sdk/index.d.ts",
   "exports": {
@@ -39,5 +38,8 @@
   },
   "overrides": {
     "multer": "2.5.0"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
   }
 }

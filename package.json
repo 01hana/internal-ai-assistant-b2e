@@ -13,6 +13,7 @@
     "test:deploy-kit": "node --test packages/deploy-kit/test/*.test.mjs",
     "test:assistant-cli": "npm --prefix packages/assistant-cli run build && node --test packages/assistant-cli/test/*.test.mjs",
     "verify:example-connector": "bash scripts/verify-example-connector.sh",
+    "test:release": "node --test scripts/test/*.test.mjs",
     "build": "nest build",
     "build:identity-contract": "npm --prefix packages/internal-identity-contract run build",
     "build:gateway": "npm --prefix apps/gateway run build",

@@ -80,7 +80,7 @@
 
 - T015 company-x：CLI 用的設定檔由 `test/fixtures/synthetic-customers/company-x/` 以 `git mv` 移到 `examples/customer-company-x/`，加上 `connector/`（`src/`：bootstrap／credential provider、`X-Api-Key` 套用方式、`createIntegration()`；`manifests/`；`test/integration.test.mjs`；`Dockerfile`；`.dockerignore`）與 README，成為完整的客戶 repo 範例，manifest 只有一份。hostApp 改為與 company-y 共用的 `erp-portal`。
 - T015 company-y：`test/fixtures/synthetic-customers/company-y/`（虛構的待出貨訂單數；Tool、bundle、Pack、query-scope、體驗設定），`assistant validate` 通過，CLI 測試新增一項（29 tests）。
-- T015 驗證腳本：`scripts/pack-packages.mjs`（暫存複製套件、`file:` 相依改為 `^<版本>`、打包；Phase 4 `release.sh` 沿用）；SDK 與 contract 的 `package.json` 加上 `files`（SDK 只含 `dist/src/`，不含 integration；contract 只含 `dist/`）。`scripts/example-connector-env.mjs` 依 deploy profile 產生 Connector env。`scripts/verify-example-connector.sh`：打包 → 乾淨目錄安裝與建置、`npm test` → 建置基底與範例映像 → `/ready` 為 `productionReady: true` → manifest 不符時以 `manifest_configuration_mismatch` 拒絕。
+- T015 驗證腳本：`scripts/pack-packages.mjs`（暫存複製套件、`file:` 相依改為 `^<版本>`、打包；Phase 4 `release.mjs` 沿用）；SDK 與 contract 的 `package.json` 加上 `files`（SDK 只含 `dist/src/`，不含 integration；contract 只含 `dist/`）。`scripts/example-connector-env.mjs` 依 deploy profile 產生 Connector env。`scripts/verify-example-connector.sh`：打包 → 乾淨目錄安裝與建置、`npm test` → 建置基底與範例映像 → `/ready` 為 `productionReady: true` → manifest 不符時以 `manifest_configuration_mismatch` 拒絕。
 - VM 驗證（無 Docker、無網路）：範例以 repo 內的 SDK 編譯、4 tests 通過；以模擬映像的目錄（integration 檔案唯讀、SDK 連結）與產生的 env 在 process 內啟動 Runtime，readiness 全部就緒、`/health` 為 healthy；兩個 tarball 的內容與改寫後的相依正確、SDK tarball 沒有新模檔案；runtime `sdk-boundary`（掃描 `examples/`）與 SDK bootstrap 測試通過；eslint 通過。Docker 與 npm registry 的完整流程留給 Gate 3。
 
 **3B：新模測試改寫為核心合成客戶測試**
@@ -114,9 +114,17 @@ T019 Gate 3：
 
 ## Phase 4 — 發布 1.0.0
 
-- [ ] T020 `scripts/release.sh <version>`（design D7）：檢查工作區與版本、更新各套件版本、建置、以 buildx 建置 amd64 映像、推送映像與 npm 套件、寫入 CHANGELOG、建立 tag；任一步驟失敗即作廢該版本號。各套件 `publishConfig` 指向 npm.pkg.github.com；registry 位置集中在一個設定。deploy-kit 新增 `export-images <version>`（tar＋sha256），取代並移除 `deploy/demo/build-images.sh`。
+- [x] T020 `scripts/release.mjs prepare|publish <version>`（design D7）：檢查工作區與版本、更新各套件版本、建置、以 buildx 建置 amd64 映像、推送映像與 npm 套件、寫入 CHANGELOG、建立 tag；任一步驟失敗即作廢該版本號。各套件 `publishConfig` 指向 npm.pkg.github.com；registry 位置集中在一個設定。deploy-kit 新增 `export-images <version>`（tar＋sha256），取代並移除 `deploy/demo/build-images.sh`。
+
+T020 執行紀錄：
+- npm scope 由 `@internal-ai-assistant` 改為公司組織的 `@ideaxpress`（GitHub Packages 要求 scope 等於擁有者）；前端 `assistant-sdk` 屬另一個 repo，名稱未改。
+- `packages/deploy-kit/registry.json` 集中 npm 與映像位置；五個產品套件移除 `private`、加上 `publishConfig`（`internal-identity-contract` 補 `files`）；服務（Core、Gateway、Bridge）維持 private。
+- `scripts/release.mjs`（`prepare`／`publish`／`--dry-run`）與純函式 `scripts/release-lib.mjs`；`deploy-kit/export-images.mjs`（bin `assistant-export-images`）；移除 `deploy/demo/build-images.sh`，`deploy/demo/README.md` 改寫為過渡期的新模交付步驟。
+- CHANGELOG 由 `prepare` 自動產生草稿（上一個 `v*` tag 之後的 Conventional Commit 標題），檢查並刪除草稿標記後才能 `publish`。
+- VM：`npm run test:release` 9/9、deploy-kit 13/13；以 VM 副本模擬 tag 與三個 commit，草稿正確略過 `docs`、將 `fix!`／`BREAKING CHANGE` 列為破壞相容；在 VM 副本執行 `prepare 9.9.9-dryrun.1` 與 `publish --dry-run --skip-images`，打出 5 個 tarball（`file:` 相依改為 `^版本`、SDK 不含任何客戶 integration、contract 只含 `dist`）。映像建置、推送與發布在 Gate 4 執行。
+
 - [ ] T021 `docs/release/compatibility.md`（版本規則、各合約的升版規則、客戶 repo 如何鎖定與升級）與 `docs/release/CHANGELOG.md`。
-- [ ] T022 **Gate 4**（使用者於 Mac）：執行 `release.sh 1.0.0`；在另一個沒有核心原始碼的目錄，只用 GitHub 帳號 `npm install` 全部套件、`docker pull` 全部映像，並以 `examples/customer-company-x` 的複本完成建置。`FEATURE017_GATE_4=`
+- [ ] T022 **Gate 4**（使用者於 Mac）：執行 `release.mjs prepare 1.0.0`、commit 後 `release.mjs publish 1.0.0`；在另一個沒有核心原始碼的目錄，只用 GitHub 帳號 `npm install` 全部套件、`docker pull` 全部映像，並以 `examples/customer-company-x` 的複本完成建置。`FEATURE017_GATE_4=`
 
 ## Phase 5 — 新模 repo 與 Demo 切換
 

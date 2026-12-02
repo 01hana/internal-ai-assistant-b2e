@@ -16,3 +16,6 @@ apps/identity-bridge/env/local.env
 
 # Local lint/typecheck/test output
 .lint-output.txt
+
+# Release output (scripts/release.mjs): packed npm tarballs per version
+.release/

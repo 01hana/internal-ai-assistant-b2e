@@ -2,7 +2,6 @@
   "name": "@ideaxpress/assistant-cli",
   "version": "1.0.0-alpha.0",
   "description": "Offline validation of a customer repo's AI Assistant configuration, using the Core's own parsers and rules.",
-  "private": true,
   "license": "UNLICENSED",
   "bin": {
     "assistant": "dist/packages/assistant-cli/src/main.js"
@@ -33,5 +32,8 @@
   },
   "engines": {
     "node": ">=22"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
   }
 }

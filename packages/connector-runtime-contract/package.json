@@ -1,7 +1,6 @@
 {
   "name": "@ideaxpress/connector-runtime-contract",
   "version": "0.1.0",
-  "private": true,
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -18,5 +17,8 @@
     "test": "node ../../node_modules/jest/bin/jest.js --config jest.config.cjs",
     "build": "node ../../node_modules/typescript/bin/tsc -p tsconfig.json",
     "typecheck": "node ../../node_modules/typescript/bin/tsc --noEmit -p tsconfig.test.json"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
   }
 }

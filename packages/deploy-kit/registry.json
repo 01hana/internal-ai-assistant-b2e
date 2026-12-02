@@ -1,0 +1,17 @@
+{
+  "npm": {
+    "scope": "@ideaxpress",
+    "registry": "https://npm.pkg.github.com"
+  },
+  "images": {
+    "registry": "ghcr.io/ideaxpress",
+    "platform": "linux/amd64",
+    "products": [
+      { "key": "core", "name": "assistant-core", "deployName": "internal-ai-assistant-core", "deployTagSuffix": "" },
+      { "key": "gateway", "name": "assistant-gateway", "deployName": "internal-ai-assistant-gateway", "deployTagSuffix": "-amd64" },
+      { "key": "identityBridge", "name": "assistant-identity-bridge", "deployName": "internal-ai-assistant-identity-bridge", "deployTagSuffix": "-amd64" },
+      { "key": "connectorRuntime", "name": "assistant-connector-runtime", "deployName": null, "deployTagSuffix": "" }
+    ],
+    "connectorTagSuffix": "-amd64"
+  }
+}

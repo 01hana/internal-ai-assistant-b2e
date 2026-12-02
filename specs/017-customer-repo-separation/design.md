@@ -134,17 +134,15 @@ test/                            只依賴已發布產物的資料測試（D11�
   - `deploy.sh preflight` 新增兩項檢查：主機上既有 Assistant 容器的 compose project 必須等於 `DEMO_COMPOSE_PROJECT`；`connector.env`（manifest、credential profile、額外環境變數）、`core.env`（Pack 路徑）與已上傳的 Active Pack 必須與交付的 profile 一致。
   - 環境變數維持 `DEMO_` 前綴，避免切換時更動現有主機的 `compose.env`。
 - `prepare-delivery.mjs`（取代 `prepare-delivery.sh`）：從客戶目錄組出交付目錄，內容包括 kit、`customer/deploy-profile.json`、`provision/`（bundle 的 Tool 路徑改為交付目錄內的 `tools/...`）、體驗設定、`packs/`、可選的映像 tar（檢查 sha256），以及列出每個檔案 sha256 的 `DELIVERY.json`。輸出目錄必須是空的；bundle 與 profile 的 customer 或 operation 不一致時拒絕。
-- 核心 repo 的 `deploy/demo/` 只剩 `build-images.sh`（Phase 4 由 `scripts/release.sh` 取代後移除）。新模 Demo 主機的 `compose.local.yaml`（指定 PostgreSQL 18 的 volume）是主機上的檔案，不進 repo，切換時保留在主機的部署目錄。
+- 核心 repo 的 `deploy/demo/` 只剩過渡期說明（`build-images.sh` 已由 `scripts/release.mjs` 與 `export-images` 取代並移除）。新模 Demo 主機的 `compose.local.yaml`（指定 PostgreSQL 18 的 volume）是主機上的檔案，不進 repo，切換時保留在主機的部署目錄。
 
 ## D7. 發布流程與版本
 
 - 產品版本從 `1.0.0` 開始，採嚴格 semver。破壞相容的變更（connector-sdk 公開介面、integration 進入點合約、Tool 定義或 bundle schema、映像入口）都必須升 major。
-- `scripts/release.sh <version>`：
-  1. 確認工作區乾淨、版本尚未發布；
-  2. 更新各套件版本並建置；
-  3. 以 buildx 建置 amd64 映像（與現在 `build-images.sh` 的平台相同）；
-  4. 推送映像與 npm 套件到 GitHub Packages；
-  5. 寫入 CHANGELOG 段落並建立 git tag。
+- 發布位置：公司 GitHub 組織 Ideaxpress（npm scope `@ideaxpress`、映像 `ghcr.io/ideaxpress`；GitHub Packages 要求 npm scope 等於擁有者）。位置集中在 `packages/deploy-kit/registry.json`，`scripts/release.mjs` 與 `export-images` 共用；各套件的 `publishConfig.registry` 必須與它相同（`npm run test:release` 檢查）。發布用的 token 屬於公司組織的成員帳號，只存在開發機。
+- `scripts/release.mjs`，分兩步，讓版本變更是一般的人工 commit：
+  1. `prepare <version>`：設定各套件的版本（含彼此的相依與 lock 檔），在 `docs/release/CHANGELOG.md` 新增段落，內容是上一個 `v*` tag 之後 `feat`／`fix`／`perf`／`refactor` commit 的草稿（`!` 與 `BREAKING CHANGE` 列為「破壞相容」）；人工檢查、改成給客戶看的說法並刪除草稿標記後 commit（標記未刪則 `publish` 拒絕）；
+  2. `publish <version>`：確認工作區乾淨、版本與 CHANGELOG 一致、tag／npm／映像都尚未使用；建置並打包套件（沿用 `pack-packages.mjs`，tarball 留在 `.release/<version>/`），以 buildx 建置 linux/amd64 映像；推送映像、發布 npm 套件，最後建立本機 tag `v<version>`（由人工 push）。`--dry-run` 只建置與打包，不連 registry。
 
   任一步驟失敗時，該版本號視為作廢，不得補推。先在開發機執行，GitHub Actions 列為之後的改進。
 - `deploy-kit` 提供 `export-images <version>`，把指定版本的映像匯出為 tar 與 sha256，取代現在的 `build-images.sh` 交付用途。
