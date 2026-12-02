@@ -125,7 +125,13 @@ T020 執行紀錄：
 
 - [x] T021 `docs/release/compatibility.md`（版本規則、各合約的升版規則、客戶 repo 如何鎖定與升級）與 `docs/release/CHANGELOG.md`。
 - T021：`compatibility.md` 列出共用版本號的產物、MAJOR／MINOR／PATCH 的判斷、六類對外合約各自的升版規則、同一部署必須同版本的內部介面，以及客戶設定資料夾中五個需鎖定同一版本的位置與升級步驟；`CHANGELOG.md` 只有標頭，段落由 `release.mjs prepare` 產生。
-- [ ] T022 **Gate 4**（使用者於 Mac）：執行 `release.mjs prepare 1.0.0`、commit 後 `release.mjs publish 1.0.0`；在另一個沒有核心原始碼的目錄，只用 GitHub 帳號 `npm install` 全部套件、`docker pull` 全部映像，並以 `examples/customer-company-x` 的複本完成建置。`FEATURE017_GATE_4=`
+- [x] T022 **Gate 4**（使用者於 Mac）：執行 `release.mjs prepare 1.0.0`、commit 後 `release.mjs publish 1.0.0`；在另一個沒有核心原始碼的目錄，只用 GitHub 帳號 `npm install` 全部套件、`docker pull` 全部映像，並以 `examples/customer-company-x` 的複本完成建置。`FEATURE017_GATE_4=PASS`（1.0.0-rc.1）
+
+T022 Gate 4（使用者於 Mac，2026-12-02，說明見 `gates/gate-4.md`）：
+- 先發 pre-release `1.0.0-rc.1`，在 Phase 5 以它部署新模 Demo 並完成回歸比對後，再發正式版 `1.0.0`。
+- 第 0 步：以 `lyh1013` 推送無關的測試映像到 `ghcr.io/ideaxpress` 成功（確認 Member 可建立套件），之後刪除。
+- `release.mjs prepare 1.0.0-rc.1` → commit `chore(release): 1.0.0-rc.1` → `publish --dry-run`（四個 linux/amd64 映像、五個 tarball）→ `publish`：四個映像推送到 `ghcr.io/ideaxpress`，五個套件以 dist-tag `next` 發布到 `npm.pkg.github.com`，tag `v1.0.0-rc.1` 已推送。
+- 在沒有核心原始碼的目錄：從 registry 安裝五個套件，`assistant validate` 通過範例（七類設定檔各 1）；範例 Connector 以已發布的 SDK 安裝、建置、測試 4/4，以 `ghcr.io/ideaxpress/assistant-connector-runtime:1.0.0-rc.1` 為基底建置映像並啟動，`/ready` 為 `productionReady: true`；`assistant-export-images` 拉取產品映像並匯出 `assistant-backend-1.0.0-rc.1.tar` 與 `.sha256`。
 
 ## Phase 5 — 新模 repo 與 Demo 切換
 
