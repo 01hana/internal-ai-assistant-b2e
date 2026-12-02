@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { DEFAULT_LOCAL_CUSTOMER_REPO, loadLocalCustomer } from '../local-customer.mjs';
+import { DEFAULT_LOCAL_CUSTOMER_REPO, loadLocalCustomer, localCustomerSettings } from '../local-customer.mjs';
 import {
   ADMIN_COMPILED_ENTRYPOINT, BACKEND_COMPILED_ENTRYPOINT, LocalAssistantError, PORTS, ROOT, assertSafeState, beginAppliedConfigReconciliation, beginNetworkReconciliation,
   compiledFiles, hashFilesAndValues,
@@ -65,6 +65,18 @@ test('local start builds the customer integration and provisions it before the B
     "'dev/connector-local/generate-local-authority.mjs'", 'provisionLocalCustomer(databaseUrl, customer)',
     "name: 'connectorRuntime'", 'const backendAction = await startManagedProcess'].map((marker) => localStart.indexOf(marker));
   assert.ok(order.every((index, position) => index >= 0 && (position === 0 || order[position - 1] < index)), JSON.stringify(order));
+});
+
+test('the local customer setting comes from dev/connector-local/.env unless the shell overrides it', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'local-customer-env-'));
+  try {
+    const overlay = join(directory, '.env');
+    writeFileSync(overlay, 'LOCAL_LAN_IP=192.168.1.2\nLOCAL_CUSTOMER_REPO=/customers/acme/assistant\nLOCAL_CUSTOMER_ENVIRONMENT=\n');
+    assert.deepEqual(localCustomerSettings({}, overlay), { LOCAL_CUSTOMER_REPO: '/customers/acme/assistant', LOCAL_CUSTOMER_ENVIRONMENT: undefined });
+    assert.deepEqual(localCustomerSettings({ LOCAL_CUSTOMER_REPO: '/other', LOCAL_CUSTOMER_ENVIRONMENT: 'staging' }, overlay),
+      { LOCAL_CUSTOMER_REPO: '/other', LOCAL_CUSTOMER_ENVIRONMENT: 'staging' });
+    assert.deepEqual(localCustomerSettings({}, join(directory, 'missing.env')), { LOCAL_CUSTOMER_REPO: undefined, LOCAL_CUSTOMER_ENVIRONMENT: undefined });
+  } finally { rmSync(directory, { recursive: true, force: true }); }
 });
 
 test('the local customer comes from a customer repo deploy profile, the company-x example by default', () => {

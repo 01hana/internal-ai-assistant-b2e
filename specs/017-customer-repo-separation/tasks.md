@@ -135,13 +135,29 @@ T022 Gate 4（使用者於 Mac，2026-12-02，說明見 `gates/gate-4.md`）：
 
 ## Phase 5 — 新模設定搬遷與 Demo 切換
 
-- [ ] T023 在 `idx-shinmone-scm-backend` 建立 `assistant/`（design D1；該 repo 的變更由使用者自行 commit，Claude 不 stage、不寫 commit message）。搬入 `customers/shinmone/` 的設定與新模 Connector；connector 與其測試只依賴 `1.0.0-rc.1` 的 SDK；把 D11 中「新模 repo」的項目寫成資料測試與 connector 測試；npm scripts 執行 validate、test、映像建置；README 註明過渡期的驗證方式。
-- [ ] T024 Demo 主機切換（使用者執行）：
+- [x] T023 在 `idx-shinmone-scm-backend` 建立 `assistant/`（design D1；該 repo 的變更由使用者自行 commit，Claude 不 stage、不寫 commit message）。搬入 `customers/shinmone/` 的設定與新模 Connector；connector 與其測試只依賴 `1.0.0-rc.1` 的 SDK；把 D11 中「新模 repo」的項目寫成資料測試與 connector 測試；npm scripts 執行 validate、test、映像建置；README 註明過渡期的驗證方式。
+
+T023 執行紀錄（2026-12-02，新模後端 repo 分支 `feature/assistant-config`，由使用者 commit）：
+- 搬入：Tool 定義 3、provision、deploy profile、Active Pack `shinmone-scm-kpistats`、體驗設定、Demo 的 query-scope、docs。本機專用的 Pack、`company-scope.local`、本機 provisioning 腳本與 `work-orders.*` manifest 不搬（本機模式已於 3C 移除）。
+- 新模後端只改兩處：`tsconfig.json`、`tsconfig.build.json` 排除 `assistant`（其 `include` 含 `**/*.json`）；`nest build` 後 `dist/` 不含 `assistant`。`assistant/.gitignore` 補上子資料夾的 `node_modules`、`dist`。
+- Connector：provider 與 bearer 套用方式原樣搬入；integration 只保留 KPIStats manifest（檔名不變），仍要求 `SHINMONE_RUNTIME_TOOL_MODE=kpistats-demo`；Dockerfile 以 `npm ci --omit=dev --legacy-peer-deps` 只安裝 `jose`，基底映像由 `npm run connector:image` 依 `assistant.config.json` 的版本傳入。
+- 測試：Connector 13 個（KPIStats manifest 請求與回應契約、credential provider、Runtime 組合與設定不一致時拒絕），設定資料 3 個（三個期間各一個唯讀 binding、延伸建議不重複剛回答的期間、公司範圍規則恰好套用三個 binding）；原 `customers/shinmone/test` 中格式與交叉引用的檢查由 `assistant validate` 涵蓋。需要 Core 引擎的問句判斷記在新模的 `docs/demo-regression.md`（T024 回歸題組與 018 eval 的依據）。
+- 驗證（使用者於 Mac，已發布的 `1.0.0-rc.1`）：`npm test` 通過（validate、資料測試 3/3、Connector 13/13）；`npm run connector:image` 建出 `assistant-shinmone-runtime:1.0.0-rc.1-amd64`。
+- [x] T024 Demo 主機切換（使用者執行）：
   1. 記錄搬遷前的回歸題組結果：KPIStats today／thisWeek／thisMonth、追問、跨公司拒絕、權限不足、比較兩期間拒絕；
   2. 以新模 repo 與 deploy-kit 產生交付目錄與映像 tar（`export-images 1.0.0-rc.1`）；compose override 保留原本的 project 名稱與 volume（沿用現有資料庫與資料）；
   3. provisioning `check` 必須回報無變更；
   4. `deploy.sh upgrade` 切換到 `1.0.0-rc.1`，重跑題組，比對回答、拒答原因與 audit 事件類型；
   5. 結果不一致時以舊映像 tar rollout 回復。
+
+T024 執行紀錄（使用者於 Demo 主機，2026-12-02，步驟見 `gates/t024-demo-cutover.md`）：
+- 切換前版本 `main-20261127-f958b1bb1d6a`，切換後 `1.0.0-rc.1`；主機部署目錄與檔案先打包備份，`compose.env`、`connector.env` 另存 `.bak-pre-017`。
+- 升級既有部署需補的設定：`compose.env` 加 `DEMO_COMPOSE_PROJECT=shinmone-assistant-demo`、`DEMO_CONNECTOR_IMAGE=assistant-shinmone-runtime`（舊版 `compose.yaml` 寫死、新版由 `compose.env` 提供）；`connector.env` 的 `CONNECTOR_MANIFEST_FILES` 改為 `/app/integration/…`，補 `SHINMONE_RUNTIME_TOOL_MODE=kpistats-demo`。之後 `preflight` 通過。
+- `deploy.sh provision`（以舊 Gateway 映像執行新版 provision 腳本）：Customer、IntegrationBinding、TrustProfile、簽章金鑰、3 個 Tool 與 Customer 政策全部「已存在且相同，略過」，沒有寫入。
+- `deploy.sh upgrade` 完成，各服務 healthy 且為 `1.0.0-rc.1`；Connector 日誌無錯誤。
+- 回歸：切換後 `ToolCall` 中 today／weekly／monthly 皆 success；題組結果與切換前一致。「問其他公司」（題組第 6 題與「今天台積電有沒有新增訂單」）切換前後都回答登入公司自己的數字：Demo 未啟用公司範圍規則，屬既有行為（11/11 提問測試指南已記錄），資料由使用者自己的 token 取得，沒有跨公司資料。
+- 後續（不屬於 017 的行為不變範圍）：(1) 新模業務確認 query-scope 中 `AI_INFERRED` 的指標詞後，在 Demo 啟用 `company-scope.demo.v1.json`；(2) Core 公司範圍引擎處理直接出現的公司名稱（如「台積電」），以 Feature 018 eval 驗證。
+
 - [ ] T025 從核心 repo 移除 `customers/shinmone/`、`apps/customer-connector-runtime/integrations/`、新模 connector 測試、`deploy/demo/`、T003 暫留的新模 Dockerfile；新增 `test/architecture/no-customer-residue.spec.ts` 與 `customer-denylist.json`（design D12）；既有守門測試改寫為通用版。
 - [ ] T026 文件：`AGENTS.md`（移除 `customers/` 放置規則與例外清單）、`docs/customer-onboarding/`（改為客戶 repo 結構）、`docs/architecture/final-monorepo-architecture-acceptance.md` 的新模段落標記為歷史紀錄。
 - [ ] T027 **Gate 5**（使用者於 Mac）：核心全套測試與守門測試；新模 repo 的 validate、測試、映像建置；逐項確認 SC-001～SC-005。`FEATURE017_GATE_5=`

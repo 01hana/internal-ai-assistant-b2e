@@ -18,7 +18,9 @@ The runtime facade admits only `/health`, `/ready`, `/v1/connector/invocations` 
 `dev/local-assistant/local-customer.mjs` selects a customer repo; its `deploy/<environment>/deploy-profile.json`
 supplies every customer-specific value (context, Connector binding and credential profiles, upstreams, Active Packs,
 manifests). The default is the fictional `examples/customer-company-x` (environment `demo`). To run another customer
-repo, set `LOCAL_CUSTOMER_REPO` (and `LOCAL_CUSTOMER_ENVIRONMENT`) before `npm run local:start`.
+folder, set `LOCAL_CUSTOMER_REPO` (absolute path, for example a customer's `assistant/` folder in its own repository)
+and `LOCAL_CUSTOMER_ENVIRONMENT` in `dev/connector-local/.env`; the shell environment overrides them. Install the
+customer folder's `connector/` dependencies first (`npm run connector:install` there).
 
 Until Feature 018 adds a local environment for customer repos, the local stack has no fake identity provider or
 customer API: services start and report ready, but a question that needs customer data reaches an upstream only if

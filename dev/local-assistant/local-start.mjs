@@ -282,7 +282,8 @@ async function reconcileConnectorMaterial(ip) {
   writeEnvFile(envPath, { LOCAL_LAN_IP: ip, LOCAL_CONNECTOR_RUNTIME_HTTPS_PORT: current.LOCAL_CONNECTOR_RUNTIME_HTTPS_PORT ?? '3443',
     LOCAL_UPSTREAM_HTTPS_PORT: current.LOCAL_UPSTREAM_HTTPS_PORT ?? '3444',
     CONNECTOR_RUNTIME_HTTP_PORT: current.CONNECTOR_RUNTIME_HTTP_PORT ?? '3100', LOCAL_UPSTREAM_TARGET: current.LOCAL_UPSTREAM_TARGET ?? '',
-    LOCAL_IDX_UPSTREAM_ORIGIN: current.LOCAL_IDX_UPSTREAM_ORIGIN ?? '' });
+    LOCAL_IDX_UPSTREAM_ORIGIN: current.LOCAL_IDX_UPSTREAM_ORIGIN ?? '', LOCAL_CUSTOMER_REPO: current.LOCAL_CUSTOMER_REPO ?? '',
+    LOCAL_CUSTOMER_ENVIRONMENT: current.LOCAL_CUSTOMER_ENVIRONMENT ?? '' });
   const tlsDir = join(ROOT, '.local-secrets/connector-local/tls');
   const certificate = join(tlsDir, 'local-facades.crt');
   const key = join(tlsDir, 'local-facades.key');
