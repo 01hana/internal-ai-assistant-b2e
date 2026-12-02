@@ -160,7 +160,13 @@ function publish(version, { dryRun, skipImages }) {
     step('推送映像');
     for (const ref of images) { published = true; run('docker', ['push', ref]); ok(ref); }
     step('發布 npm 套件');
-    for (const { name, file } of tarballs) { published = true; run('npm', ['publish', file, '--registry', REGISTRY.npm.registry]); ok(`${name}@${version}`); }
+    // npm requires an explicit dist-tag for a pre-release, so `npm install <name>` keeps resolving the last release.
+    const distTag = version.includes('-') ? ['--tag', 'next'] : [];
+    for (const { name, file } of tarballs) {
+      published = true;
+      run('npm', ['publish', file, '--registry', REGISTRY.npm.registry, ...distTag]);
+      ok(`${name}@${version}${distTag.length ? '（dist-tag next）' : ''}`);
+    }
   } catch (error) {
     if (published) process.stderr.write(`\n✗ 版本 ${version} 已部分推送，視為作廢：不要補推，修正後改發下一個版本號。\n`);
     throw error;
