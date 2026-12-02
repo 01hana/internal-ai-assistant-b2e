@@ -1,6 +1,6 @@
 {
   "name": "@ideaxpress/connector-sdk",
-  "version": "1.0.0-alpha.0",
+  "version": "1.0.0-rc.1",
   "description": "Connector Runtime and its public SDK for customer integrations.",
   "main": "dist/src/sdk/index.js",
   "types": "dist/src/sdk/index.d.ts",

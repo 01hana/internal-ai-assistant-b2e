@@ -1,6 +1,6 @@
 {
   "name": "@ideaxpress/deploy-kit",
-  "version": "1.0.0-alpha.0",
+  "version": "1.0.0-rc.1",
   "description": "Deployment scripts, compose files and provisioning for one self-contained AI Assistant customer deployment.",
   "bin": {
     "assistant-prepare-delivery": "prepare-delivery.mjs",
