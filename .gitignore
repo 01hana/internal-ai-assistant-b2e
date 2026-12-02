@@ -19,3 +19,6 @@ apps/identity-bridge/env/local.env
 
 # Release output (scripts/release.mjs): packed npm tarballs per version
 .release/
+
+# Gate instructions and reports for each feature (local working documents, never versioned)
+specs/*/gates/
