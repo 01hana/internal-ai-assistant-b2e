@@ -1,6 +1,6 @@
 // Builds the local customer repo's Connector integration the way the Connector Runtime base image hosts it: the
 // compiled integration, its read-only manifests and its package.json in one directory, resolving
-// @internal-ai-assistant/connector-sdk to this repository's Runtime build (run `npm --prefix
+// @ideaxpress/connector-sdk to this repository's Runtime build (run `npm --prefix
 // apps/customer-connector-runtime run build` first).
 import { spawnSync } from 'node:child_process';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -29,7 +29,7 @@ export function buildLocalIntegration(customer = loadLocalCustomer()) {
     compilerOptions: {
       module: 'commonjs', target: 'ES2022', strict: true, skipLibCheck: true, types: ['node'],
       typeRoots: [join(ROOT, 'node_modules/@types')], rootDir: join(customer.connectorSource, 'src'), outDir: LOCAL_INTEGRATION_DIR,
-      paths: { '@internal-ai-assistant/connector-sdk': [join(RUNTIME, 'dist/src/sdk/index.d.ts')] }
+      paths: { '@ideaxpress/connector-sdk': [join(RUNTIME, 'dist/src/sdk/index.d.ts')] }
     },
     include: [join(customer.connectorSource, 'src/**/*.ts')]
   }, null, 2)}\n`);
@@ -43,9 +43,9 @@ export function buildLocalIntegration(customer = loadLocalCustomer()) {
   const { peerDependencies } = JSON.parse(readFileSync(join(customer.connectorSource, 'package.json'), 'utf8'));
   writeFileSync(join(LOCAL_INTEGRATION_DIR, 'package.json'), `${JSON.stringify({ private: true, peerDependencies }, null, 2)}\n`);
   // Like the base image's /app/node_modules link: the integration resolves the SDK to this repository's Runtime.
-  const sdkLink = join(LOCAL_CONNECTOR_ROOT, 'node_modules/@internal-ai-assistant/connector-sdk');
+  const sdkLink = join(LOCAL_CONNECTOR_ROOT, 'node_modules/@ideaxpress/connector-sdk');
   rmSync(sdkLink, { force: true });
-  mkdirSync(join(LOCAL_CONNECTOR_ROOT, 'node_modules/@internal-ai-assistant'), { recursive: true });
+  mkdirSync(join(LOCAL_CONNECTOR_ROOT, 'node_modules/@ideaxpress'), { recursive: true });
   symlinkSync(RUNTIME, sdkLink, 'dir');
   return LOCAL_INTEGRATION_DIR;
 }

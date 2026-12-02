@@ -2,7 +2,7 @@ import type {
   BindingBootstrapProfileContract,
   ConnectorBindingTrustedContextV1,
   ValidatedProviderPayload
-} from '@internal-ai-assistant/connector-runtime-contract';
+} from '@ideaxpress/connector-runtime-contract';
 import type { BindingRevocationReason } from './binding.types';
 
 declare const opaqueCredentialHandleBrand: unique symbol;

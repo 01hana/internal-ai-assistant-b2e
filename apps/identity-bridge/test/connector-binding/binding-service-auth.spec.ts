@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { decodeJwt, decodeProtectedHeader, importJWK, jwtVerify } from 'jose';
-import { parseBindingBootstrapServiceProofV1 } from '@internal-ai-assistant/connector-runtime-contract';
+import { parseBindingBootstrapServiceProofV1 } from '@ideaxpress/connector-runtime-contract';
 import { BridgeConfigService } from '../../src/config/bridge-config.service';
 import { ConnectorBindingServiceAuthSigner } from '../../src/connector-binding/connector-binding-service-auth.signer';
 import { bindingEnvironment } from './binding-fixtures';

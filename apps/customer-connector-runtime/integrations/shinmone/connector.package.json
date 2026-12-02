@@ -7,6 +7,6 @@
     "jose": "5.10.0"
   },
   "peerDependencies": {
-    "@internal-ai-assistant/connector-sdk": "^1.0.0-0"
+    "@ideaxpress/connector-sdk": "^1.0.0-0"
   }
 }

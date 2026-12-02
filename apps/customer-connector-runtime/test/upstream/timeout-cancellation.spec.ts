@@ -10,7 +10,7 @@ import { ConnectorDestinationPolicy } from '../../src/upstream/connector-destina
 import { UpstreamExecutionService } from '../../src/upstream/upstream-execution.service';
 import { BoundedJsonResponse } from '../../src/upstream/bounded-json-response';
 import { ManifestResponseExtractor } from '../../src/upstream/response-extractor';
-import { parseConnectorInvocationRequestV1 } from '@internal-ai-assistant/connector-runtime-contract';
+import { parseConnectorInvocationRequestV1 } from '@ideaxpress/connector-runtime-contract';
 import { binding } from '../fixtures/phase5-credentials';
 import type { BindingResult, InvocationBindingExpectation, ProtectedBindingView } from '../../src/bindings/binding.types';
 import { ConnectorInvocationController } from '../../src/invocation/connector-invocation.controller';

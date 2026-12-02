@@ -1,5 +1,5 @@
 import { createHash, randomBytes as secureRandomBytes } from 'node:crypto';
-import { boundedJsonByteLength, validateBoundedJsonValue } from '@internal-ai-assistant/connector-runtime-contract';
+import { boundedJsonByteLength, validateBoundedJsonValue } from '@ideaxpress/connector-runtime-contract';
 import {
   BINDING_FALLBACK_TTL_SECONDS,
   BINDING_MAX_TTL_SECONDS,

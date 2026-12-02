@@ -16,7 +16,7 @@ describe('Shared connector contract dependency isolation', () => {
 
   it('contains no framework, persistence, Assistant-runtime, predecessor, or integration import', () => {
     const source = readTree(join(root, 'src'));
-    expect(source).not.toMatch(/from\s+['"](?:@nestjs|@prisma|prisma|@internal-ai-assistant\/internal-identity-contract)/i);
+    expect(source).not.toMatch(/from\s+['"](?:@nestjs|@prisma|prisma|@ideaxpress\/internal-identity-contract)/i);
     expect(source).not.toMatch(/(?:apps\/|src\/(?:assistant|connectors|tools)|integrations\/)/i);
   });
 

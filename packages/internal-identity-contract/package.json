@@ -1,5 +1,5 @@
 {
-  "name": "@internal-ai-assistant/internal-identity-contract",
+  "name": "@ideaxpress/internal-identity-contract",
   "version": "0.1.0",
   "private": true,
   "main": "./dist/index.js",

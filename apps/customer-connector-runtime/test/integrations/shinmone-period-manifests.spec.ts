@@ -4,7 +4,7 @@ import {
   ManifestResponseExtractor,
   OperationManifestRegistry,
   parseConnectorOperationManifestV1
-} from '@internal-ai-assistant/connector-sdk/testing';
+} from '@ideaxpress/connector-sdk/testing';
 import {
   SHINMONE_MANIFEST_PATH,
   SHINMONE_OPERATION_KEY,

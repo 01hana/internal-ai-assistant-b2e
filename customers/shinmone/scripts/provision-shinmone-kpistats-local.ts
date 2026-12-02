@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { parseConnectorOperationManifestV1 } from '@internal-ai-assistant/connector-runtime-contract';
+import { parseConnectorOperationManifestV1 } from '@ideaxpress/connector-runtime-contract';
 import { parseCustomerCapabilityPackV1 } from '../../../src/capabilities/capability-pack.parser';
 import { Prisma, type PrismaClient } from '../../../src/generated/prisma/client';
 import { RiskLevel, ToolOperation } from '../../../src/generated/prisma/enums';

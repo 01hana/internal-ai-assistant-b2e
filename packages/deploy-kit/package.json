@@ -1,5 +1,5 @@
 {
-  "name": "@internal-ai-assistant/deploy-kit",
+  "name": "@ideaxpress/deploy-kit",
   "version": "1.0.0-alpha.0",
   "description": "Deployment scripts, compose files and provisioning for one self-contained AI Assistant customer deployment.",
   "private": true,

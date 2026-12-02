@@ -1,4 +1,4 @@
-import type { ClosedJsonSchemaV1 } from '@internal-ai-assistant/connector-runtime-contract';
+import type { ClosedJsonSchemaV1 } from '@ideaxpress/connector-runtime-contract';
 
 export function schemaAtJsonPointer(schema: ClosedJsonSchemaV1, pointer: string): ClosedJsonSchemaV1 | undefined {
   let current: ClosedJsonSchemaV1 | undefined = schema;

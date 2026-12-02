@@ -1,5 +1,5 @@
 import { DynamicModule, Module } from '@nestjs/common';
-import type { ConnectorInvocationRequestV1, ConnectorInvocationResponseV1 } from '@internal-ai-assistant/connector-runtime-contract';
+import type { ConnectorInvocationRequestV1, ConnectorInvocationResponseV1 } from '@ideaxpress/connector-runtime-contract';
 import { ConnectorDeploymentRegistry } from './connector-deployment.registry';
 import { ConnectorNetworkPolicy, type CentralDnsResolver } from './connector-network-policy';
 import { ConnectorServiceAuthSigner } from './connector-service-auth.signer';

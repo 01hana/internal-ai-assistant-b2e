@@ -1,4 +1,4 @@
-import { parseConnectorInvocationRequestV1, parseConnectorOperationManifestV1 } from '@internal-ai-assistant/connector-runtime-contract';
+import { parseConnectorInvocationRequestV1, parseConnectorOperationManifestV1 } from '@ideaxpress/connector-runtime-contract';
 import { OperationManifestRegistry } from '../../src/manifest/operation-manifest.registry';
 import { BoundedJsonResponse } from '../../src/upstream/bounded-json-response';
 import { ManifestResponseExtractor } from '../../src/upstream/response-extractor';

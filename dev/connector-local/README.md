@@ -47,7 +47,7 @@ node dev/connector-local/generate-local-authority.mjs
 ```
 
 `build-integration.mjs` compiles the customer repo's `connector/src` into `.local-state/connector-local/integration`
-with its read-only manifests and `package.json`, and links `@internal-ai-assistant/connector-sdk` to this
+with its read-only manifests and `package.json`, and links `@ideaxpress/connector-sdk` to this
 repository's Runtime build, like the Connector Runtime base image.
 
 `generate-local-authority.mjs` writes `.local-secrets/connector-local/{runtime,backend,bridge}.env` from the deploy

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-export const CONNECTOR_SDK_PACKAGE_NAME = '@internal-ai-assistant/connector-sdk';
+export const CONNECTOR_SDK_PACKAGE_NAME = '@ideaxpress/connector-sdk';
 
 /** Version of the installed SDK, read from its own package.json (same answer from `src/` and `dist/src/`). */
 export function connectorSdkVersion(start: string = __dirname): string {

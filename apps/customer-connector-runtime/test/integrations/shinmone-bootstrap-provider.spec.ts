@@ -1,5 +1,5 @@
-import { executionScopedCredentialMaterial, type ConnectorBindingTrustedContextV1 } from '@internal-ai-assistant/connector-sdk';
-import { parseConnectorBindingBootstrapRequestV1 } from '@internal-ai-assistant/connector-sdk/testing';
+import { executionScopedCredentialMaterial, type ConnectorBindingTrustedContextV1 } from '@ideaxpress/connector-sdk';
+import { parseConnectorBindingBootstrapRequestV1 } from '@ideaxpress/connector-sdk/testing';
 import {
   SHINMONE_BOOTSTRAP_PROVIDER_KEY,
   SHINMONE_BOOTSTRAP_PROFILE_KEY,

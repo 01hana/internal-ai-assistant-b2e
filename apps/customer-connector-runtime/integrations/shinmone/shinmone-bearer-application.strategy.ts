@@ -4,7 +4,7 @@ import {
   type CredentialApplicationStrategy,
   type ExecutionScopedCredentialMaterial,
   type MappedReadRequest
-} from '@internal-ai-assistant/connector-sdk';
+} from '@ideaxpress/connector-sdk';
 import { SHINMONE_BEARER_STRATEGY_KEY, SHINMONE_CREDENTIAL_KIND } from './shinmone.constants';
 
 export class ShinmoneBearerApplicationStrategy implements CredentialApplicationStrategy {

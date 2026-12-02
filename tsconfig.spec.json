@@ -3,8 +3,8 @@
   "compilerOptions": {
     "types": ["jest", "node"],
     "paths": {
-      "@internal-ai-assistant/connector-sdk": ["./apps/customer-connector-runtime/src/sdk/index.ts"],
-      "@internal-ai-assistant/connector-sdk/testing": ["./apps/customer-connector-runtime/src/sdk/testing.ts"],
+      "@ideaxpress/connector-sdk": ["./apps/customer-connector-runtime/src/sdk/index.ts"],
+      "@ideaxpress/connector-sdk/testing": ["./apps/customer-connector-runtime/src/sdk/testing.ts"],
       "@nestjs/common": ["./node_modules/@nestjs/common"],
       "@nestjs/core": ["./node_modules/@nestjs/core"],
       "@nestjs/platform-express": ["./node_modules/@nestjs/platform-express"]

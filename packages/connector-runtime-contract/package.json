@@ -1,5 +1,5 @@
 {
-  "name": "@internal-ai-assistant/connector-runtime-contract",
+  "name": "@ideaxpress/connector-runtime-contract",
   "version": "0.1.0",
   "private": true,
   "main": "./dist/index.js",

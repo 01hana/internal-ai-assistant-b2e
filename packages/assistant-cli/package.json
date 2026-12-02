@@ -1,5 +1,5 @@
 {
-  "name": "@internal-ai-assistant/assistant-cli",
+  "name": "@ideaxpress/assistant-cli",
   "version": "1.0.0-alpha.0",
   "description": "Offline validation of a customer repo's AI Assistant configuration, using the Core's own parsers and rules.",
   "private": true,
@@ -28,7 +28,7 @@
     "typecheck": "node ../../node_modules/typescript/bin/tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@internal-ai-assistant/connector-runtime-contract": "^0.1.0",
+    "@ideaxpress/connector-runtime-contract": "^0.1.0",
     "ajv": "^8.18.0"
   },
   "engines": {

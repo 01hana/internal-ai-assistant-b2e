@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import sdkTesting from '@internal-ai-assistant/connector-sdk/testing';
+import sdkTesting from '@ideaxpress/connector-sdk/testing';
 import integrationModule from '../dist/index.js';
 
 // Runs against the compiled integration (`npm run build`) and the installed connector-sdk package.

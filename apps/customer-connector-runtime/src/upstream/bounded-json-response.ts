@@ -1,4 +1,4 @@
-import { CONNECTOR_LIMITS_V1, type ConnectorErrorCode } from '@internal-ai-assistant/connector-runtime-contract';
+import { CONNECTOR_LIMITS_V1, type ConnectorErrorCode } from '@ideaxpress/connector-runtime-contract';
 import { validateClosedJsonSchema } from '../manifest/closed-json-schema.validator';
 import type { PreparedManifestOperation } from '../manifest/operation-manifest.registry';
 import { resolveJsonPointerCorridor, schemaAtJsonPointer, valueAtJsonPointer } from '../manifest/json-pointer';

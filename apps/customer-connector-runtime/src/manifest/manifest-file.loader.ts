@@ -3,7 +3,7 @@ import { isAbsolute } from 'node:path';
 import {
   parseConnectorOperationManifestV1,
   type ConnectorOperationManifestV1
-} from '@internal-ai-assistant/connector-runtime-contract';
+} from '@ideaxpress/connector-runtime-contract';
 
 export type ManifestLoadResult =
   | Readonly<{ ok: true; value: readonly ConnectorOperationManifestV1[] }>

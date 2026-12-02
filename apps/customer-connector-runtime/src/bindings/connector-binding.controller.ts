@@ -1,6 +1,6 @@
 import { Controller, Post, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { CONNECTOR_BINDING_MAX_REQUEST_BYTES } from '@internal-ai-assistant/connector-runtime-contract';
+import { CONNECTOR_BINDING_MAX_REQUEST_BYTES } from '@ideaxpress/connector-runtime-contract';
 import { ConnectorBindingRequestService } from './connector-binding-request.service';
 import { LocalConnectorDiagnostics } from '../diagnostics/local-connector-diagnostics';
 

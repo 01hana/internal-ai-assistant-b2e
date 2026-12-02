@@ -3,7 +3,7 @@ import {
   BoundedJsonResponse,
   OperationManifestRegistry,
   parseConnectorOperationManifestV1
-} from '@internal-ai-assistant/connector-sdk/testing';
+} from '@ideaxpress/connector-sdk/testing';
 import { SHINMONE_MANIFEST_PATH, SHINMONE_OPERATION_KEY } from '../../integrations/shinmone';
 
 const parsed = parseConnectorOperationManifestV1(JSON.parse(readFileSync(SHINMONE_MANIFEST_PATH, 'utf8')));

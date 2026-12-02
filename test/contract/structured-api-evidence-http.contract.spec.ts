@@ -8,7 +8,7 @@ import { OpenAiProvider, type OpenAiResponsesClient } from '../../src/llm/openai
 import type { GenerateAnswerInput } from '../../src/llm/llm-provider.interface';
 import type { DataAdapter, DataAdapterCompatibilityInput, DataAdapterExecuteInput } from '../../src/connectors/data-adapter.interface';
 import type { ConnectorExecuteResult, ConnectorToolDefinition, DependencyStatus } from '../../src/connectors/connector-adapter.interface';
-import { parseConnectorInvocationRequestV1, parseConnectorOperationManifestV1 } from '@internal-ai-assistant/connector-runtime-contract';
+import { parseConnectorInvocationRequestV1, parseConnectorOperationManifestV1 } from '@ideaxpress/connector-runtime-contract';
 import { OperationManifestRegistry } from '../../apps/customer-connector-runtime/src/manifest/operation-manifest.registry';
 import { BoundedJsonResponse } from '../../apps/customer-connector-runtime/src/upstream/bounded-json-response';
 import { ManifestResponseExtractor } from '../../apps/customer-connector-runtime/src/upstream/response-extractor';

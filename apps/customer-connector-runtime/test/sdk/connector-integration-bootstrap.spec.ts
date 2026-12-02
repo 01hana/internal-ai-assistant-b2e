@@ -9,8 +9,8 @@ import {
   loadConnectorIntegration,
   type ConnectorIntegrationErrorCode,
   type ConnectorIntegrationModule
-} from '@internal-ai-assistant/connector-sdk';
-import { RuntimeReadinessService, validRuntimeEnvironment } from '@internal-ai-assistant/connector-sdk/testing';
+} from '@ideaxpress/connector-sdk';
+import { RuntimeReadinessService, validRuntimeEnvironment } from '@ideaxpress/connector-sdk/testing';
 
 const EMPTY_INTEGRATION = {
   bootstrapProviders: [], credentialProviders: [], credentialStrategies: [], credentialProfiles: [], manifestFiles: []

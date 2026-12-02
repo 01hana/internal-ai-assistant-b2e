@@ -36,7 +36,7 @@
 
 | 位置 | 原因 |
 | --- | --- |
-| `apps/customer-connector-runtime/integrations/shinmone/` | Connector 程式與 manifest，只依賴 `@internal-ai-assistant/connector-sdk`；`integrations/shinmone/Dockerfile` 以 Connector 基底映像加上本 integration 建置新模映像（暫時，Feature 017 搬到新模 repo） |
+| `apps/customer-connector-runtime/integrations/shinmone/` | Connector 程式與 manifest，只依賴 `@ideaxpress/connector-sdk`；`integrations/shinmone/Dockerfile` 以 Connector 基底映像加上本 integration 建置新模映像（暫時，Feature 017 搬到新模 repo） |
 | `apps/customer-connector-runtime/test/integrations/shinmone-*.spec.ts` | 測試上述 Connector 程式，跟程式一起搬 |
 | `dev/connector-local/`、`dev/local-assistant/` | 本機開發工具 |
 | `scripts/seed.ts` | 本機與測試用的新模 Tool 定義（`work-orders.*`），Feature 017 Phase 3 改為合成客戶；正式環境的 Tool 定義在本目錄 `tools/` |

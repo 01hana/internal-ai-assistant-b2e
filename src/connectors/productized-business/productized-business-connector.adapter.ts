@@ -14,7 +14,7 @@ import type { ProductizedBusinessConnectorTransportService } from './productized
 import {
   CONNECTOR_LIMITS_V1,
   parseConnectorInvocationRequestV1
-} from '@internal-ai-assistant/connector-runtime-contract';
+} from '@ideaxpress/connector-runtime-contract';
 import type { ToolRegistryResolveResult } from '../../tools/tool-registry.types';
 import { performance } from 'node:perf_hooks';
 import {

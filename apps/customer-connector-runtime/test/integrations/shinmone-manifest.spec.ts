@@ -5,7 +5,7 @@ import {
   OperationManifestRegistry,
   parseConnectorInvocationRequestV1,
   parseConnectorOperationManifestV1
-} from '@internal-ai-assistant/connector-sdk/testing';
+} from '@ideaxpress/connector-sdk/testing';
 import {
   SHINMONE_CREDENTIAL_PROFILE_REF,
   SHINMONE_MANIFEST_PATH,

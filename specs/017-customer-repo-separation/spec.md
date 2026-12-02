@@ -32,7 +32,7 @@
 
 **Independent Test**: 在核心 repo 以外的目錄，只安裝已打包的 `connector-sdk`，就能編譯並啟動一個合成客戶的 Connector，且通過 `/ready` 檢查。
 
-1. **Given** 現有新模 integration 用到的 runtime 內部介面（`createCustomerConnectorRuntimeApplication`、`CredentialProvider`、`executionScopedCredentialMaterial`、`BindingRevocationReason`、`CredentialProfileConfiguration`、`MappedReadRequest` 等），**then** 這些介面都由 `@internal-ai-assistant/connector-sdk` 匯出，型別與行為不變。
+1. **Given** 現有新模 integration 用到的 runtime 內部介面（`createCustomerConnectorRuntimeApplication`、`CredentialProvider`、`executionScopedCredentialMaterial`、`BindingRevocationReason`、`CredentialProfileConfiguration`、`MappedReadRequest` 等），**then** 這些介面都由 `@ideaxpress/connector-sdk` 匯出，型別與行為不變。
 2. **Given** 客戶 integration 的程式碼，**when** 它 import Connector Runtime 的 `src/` 路徑，**then** 架構守門測試失敗。
 3. **Given** SDK 的公開介面有不相容的變更，**then** 必須升 major 版本，並寫進 CHANGELOG。
 
@@ -142,7 +142,7 @@
 
 - 每個客戶是一套獨立部署（獨立主機與資料庫），所以 Tool 名稱只需在單一部署內唯一，不加客戶前綴；現有新模 Tool 名稱不改。
 - 核心 repo 目前是個人帳號下的 private repo，先發布到該帳號的 GitHub Packages；轉移到公司 GitHub 後再改位置。
-- 前端 `@ideaxpress/assistant-sdk` 的發布由 `internal-ai-assistant` repo 另外處理，新模前端暫時沿用 vendor 中的 tgz。
+- 前端 `@internal-ai-assistant/assistant-sdk` 的發布由 `internal-ai-assistant` repo 另外處理，新模前端暫時沿用 vendor 中的 tgz。
 - 018 完成前，新模沒有 `assistant dev up` 可用；這段期間的本機驗證以 validate、Connector 測試與 Demo 主機回歸為主。
 
 ## Decisions

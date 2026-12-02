@@ -6,7 +6,7 @@ const PACKAGE_ROOT = join(__dirname, '../..');
 const SDK_CONSUMER_ROOTS = ['integrations', '../../examples'].map((path) => join(PACKAGE_ROOT, path));
 /** Tests of a customer integration (they import it) follow the same rule; generic Runtime tests may use internals. */
 const INTEGRATION_TEST_ROOT = join(PACKAGE_ROOT, 'test/integrations');
-const FORBIDDEN_IMPORT = /from\s+'([^']*\/src\/[^']*|@internal-ai-assistant\/connector-runtime-contract)'|require\('([^']*\/src\/[^']*)'\)/g;
+const FORBIDDEN_IMPORT = /from\s+'([^']*\/src\/[^']*|@ideaxpress\/connector-runtime-contract)'|require\('([^']*\/src\/[^']*)'\)/g;
 
 describe('Connector SDK boundary', () => {
   it('exposes only the SDK entry and its testing entry', () => {

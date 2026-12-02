@@ -1,4 +1,4 @@
-import { CANONICAL_INTERNAL_IDENTITY_CLAIM_NAMES } from '@internal-ai-assistant/internal-identity-contract';
+import { CANONICAL_INTERNAL_IDENTITY_CLAIM_NAMES } from '@ideaxpress/internal-identity-contract';
 import { CanonicalIdentityContext } from './identity-context.types';
 import { IdentityContextException } from './identity.errors';
 

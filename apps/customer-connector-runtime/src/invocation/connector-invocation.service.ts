@@ -1,7 +1,7 @@
 import {
   parseConnectorInvocationRequestV1, parseConnectorInvocationResponseV1,
   type ConnectorErrorCode, type ConnectorInvocationRequestV1, type ConnectorInvocationResponseV1
-} from '@internal-ai-assistant/connector-runtime-contract';
+} from '@ideaxpress/connector-runtime-contract';
 import type { ConnectorBindingService } from '../bindings/connector-binding.service';
 import type { CredentialExecutionBoundary } from '../credentials/credential-execution.boundary';
 import type { OperationManifestRegistry } from '../manifest/operation-manifest.registry';

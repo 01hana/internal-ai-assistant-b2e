@@ -1,7 +1,7 @@
 // Session ownership persistence for fixed-period dashboard Tools on synthetic data (origin: design appendix A).
 import type { INestApplication } from '@nestjs/common';
 import request = require('supertest');
-import { parseConnectorInvocationRequestV1, parseConnectorOperationManifestV1 } from '@internal-ai-assistant/connector-runtime-contract';
+import { parseConnectorInvocationRequestV1, parseConnectorOperationManifestV1 } from '@ideaxpress/connector-runtime-contract';
 import { OperationManifestRegistry } from '../../apps/customer-connector-runtime/src/manifest/operation-manifest.registry';
 import { BoundedJsonResponse } from '../../apps/customer-connector-runtime/src/upstream/bounded-json-response';
 import { ManifestResponseExtractor } from '../../apps/customer-connector-runtime/src/upstream/response-extractor';

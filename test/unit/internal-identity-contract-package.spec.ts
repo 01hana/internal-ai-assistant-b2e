@@ -15,7 +15,7 @@ describe('internal identity contract package boundary', () => {
       exports?: Record<string, unknown>;
     };
     expect(manifest).toMatchObject({
-      name: '@internal-ai-assistant/internal-identity-contract',
+      name: '@ideaxpress/internal-identity-contract',
       private: true
     });
     expect(manifest.exports?.['.']).toBeDefined();

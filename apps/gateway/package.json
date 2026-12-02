@@ -1,5 +1,5 @@
 {
-  "name": "@internal-ai-assistant/gateway",
+  "name": "@ideaxpress/gateway",
   "version": "0.0.0",
   "private": true,
   "scripts": {
@@ -11,7 +11,7 @@
     "signing:bootstrap:local": "node dist/commands/local-signing-bootstrap.js"
   },
   "dependencies": {
-    "@internal-ai-assistant/internal-identity-contract": "file:../../packages/internal-identity-contract",
+    "@ideaxpress/internal-identity-contract": "file:../../packages/internal-identity-contract",
     "@nestjs/common": "^11.1.26",
     "@nestjs/core": "^11.1.26",
     "@nestjs/platform-express": "^11.1.26",

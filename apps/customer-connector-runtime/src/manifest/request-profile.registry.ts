@@ -4,7 +4,7 @@ import type {
   ConnectorOperationManifestEntryV1,
   FixedJsonBodyEntryV1,
   FixedQueryEntryV1
-} from '@internal-ai-assistant/connector-runtime-contract';
+} from '@ideaxpress/connector-runtime-contract';
 
 export type MappedReadRequest =
   | Readonly<{ profile: 'GET_QUERY_V1'; path: string; query: readonly FixedQueryEntryV1[] }>

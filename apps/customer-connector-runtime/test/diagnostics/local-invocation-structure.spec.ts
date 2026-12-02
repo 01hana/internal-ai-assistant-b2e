@@ -1,4 +1,4 @@
-import { parseConnectorOperationManifestV1 } from '@internal-ai-assistant/connector-runtime-contract';
+import { parseConnectorOperationManifestV1 } from '@ideaxpress/connector-runtime-contract';
 import { LocalConnectorDiagnostics, type RuntimeDiagnosticEvent } from '../../src/diagnostics/local-connector-diagnostics';
 import { OperationManifestRegistry } from '../../src/manifest/operation-manifest.registry';
 import { BoundedJsonResponse } from '../../src/upstream/bounded-json-response';

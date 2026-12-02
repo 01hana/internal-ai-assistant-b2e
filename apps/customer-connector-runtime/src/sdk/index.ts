@@ -1,13 +1,13 @@
 /**
- * Public API of the Connector Runtime for customer integrations (`@internal-ai-assistant/connector-sdk`).
- * Customer code must import only from this entry or `@internal-ai-assistant/connector-sdk/testing`.
+ * Public API of the Connector Runtime for customer integrations (`@ideaxpress/connector-sdk`).
+ * Customer code must import only from this entry or `@ideaxpress/connector-sdk/testing`.
  */
 export type {
   BindingBootstrapProfileContract,
   ConnectorBindingTrustedContextV1,
   ExecutionScopedCredentialMaterial,
   ValidatedProviderPayload
-} from '@internal-ai-assistant/connector-runtime-contract';
+} from '@ideaxpress/connector-runtime-contract';
 export {
   opaqueCredentialHandle,
   type BindingBootstrapProvider,

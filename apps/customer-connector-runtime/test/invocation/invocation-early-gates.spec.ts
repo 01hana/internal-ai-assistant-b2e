@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events';
 import { SignJWT } from 'jose';
 import { ConnectorBindingService } from '../../src/bindings/connector-binding.service';
 import { InMemoryConnectorBindingStore } from '../../src/bindings/in-memory-connector-binding.store';
-import type { ConnectorBindingTrustedContextV1 } from '@internal-ai-assistant/connector-runtime-contract';
+import type { ConnectorBindingTrustedContextV1 } from '@ideaxpress/connector-runtime-contract';
 import { CredentialExecutionBoundary } from '../../src/credentials/credential-execution.boundary';
 import { CredentialProfileRegistry } from '../../src/credentials/credential-profile.registry';
 import { ConnectorInvocationService } from '../../src/invocation/connector-invocation.service';

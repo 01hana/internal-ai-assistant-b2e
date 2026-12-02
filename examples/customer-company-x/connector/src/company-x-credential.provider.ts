@@ -10,7 +10,7 @@ import {
   type CredentialProvider,
   type OpaqueCredentialHandle,
   type ValidatedProviderPayload
-} from '@internal-ai-assistant/connector-sdk';
+} from '@ideaxpress/connector-sdk';
 import { BOOTSTRAP_PROFILE_KEY, BOOTSTRAP_PROVIDER_KEY, CREDENTIAL_KIND } from './company-x.constants';
 
 /** What the Identity Bridge sends when a signed-in user's session is bound to this Connector. */

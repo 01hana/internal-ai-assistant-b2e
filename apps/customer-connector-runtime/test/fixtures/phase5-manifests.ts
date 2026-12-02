@@ -3,7 +3,7 @@ import {
   parseConnectorOperationManifestV1,
   type BoundedOperationArguments,
   type ConnectorOperationManifestV1
-} from '@internal-ai-assistant/connector-runtime-contract';
+} from '@ideaxpress/connector-runtime-contract';
 
 export const PHASE5_LIMITS = Object.freeze({
   maxRequestBytes: 4_096, maxResponseBytes: 262_144, maxDepth: 8,

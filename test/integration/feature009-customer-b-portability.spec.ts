@@ -10,7 +10,7 @@ import type {
   ConnectorBindingTrustedContextV1,
   ExecutionScopedCredentialMaterial,
   ValidatedProviderPayload
-} from '@internal-ai-assistant/connector-runtime-contract';
+} from '@ideaxpress/connector-runtime-contract';
 import { CustomerConnectorRuntimeModule } from '../../apps/customer-connector-runtime/src/customer-connector-runtime.module';
 import {
   opaqueCredentialHandle,

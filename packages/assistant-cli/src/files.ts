@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
-import { parseConnectorOperationManifestV1, type ConnectorOperationManifestV1 } from '@internal-ai-assistant/connector-runtime-contract';
+import { parseConnectorOperationManifestV1, type ConnectorOperationManifestV1 } from '@ideaxpress/connector-runtime-contract';
 import { OperationManifestRegistry } from '../../../apps/customer-connector-runtime/src/manifest/operation-manifest.registry';
 import { parseAssistantExperiencePayload } from '../../../src/assistant-experience/assistant-experience.parser';
 import type { AssistantExperiencePayloadV1 } from '../../../src/assistant-experience/assistant-experience.types';

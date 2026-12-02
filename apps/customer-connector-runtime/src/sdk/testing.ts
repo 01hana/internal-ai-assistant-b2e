@@ -1,12 +1,12 @@
 /**
- * Test helpers for customer integrations (`@internal-ai-assistant/connector-sdk/testing`).
+ * Test helpers for customer integrations (`@ideaxpress/connector-sdk/testing`).
  * These are the Runtime components integration tests inspect; production code must not import this entry.
  */
 export {
   parseConnectorBindingBootstrapRequestV1,
   parseConnectorInvocationRequestV1,
   parseConnectorOperationManifestV1
-} from '@internal-ai-assistant/connector-runtime-contract';
+} from '@ideaxpress/connector-runtime-contract';
 export { BindingBootstrapProviderRegistry } from '../bindings/binding-bootstrap-provider.registry';
 export { CredentialProfileRegistry } from '../credentials/credential-profile.registry';
 export { RuntimeReadinessService } from '../health/readiness.service';

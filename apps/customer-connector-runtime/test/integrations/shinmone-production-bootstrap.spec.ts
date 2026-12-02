@@ -1,11 +1,11 @@
-import { createConnectorRuntimeFromIntegration } from '@internal-ai-assistant/connector-sdk';
+import { createConnectorRuntimeFromIntegration } from '@ideaxpress/connector-sdk';
 import {
   BindingBootstrapProviderRegistry,
   CredentialProfileRegistry,
   OperationManifestRegistry,
   RuntimeReadinessService,
   validRuntimeEnvironment
-} from '@internal-ai-assistant/connector-sdk/testing';
+} from '@ideaxpress/connector-sdk/testing';
 import * as shinmoneIntegration from '../../integrations/shinmone';
 import { createShinmoneRuntimeIntegration, SHINMONE_BOOTSTRAP_PROFILE_KEY,
   SHINMONE_BOOTSTRAP_PROVIDER_KEY, SHINMONE_CREDENTIAL_PROFILE_REF } from '../../integrations/shinmone';

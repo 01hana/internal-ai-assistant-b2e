@@ -1,6 +1,6 @@
 import { Controller, Post, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { CONNECTOR_INVOCATION_MAX_REQUEST_BYTES } from '@internal-ai-assistant/connector-runtime-contract';
+import { CONNECTOR_INVOCATION_MAX_REQUEST_BYTES } from '@ideaxpress/connector-runtime-contract';
 import { ConnectorInvocationService } from './connector-invocation.service';
 import { readBoundedInvocationBody } from './invocation-body.reader';
 import { InvocationMonotonicClock } from './invocation-deadline';

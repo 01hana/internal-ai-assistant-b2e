@@ -4,7 +4,7 @@ import {
   type CredentialApplicationStrategy,
   type ExecutionScopedCredentialMaterial,
   type MappedReadRequest
-} from '@internal-ai-assistant/connector-sdk';
+} from '@ideaxpress/connector-sdk';
 import { API_KEY_STRATEGY_KEY, CREDENTIAL_KIND } from './company-x.constants';
 
 /** Sends the bound credential to the Company X ERP API in the `X-Api-Key` header. */

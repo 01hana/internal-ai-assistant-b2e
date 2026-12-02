@@ -1,4 +1,4 @@
-import type { ConnectorIntegration } from '@internal-ai-assistant/connector-sdk';
+import type { ConnectorIntegration } from '@ideaxpress/connector-sdk';
 import { CompanyXApiKeyStrategy } from './company-x-api-key.strategy';
 import { CompanyXCredentialProvider } from './company-x-credential.provider';
 import { API_KEY_STRATEGY_KEY, BOOTSTRAP_PROVIDER_KEY, CREDENTIAL_KIND, CREDENTIAL_PROFILE_REF, MANIFEST_FILES } from './company-x.constants';

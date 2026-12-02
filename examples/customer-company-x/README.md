@@ -9,7 +9,7 @@
 | `provision/<environment>.json` | provisioning bundle：Customer、Integration、HostApp 與 Tool 政策 |
 | `deploy/<environment>/deploy-profile.json` | 該環境的部署值：Connector、credential profile、upstream、Active Pack 與體驗設定 |
 | `capability-packs/`、`query-scope/`、`assistant-experience/` | Capability Pack、公司範圍詞彙、開場與 Quick Reply |
-| `connector/` | Connector integration：只依賴 `@internal-ai-assistant/connector-sdk` |
+| `connector/` | Connector integration：只依賴 `@ideaxpress/connector-sdk` |
 
 ## 檢查設定
 

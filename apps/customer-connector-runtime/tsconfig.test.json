@@ -5,9 +5,9 @@
     "rootDir": ".",
     "types": ["jest", "node"],
     "paths": {
-      "@internal-ai-assistant/connector-runtime-contract": ["../../packages/connector-runtime-contract/dist/index.d.ts"],
-      "@internal-ai-assistant/connector-sdk": ["src/sdk/index.ts"],
-      "@internal-ai-assistant/connector-sdk/testing": ["src/sdk/testing.ts"]
+      "@ideaxpress/connector-runtime-contract": ["../../packages/connector-runtime-contract/dist/index.d.ts"],
+      "@ideaxpress/connector-sdk": ["src/sdk/index.ts"],
+      "@ideaxpress/connector-sdk/testing": ["src/sdk/testing.ts"]
     }
   },
   "include": ["src/**/*.ts", "integrations/**/*.ts", "test/**/*.ts"]

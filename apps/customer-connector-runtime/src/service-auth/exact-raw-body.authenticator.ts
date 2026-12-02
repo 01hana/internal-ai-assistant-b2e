@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { CONNECTOR_LIMITS_V1, type ConnectorErrorCode } from '@internal-ai-assistant/connector-runtime-contract';
+import { CONNECTOR_LIMITS_V1, type ConnectorErrorCode } from '@ideaxpress/connector-runtime-contract';
 import type { RuntimeProfileKind } from '../config/runtime-configuration';
 import type { SafeConnectorTelemetry } from '../observability/safe-connector.telemetry';
 import type { ReplayProtectionService } from '../replay/replay-protection.service';

@@ -3,7 +3,7 @@ import type {
   ClosedJsonSchemaV1,
   ConnectorOperationManifestEntryV1,
   ConnectorOperationManifestV1
-} from '@internal-ai-assistant/connector-runtime-contract';
+} from '@ideaxpress/connector-runtime-contract';
 import { RequestProfileRegistry, type MappedReadRequest } from './request-profile.registry';
 import { validateClosedJsonSchema } from './closed-json-schema.validator';
 import { jsonPointerSegments, schemaAtJsonPointer } from './json-pointer';

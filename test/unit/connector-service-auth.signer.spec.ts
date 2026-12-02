@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { decodeJwt, decodeProtectedHeader, exportJWK, importJWK, jwtVerify } from 'jose';
-import { parseConnectorInvocationRequestV1 } from '@internal-ai-assistant/connector-runtime-contract';
+import { parseConnectorInvocationRequestV1 } from '@ideaxpress/connector-runtime-contract';
 import { ConnectorDeploymentRegistry } from '../../src/connectors/productized-business/connector-deployment.registry';
 import { ConnectorServiceAuthSigner } from '../../src/connectors/productized-business/connector-service-auth.signer';
 

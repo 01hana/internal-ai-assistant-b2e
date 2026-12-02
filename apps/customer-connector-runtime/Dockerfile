@@ -27,8 +27,8 @@ COPY --from=build --chown=node:node /repo/packages/connector-runtime-contract/di
 COPY --from=build --chown=node:node /repo/apps/customer-connector-runtime/package.json ./apps/customer-connector-runtime/package.json
 COPY --from=build --chown=node:node /repo/apps/customer-connector-runtime/dist ./apps/customer-connector-runtime/dist
 # Customer images add their integration at /app/integration; it resolves the SDK through this link.
-RUN mkdir -p /app/node_modules/@internal-ai-assistant \
-    && ln -s /repo/apps/customer-connector-runtime /app/node_modules/@internal-ai-assistant/connector-sdk
+RUN mkdir -p /app/node_modules/@ideaxpress \
+    && ln -s /repo/apps/customer-connector-runtime /app/node_modules/@ideaxpress/connector-sdk
 WORKDIR /repo/apps/customer-connector-runtime
 USER node
 EXPOSE 3100

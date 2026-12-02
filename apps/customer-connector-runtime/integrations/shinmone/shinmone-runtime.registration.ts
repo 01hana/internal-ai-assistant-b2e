@@ -1,4 +1,4 @@
-import type { ConnectorIntegration, CredentialProfileConfiguration } from '@internal-ai-assistant/connector-sdk';
+import type { ConnectorIntegration, CredentialProfileConfiguration } from '@ideaxpress/connector-sdk';
 import { ShinmoneBearerApplicationStrategy } from './shinmone-bearer-application.strategy';
 import {
   SHINMONE_BOOTSTRAP_PROVIDER_KEY,

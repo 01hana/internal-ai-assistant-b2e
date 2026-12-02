@@ -11,7 +11,7 @@ import {
   type CredentialProvider,
   type OpaqueCredentialHandle,
   type ValidatedProviderPayload
-} from '@internal-ai-assistant/connector-sdk';
+} from '@ideaxpress/connector-sdk';
 import { SHINMONE_BOOTSTRAP_PROFILE_KEY, SHINMONE_BOOTSTRAP_PROVIDER_KEY, SHINMONE_CREDENTIAL_KIND } from './shinmone.constants';
 
 interface ShinmoneBootstrapPayload {

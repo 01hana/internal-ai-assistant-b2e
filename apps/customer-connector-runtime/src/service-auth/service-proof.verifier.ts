@@ -3,7 +3,7 @@ import {
   parseBindingBootstrapServiceProofV1,
   parseCentralInvocationServiceProofV1,
   type ConnectorErrorCode
-} from '@internal-ai-assistant/connector-runtime-contract';
+} from '@ideaxpress/connector-runtime-contract';
 import type { RuntimeProfileKind, RuntimeServiceProfileConfiguration } from '../config/runtime-configuration';
 import { RuntimeServiceProfileRegistry } from './service-profile.registry';
 
