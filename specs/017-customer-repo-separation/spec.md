@@ -81,7 +81,7 @@
 
 ### User Story 6 — 新模搬到獨立 repo（Priority: P1）
 
-身為產品開發者，我把新模的所有客戶資料搬到 `assistant-customer-shinmone` repo，核心 repo 不再含有新模。
+身為產品開發者，我把新模的所有客戶資料搬到新模後端 repo 的 `assistant/` 資料夾（`idx-shinmone-scm-backend/assistant/`，下稱「新模 repo」），核心 repo 不再含有新模。
 
 **Independent Test**: 核心 repo 執行「無客戶殘留」守門測試通過；新模 repo 用已發布的產物完成 validate、Connector 測試、映像建置；以新映像部署到 Demo 主機後，回歸題組的結果與搬遷前一致。
 
@@ -149,5 +149,7 @@
 
 - 2026-11-30：採用「每個客戶一個獨立 repo」（做法 B）；發布到 GitHub Packages；串接工程師的本機環境目標是完整環境（018）；先搬新模，以真實客戶驗證這個模式。
 - 2026-11-30：Tool 名稱不加客戶前綴；018 前新模沒有 `dev up`（皆已確認）。
+- 2026-12-02：公司自行維護的系統，客戶設定放在該系統既有 repo 的 `assistant/` 子資料夾（新模：`idx-shinmone-scm-backend/assistant/`），不另開 repo；外部客戶仍用獨立的客戶 repo，兩者結構相同。新模後端 repo 的變更由使用者自行 commit。
+- 2026-12-02：先發布 `1.0.0-rc.1`，以它完成新模 Demo 切換與回歸比對後，再發正式版 `1.0.0`。
 - 2026-12-02：發布位置改為公司 GitHub 組織 Ideaxpress，npm scope 由 `@internal-ai-assistant` 改為 `@ideaxpress`（GitHub Packages 的 scope 必須等於擁有者）；外部客戶以唯讀帳號或交付檔案（tarball、映像 tar）取得。
 - 2026-11-30：IDX（IdeaXpress 宿主平台）的身份與權限投影屬於核心，不隨新模搬出；新模的 IDX credential provider 先留在新模 repo，出現第二個 IDX 客戶時再評估是否提升為共用套件。

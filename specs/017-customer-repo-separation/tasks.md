@@ -133,15 +133,16 @@ T022 Gate 4（使用者於 Mac，2026-12-02，說明見 `gates/gate-4.md`）：
 - `release.mjs prepare 1.0.0-rc.1` → commit `chore(release): 1.0.0-rc.1` → `publish --dry-run`（四個 linux/amd64 映像、五個 tarball）→ `publish`：四個映像推送到 `ghcr.io/ideaxpress`，五個套件以 dist-tag `next` 發布到 `npm.pkg.github.com`，tag `v1.0.0-rc.1` 已推送。
 - 在沒有核心原始碼的目錄：從 registry 安裝五個套件，`assistant validate` 通過範例（七類設定檔各 1）；範例 Connector 以已發布的 SDK 安裝、建置、測試 4/4，以 `ghcr.io/ideaxpress/assistant-connector-runtime:1.0.0-rc.1` 為基底建置映像並啟動，`/ready` 為 `productionReady: true`；`assistant-export-images` 拉取產品映像並匯出 `assistant-backend-1.0.0-rc.1.tar` 與 `.sha256`。
 
-## Phase 5 — 新模 repo 與 Demo 切換
+## Phase 5 — 新模設定搬遷與 Demo 切換
 
-- [ ] T023 使用者在 GitHub 建立 private repo `assistant-customer-shinmone`。依 design D1 搬入內容；connector 與其測試只依賴 `1.0.0` 的 SDK；把 D11 中「新模 repo」的項目寫成資料測試與 connector 測試；npm scripts 執行 validate、test、映像建置；README 註明過渡期的驗證方式。
+- [ ] T023 在 `idx-shinmone-scm-backend` 建立 `assistant/`（design D1；該 repo 的變更由使用者自行 commit，Claude 不 stage、不寫 commit message）。搬入 `customers/shinmone/` 的設定與新模 Connector；connector 與其測試只依賴 `1.0.0-rc.1` 的 SDK；把 D11 中「新模 repo」的項目寫成資料測試與 connector 測試；npm scripts 執行 validate、test、映像建置；README 註明過渡期的驗證方式。
 - [ ] T024 Demo 主機切換（使用者執行）：
   1. 記錄搬遷前的回歸題組結果：KPIStats today／thisWeek／thisMonth、追問、跨公司拒絕、權限不足、比較兩期間拒絕；
-  2. 以新模 repo 與 deploy-kit 產生交付目錄；compose override 保留原本的 project 名稱與 volume（沿用現有資料庫與資料）；
+  2. 以新模 repo 與 deploy-kit 產生交付目錄與映像 tar（`export-images 1.0.0-rc.1`）；compose override 保留原本的 project 名稱與 volume（沿用現有資料庫與資料）；
   3. provisioning `check` 必須回報無變更；
-  4. rollout 切換映像，重跑題組，比對回答、拒答原因與 audit 事件類型；
+  4. `deploy.sh upgrade` 切換到 `1.0.0-rc.1`，重跑題組，比對回答、拒答原因與 audit 事件類型；
   5. 結果不一致時以舊映像 tar rollout 回復。
 - [ ] T025 從核心 repo 移除 `customers/shinmone/`、`apps/customer-connector-runtime/integrations/`、新模 connector 測試、`deploy/demo/`、T003 暫留的新模 Dockerfile；新增 `test/architecture/no-customer-residue.spec.ts` 與 `customer-denylist.json`（design D12）；既有守門測試改寫為通用版。
 - [ ] T026 文件：`AGENTS.md`（移除 `customers/` 放置規則與例外清單）、`docs/customer-onboarding/`（改為客戶 repo 結構）、`docs/architecture/final-monorepo-architecture-acceptance.md` 的新模段落標記為歷史紀錄。
 - [ ] T027 **Gate 5**（使用者於 Mac）：核心全套測試與守門測試；新模 repo 的 validate、測試、映像建置；逐項確認 SC-001～SC-005。`FEATURE017_GATE_5=`
+- [ ] T028 發布正式版 `1.0.0`（`release.mjs prepare`／`publish`）；新模 repo 改鎖 `1.0.0`，Demo 以 `deploy.sh upgrade` 升級並重跑回歸題組；依實際步驟更新部署手冊（專案文件 `runbooks/deploy-192.168.10.110.md` 第 8.1 節）。

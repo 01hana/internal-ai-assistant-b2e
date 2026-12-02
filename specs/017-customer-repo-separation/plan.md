@@ -11,7 +11,7 @@
 - 沿用：NestJS 11、Prisma 7、Jest、Docker buildx（amd64，與現在 `build-images.sh` 相同）。
 - 不新增建置工具：`assistant-cli` 以 `tsc` 一併編譯它用到的核心純函式（design D5，原規劃的 `tsup` 不再需要）。VM 沒有網路，需要安裝或建置映像的步驟由使用者在 Mac 執行。
 - GitHub Packages：使用者以公司組織 Ideaxpress 的成員帳號建立具 `write:packages` 權限的 token，只存在使用者本機（`~/.npmrc`、`docker login`），不進 repo。
-- 新 repo `assistant-customer-shinmone` 由使用者在 GitHub 建立（private）。
+- 新模的客戶設定放在既有的 `idx-shinmone-scm-backend` repo 的 `assistant/` 資料夾（公司組織 Ideaxpress 底下）；該 repo 的變更由使用者自行 commit。
 - 資料庫：沒有 schema 變更，沒有 migration。
 - DB 測試、映像建置、發布、Demo 主機部署都由使用者在 Mac 執行；VM 負責程式、typecheck、lint 與不需要 DB 的測試。
 

@@ -36,7 +36,9 @@
 | `@ideaxpress/deploy-kit` | npm | `packages/deploy-kit`（D6） |
 | JSON Schema | 隨 `assistant-cli` 發布 | Pack、query-scope、assistant-experience、Tool 定義、provisioning bundle、Connector manifest |
 
-**新模 repo `assistant-customer-shinmone`**
+**新模的客戶設定：`idx-shinmone-scm-backend/assistant/`**（下稱「新模 repo」）
+
+客戶設定是一個自成一體的資料夾：公司自行維護的系統放在該系統既有 repo 的 `assistant/` 子資料夾，外部客戶放在獨立的客戶 repo 根目錄，結構相同。下列路徑相對於該資料夾。
 
 ```
 assistant.config.json            鎖定的產品版本、各類設定檔的位置（D5）；各環境的 customerId／integrationId／hostApp 寫在 deploy profile
@@ -172,15 +174,16 @@ test/                            只依賴已發布產物的資料測試（D11�
 
 1. 建立 SDK、基底映像入口、`assistant-cli validate`、deploy-kit、Tool 定義 schema，此時新模仍在核心 repo，並改用這些新介面（證明介面足夠）。
 2. 建立合成客戶與 `examples/customer-company-x`，把核心測試從新模 fixture 改用合成客戶（D11 對照表）。
-3. 發布 `1.0.0`。
-4. 建立新模 repo，搬入 D1 的內容，以 `1.0.0` 完成 validate、Connector 測試、映像建置。
+3. 發布 `1.0.0-rc.1`（已完成，Gate 4）。
+4. 在 `idx-shinmone-scm-backend` 建立 `assistant/`，搬入 D1 的內容，以 `1.0.0-rc.1` 完成 validate、Connector 測試、映像建置。
 5. 部署到 Demo 主機：
    - 先記錄搬遷前的回歸結果（題組：KPIStats today／thisWeek／thisMonth、追問、跨公司拒絕、權限不足、比較兩期間拒絕）；
    - 這是對現有部署的升級（rollout），不是重新安裝：沿用同一台主機、同一個資料庫與既有資料。新模的 compose override 必須保留原本的 compose project 名稱（`shinmone-assistant-demo`）與 volume 名稱，否則 compose 會建立新的空資料庫；`deploy.sh preflight` 加上檢查，project 名稱或 volume 不符時拒絕部署；
    - provisioning `check` 必須回報「無變更」；
    - 以 `deploy.sh` rollout 切換映像，重跑題組並比對回答、拒答原因與 audit 事件類型。
 6. 回歸一致後，從核心 repo 移除新模內容，並啟用守門測試（D12）。
-7. **回復方式**：保留搬遷前的映像 tar。回歸不一致時以 rollout 切回舊映像；資料庫沒有 schema 變更，不需要回復。
+7. **回復方式**：保留搬遷前的映像 tar。回歸不一致時以 rollout 切回舊映像；資料庫沒有 schema 變更（Demo 目前版本之後沒有新增 migration），不需要回復。
+8. 核心移除新模並通過 Gate 5 後，發布正式版 `1.0.0`，新模 repo 改鎖 `1.0.0`，Demo 以同樣流程升級，並依實際步驟更新部署手冊。
 
 ## D11. 測試對照表
 
