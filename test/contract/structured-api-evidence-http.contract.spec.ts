@@ -457,7 +457,7 @@ describe('structured API evidence through HTTP Message, Tool, SSE, and History',
       const requestBody = body as { instructions?: string; input?: string; stream?: boolean; max_output_tokens?: number };
       const stage = requestBody.stream ? 'generation' : 'selection';
       const outboundText = JSON.stringify({ instructions: requestBody.instructions, input: requestBody.input });
-      if (/shinmone|\/APIs\/SCM|Bearer\s|sk-[A-Za-z0-9_-]{20,}|synthetic-(?:row-)?secret|InternalToken/i.test(outboundText) ||
+      if (/Bearer\s|sk-[A-Za-z0-9_-]{20,}|synthetic-(?:row-)?secret|InternalToken/i.test(outboundText) ||
         outboundText.includes(activeCase.example) || !outboundText.includes(activeCase.question)) {
         guardFailure = 'NON_SYNTHETIC_OR_ORACLE_PROMPT';
         throw new Error(guardFailure);

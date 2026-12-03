@@ -2,7 +2,7 @@
 
 ## 交付目錄與客戶設定
 
-deploy-kit 是所有客戶共用的部署工具，不含任何客戶專屬的值。客戶專屬的設定放在客戶 repo（核心 repo 的過渡期為 `customers/<客戶>/`）：
+deploy-kit 是所有客戶共用的部署工具，不含任何客戶專屬的值。客戶專屬的設定放在客戶 repo 的客戶資料夾（範例：`examples/customer-company-x/`）：
 
 | 檔案 | 內容 |
 | --- | --- |
@@ -21,7 +21,7 @@ node packages/deploy-kit/export-images.mjs <version> <connector-image-repository
 在開發機產生交付目錄（輸出目錄必須是空的）：
 
 ```sh
-node packages/deploy-kit/prepare-delivery.mjs --customer customers/<客戶> --environment <環境> --out <目錄> [--images <tar>]
+node packages/deploy-kit/prepare-delivery.mjs --customer <客戶資料夾> --environment <環境> --out <目錄> [--images <tar>]
 ```
 
 交付目錄包含本 kit 的腳本與 compose、`customer/deploy-profile.json`、`provision/`（`provision.mjs`、`bundle.json`、Tool 定義、`assistant-experience.json`）、`packs/`（要上傳到 `DEMO_CAPABILITY_PACK_DIR` 的 Active Pack），以及列出每個檔案 sha256 的 `DELIVERY.json`。把內容放到主機的部署目錄（與 `config/`、`secrets/` 同一層）。

@@ -3,7 +3,7 @@
 // Customer scope of the local Capability Pack (from the generated .local-secrets/connector-local/backend.env),
 // then runs the provisioning CLI with the same environment `npm run local:start` gives the backend.
 // The read-only --check runs first; nothing is written unless it passes.
-//   npm run assistant-experience:local:provision -- --file customers/<customer>/assistant-experience/<version>.json
+//   npm run assistant-experience:local:provision -- --file <customer folder>/assistant-experience/<version>.json
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -19,7 +19,7 @@ const args = process.argv.slice(2);
 const fileIndex = args.indexOf('--file');
 const file = fileIndex >= 0 ? args[fileIndex + 1] : undefined;
 if (!file || !existsSync(resolve(ROOT, file))) {
-  fail('Usage: npm run assistant-experience:local:provision -- --file <customers/<customer>/assistant-experience/<version>.json>');
+  fail('Usage: npm run assistant-experience:local:provision -- --file <customer folder>/assistant-experience/<version>.json');
 }
 if (args.includes('--check')) fail('This command always runs --check before writing; do not pass --check.');
 const passThrough = args.filter((_value, index) => index !== fileIndex && index !== fileIndex + 1);

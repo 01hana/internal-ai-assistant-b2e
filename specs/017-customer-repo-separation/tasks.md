@@ -158,7 +158,8 @@ T024 執行紀錄（使用者於 Demo 主機，2026-12-02，步驟見 `gates/t02
 - 回歸：切換後 `ToolCall` 中 today／weekly／monthly 皆 success；題組結果與切換前一致。「問其他公司」（題組第 6 題與「今天台積電有沒有新增訂單」）切換前後都回答登入公司自己的數字：Demo 未啟用公司範圍規則，屬既有行為（11/11 提問測試指南已記錄），資料由使用者自己的 token 取得，沒有跨公司資料。
 - 後續（不屬於 017 的行為不變範圍）：(1) 新模業務確認 query-scope 中 `AI_INFERRED` 的指標詞後，在 Demo 啟用 `company-scope.demo.v1.json`；(2) Core 公司範圍引擎處理直接出現的公司名稱（如「台積電」），以 Feature 018 eval 驗證。
 
-- [ ] T025 從核心 repo 移除 `customers/shinmone/`、`apps/customer-connector-runtime/integrations/`、新模 connector 測試、`deploy/demo/`、T003 暫留的新模 Dockerfile；新增 `test/architecture/no-customer-residue.spec.ts` 與 `customer-denylist.json`（design D12）；既有守門測試改寫為通用版。
+- [x] T025 從核心 repo 移除 `customers/shinmone/`、`apps/customer-connector-runtime/integrations/`、新模 connector 測試、`deploy/demo/`、T003 暫留的新模 Dockerfile；既有測試拿掉寫死的新模字樣，只剩新模檢查的守門測試整支刪除；全 repo 檢查一次客戶專屬內容（design D12，不新增守門測試與 denylist）。
+  - 執行證據（2026-12-02，VM）：以 `git rm` 移除 52 個檔案；jest、tsconfig、runtime build 不再引用 `customers/` 與 `integrations/`；`docker-compose.yml`／`.env.example` 的預設 Pack 改為 company-x 範例；Gateway 測試的選單 ID 改為合成的 `ERP_*`；manifest 測試的端點改為 `/reports/monthly-count`。全 repo 檢查（排除 `specs/`）後，客戶字樣只剩 T026 要處理的文件。typecheck（6 個 tsconfig）、eslint 通過；runtime 416、connector-runtime-contract 85、Gateway managed-identity-exchange 921、受影響的核心 contract／integration／unit 測試全部通過。
 - [ ] T026 文件：`AGENTS.md`（移除 `customers/` 放置規則與例外清單）、`docs/customer-onboarding/`（改為客戶 repo 結構）、`docs/architecture/final-monorepo-architecture-acceptance.md` 的新模段落標記為歷史紀錄。
 - [ ] T027 **Gate 5**（使用者於 Mac）：核心全套測試與守門測試；新模 repo 的 validate、測試、映像建置；逐項確認 SC-001～SC-005。`FEATURE017_GATE_5=`
 - [ ] T028 發布正式版 `1.0.0`（`release.mjs prepare`／`publish`）；新模 repo 改鎖 `1.0.0`，Demo 以 `deploy.sh upgrade` 升級並重跑回歸題組；依實際步驟更新部署手冊（專案文件 `runbooks/deploy-192.168.10.110.md` 第 8.1 節）。

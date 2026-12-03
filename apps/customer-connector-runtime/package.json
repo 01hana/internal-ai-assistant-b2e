@@ -20,9 +20,8 @@
   ],
   "scripts": {
     "test": "node ../../node_modules/jest/bin/jest.js --config jest.config.cjs",
-    "build": "npm run build:runtime && npm run build:integrations",
+    "build": "npm run build:runtime",
     "build:runtime": "node ../../node_modules/@nestjs/cli/bin/nest.js build",
-    "build:integrations": "node ../../node_modules/typescript/bin/tsc -p tsconfig.integrations.json",
     "typecheck": "node ../../node_modules/typescript/bin/tsc --noEmit -p tsconfig.test.json",
     "start": "node dist/src/main.js"
   },

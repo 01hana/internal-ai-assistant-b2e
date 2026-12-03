@@ -1,11 +1,9 @@
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
 const PACKAGE_ROOT = join(__dirname, '../..');
-/** Customer integration code and examples: they may use the Runtime only through the published SDK entries. */
-const SDK_CONSUMER_ROOTS = ['integrations', '../../examples'].map((path) => join(PACKAGE_ROOT, path));
-/** Tests of a customer integration (they import it) follow the same rule; generic Runtime tests may use internals. */
-const INTEGRATION_TEST_ROOT = join(PACKAGE_ROOT, 'test/integrations');
+/** Example customer integrations use the Runtime only through the published SDK entries; Runtime tests may use internals. */
+const EXAMPLES_ROOT = join(PACKAGE_ROOT, '../../examples');
 const FORBIDDEN_IMPORT = /from\s+'([^']*\/src\/[^']*|@ideaxpress\/connector-runtime-contract)'|require\('([^']*\/src\/[^']*)'\)/g;
 
 describe('Connector SDK boundary', () => {
@@ -14,11 +12,9 @@ describe('Connector SDK boundary', () => {
     expect(Object.keys(manifest.exports).sort()).toEqual(['.', './package.json', './testing']);
   });
 
-  it('keeps integrations, their tests and examples off Runtime internals and the contract package', () => {
-    const integrationTests = sourceFiles(INTEGRATION_TEST_ROOT)
-      .filter((file) => /from\s+'(\.\.\/)+integrations\//.test(readFileSync(file, 'utf8')));
-    expect(integrationTests.length).toBeGreaterThan(0);
-    const consumers = [...SDK_CONSUMER_ROOTS.filter(existsSync).flatMap(sourceFiles), ...integrationTests];
+  it('keeps example integrations and their tests off Runtime internals and the contract package', () => {
+    const consumers = sourceFiles(EXAMPLES_ROOT);
+    expect(consumers.length).toBeGreaterThan(0);
     const violations = consumers.flatMap((file) =>
       [...readFileSync(file, 'utf8').matchAll(FORBIDDEN_IMPORT)].map((match) =>
         `${relative(PACKAGE_ROOT, file)}: ${match[1] ?? match[2]}`));

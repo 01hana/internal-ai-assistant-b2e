@@ -22,7 +22,7 @@ describe('Shared connector contract dependency isolation', () => {
 
   it('contains no reference-integration or identity-product assumption', () => {
     const source = readTree(join(root, 'src'));
-    expect(source).not.toMatch(/shinmone|menudetail|acceptedentry|nativeaccesstoken|feature[ -]?007|identity[ -]?bridge|bearer|jwt[_ -]?exp|dashboard\/kpistats|neworders|x-inventory-key/i);
+    expect(source).not.toMatch(/menudetail|acceptedentry|nativeaccesstoken|feature[ -]?007|identity[ -]?bridge|bearer|jwt[_ -]?exp|x-inventory-key/i);
   });
 });
 

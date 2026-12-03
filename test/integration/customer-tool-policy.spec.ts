@@ -266,7 +266,7 @@ describe('Feature 008 ToolDefinition result-policy authority', () => {
       })
     );
     expect(JSON.stringify(resolution.resolved!.tool.inputSchema)).not.toMatch(
-      /customer-a|integration-erp|host.?app|shinmone|Dashboard|credential|token|connectorContextRef|這個月新增幾張工單/i
+      /customer-a|integration-erp|host.?app|Dashboard|credential|token|connectorContextRef|這個月新增幾張工單/i
     );
 
     await expect(registry.resolveToolForCustomer(

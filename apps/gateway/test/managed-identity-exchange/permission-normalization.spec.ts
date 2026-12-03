@@ -19,21 +19,21 @@ describe('Immutable permission normalization and scope projection (T025)', () =>
 
   it('T025 projects the closed canonical menu subject through the generic projector', () => {
     expect(new ManagedPermissionScopeProjector().project(
-      [{ subject: 'menu:SCM_ORDERS', action: 'read' }],
+      [{ subject: 'menu:ERP_ORDERS', action: 'read' }],
       'managed-permissions/v1',
       contract
-    )).toEqual(['menu:SCM_ORDERS:read']);
+    )).toEqual(['menu:ERP_ORDERS:read']);
   });
 
   it('T025 normalizes representative semantic IDX material with exact immutable output', () => {
     const normalized = idxNormalizer().normalize(idxMaterial([{
-      menuId: 'SCM_ORDERS', actions: ['read', 'update', 'export', 'approval']
+      menuId: 'ERP_ORDERS', actions: ['read', 'update', 'export', 'approval']
     }]));
     expect(normalized).toEqual([
-      { subject: 'menu:SCM_ORDERS', action: 'read' },
-      { subject: 'menu:SCM_ORDERS', action: 'update' },
-      { subject: 'menu:SCM_ORDERS', action: 'export' },
-      { subject: 'menu:SCM_ORDERS', action: 'approval' }
+      { subject: 'menu:ERP_ORDERS', action: 'read' },
+      { subject: 'menu:ERP_ORDERS', action: 'update' },
+      { subject: 'menu:ERP_ORDERS', action: 'export' },
+      { subject: 'menu:ERP_ORDERS', action: 'approval' }
     ]);
     expect(Object.isFrozen(normalized)).toBe(true);
     expect(normalized.every(Object.isFrozen)).toBe(true);
@@ -41,17 +41,17 @@ describe('Immutable permission normalization and scope projection (T025)', () =>
   });
 
   it('T025 covers every fixed action without inventing permission or role authority', () => {
-    const normalized = idxNormalizer().normalize(idxMaterial([{ menuId: 'SCM_ALL', actions: idxActions }]));
-    expect(normalized).toEqual(idxActions.map((action) => ({ subject: 'menu:SCM_ALL', action })));
+    const normalized = idxNormalizer().normalize(idxMaterial([{ menuId: 'ERP_ALL', actions: idxActions }]));
+    expect(normalized).toEqual(idxActions.map((action) => ({ subject: 'menu:ERP_ALL', action })));
     expect(normalized.map(({ action }) => action)).not.toEqual(expect.arrayContaining(['write', 'approve', 'admin', 'all', '*', 'role']));
     expect(normalized).not.toHaveProperty('roles');
   });
 
   it('T025 retains implicit read for an all-N menu and accepts authoritative empty material', () => {
     const normalizer = idxNormalizer();
-    const readOnly = normalizer.normalize(idxMaterial([{ menuId: 'SCM_READ_ONLY', actions: ['read'] }]));
+    const readOnly = normalizer.normalize(idxMaterial([{ menuId: 'ERP_READ_ONLY', actions: ['read'] }]));
     const empty = normalizer.normalize(idxMaterial([]));
-    expect(readOnly).toEqual([{ subject: 'menu:SCM_READ_ONLY', action: 'read' }]);
+    expect(readOnly).toEqual([{ subject: 'menu:ERP_READ_ONLY', action: 'read' }]);
     expect(empty).toEqual([]);
     expect(Object.isFrozen(readOnly)).toBe(true);
     expect(Object.isFrozen(empty)).toBe(true);
@@ -59,15 +59,15 @@ describe('Immutable permission normalization and scope projection (T025)', () =>
 
   it('T025 aggregates duplicate records before deterministic MenuID and action sorting', () => {
     expect(idxNormalizer().normalize(idxMaterial([
-      { menuId: 'SCM_Z', actions: ['read', 'delete'] },
-      { menuId: 'SCM_A', actions: ['read', 'update'] },
-      { menuId: 'SCM_A', actions: ['read', 'insert', 'update'] }
+      { menuId: 'ERP_Z', actions: ['read', 'delete'] },
+      { menuId: 'ERP_A', actions: ['read', 'update'] },
+      { menuId: 'ERP_A', actions: ['read', 'insert', 'update'] }
     ]))).toEqual([
-      { subject: 'menu:SCM_A', action: 'read' },
-      { subject: 'menu:SCM_A', action: 'insert' },
-      { subject: 'menu:SCM_A', action: 'update' },
-      { subject: 'menu:SCM_Z', action: 'read' },
-      { subject: 'menu:SCM_Z', action: 'delete' }
+      { subject: 'menu:ERP_A', action: 'read' },
+      { subject: 'menu:ERP_A', action: 'insert' },
+      { subject: 'menu:ERP_A', action: 'update' },
+      { subject: 'menu:ERP_Z', action: 'read' },
+      { subject: 'menu:ERP_Z', action: 'delete' }
     ]);
   });
 
@@ -118,15 +118,15 @@ describe('Immutable permission normalization and scope projection (T025)', () =>
 
   it('T025 normalizes and projects exact deterministic canonical menu scopes', () => {
     const normalized = idxNormalizer().normalize(idxMaterial([{
-      menuId: 'SCM_ORDERS', actions: ['read', 'update', 'export']
+      menuId: 'ERP_ORDERS', actions: ['read', 'update', 'export']
     }]));
     const scopes = new ManagedPermissionScopeProjector().project(normalized, 'managed-permissions/v1', contract);
     expect(normalized).toEqual([
-      { subject: 'menu:SCM_ORDERS', action: 'read' },
-      { subject: 'menu:SCM_ORDERS', action: 'update' },
-      { subject: 'menu:SCM_ORDERS', action: 'export' }
+      { subject: 'menu:ERP_ORDERS', action: 'read' },
+      { subject: 'menu:ERP_ORDERS', action: 'update' },
+      { subject: 'menu:ERP_ORDERS', action: 'export' }
     ]);
-    expect(scopes).toEqual(['menu:SCM_ORDERS:read', 'menu:SCM_ORDERS:update', 'menu:SCM_ORDERS:export']);
+    expect(scopes).toEqual(['menu:ERP_ORDERS:read', 'menu:ERP_ORDERS:update', 'menu:ERP_ORDERS:export']);
     expect(Object.isFrozen(scopes)).toBe(true);
     expect(JSON.stringify(scopes)).not.toMatch(/UUID|customer-a|integration-a|UserType|IsAdmin|Permission_Hash|native.?token|roles/i);
   });

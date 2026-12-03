@@ -10,5 +10,5 @@
       "@nestjs/platform-express": ["./node_modules/@nestjs/platform-express"]
     }
   },
-  "include": ["src/**/*.ts", "test/**/*.ts", "customers/*/test/**/*.ts", "customers/*/scripts/**/*.ts", "jest.config.ts"]
+  "include": ["src/**/*.ts", "test/**/*.ts", "jest.config.ts"]
 }

@@ -64,11 +64,6 @@ describe('assistant validate: valid repos', () => {
     assert.deepEqual(report.diagnostics, []);
     assert.equal(report.files.provisionBundles, 1);
   });
-
-  it("accepts Shinmone's current configuration", async () => {
-    const report = await validateProject(join(REPO, 'customers/shinmone'));
-    assert.deepEqual(report.diagnostics, []);
-  });
 });
 
 describe('assistant validate: one broken file per category', () => {

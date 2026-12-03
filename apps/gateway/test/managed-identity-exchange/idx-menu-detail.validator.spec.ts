@@ -12,9 +12,9 @@ const operations = Object.freeze([
 
 describe('IDX MenuDetail semantic validator (T016)', () => {
   it('accepts the registered production-shaped response and returns only frozen menu semantics', () => {
-    const raw = response([menu({ MenuID: 'SCM_ORDERS', MenuPermission: permission({ Update: 'Y', Export: 'Y', Approval: 'Y' }) })]);
+    const raw = response([menu({ MenuID: 'ERP_ORDERS', MenuPermission: permission({ Update: 'Y', Export: 'Y', Approval: 'Y' }) })]);
     const result = validator().validate(raw);
-    expect(result).toEqual([{ menuId: 'SCM_ORDERS', actions: ['read', 'update', 'export', 'approval'] }]);
+    expect(result).toEqual([{ menuId: 'ERP_ORDERS', actions: ['read', 'update', 'export', 'approval'] }]);
     expect(Object.isFrozen(result)).toBe(true);
     expect(Object.isFrozen(result[0])).toBe(true);
     expect(Object.isFrozen(result[0].actions)).toBe(true);
@@ -22,12 +22,12 @@ describe('IDX MenuDetail semantic validator (T016)', () => {
 
   it('accepts the supplied child-menu shape without deriving authority from Patrilineal or MenuNode', () => {
     const raw = response([menu({
-      UUID: 'company-menu-uuid', MenuID: 'SCM_COMPANY', Category: 'SCM', Patrilineal: 'parent-menu-uuid', Sorting: '181', Memo: '公司管理',
+      UUID: 'company-menu-uuid', MenuID: 'ERP_COMPANY', Category: 'ERP', Patrilineal: 'parent-menu-uuid', Sorting: '181', Memo: '公司管理',
       MenuNode: [node({ UUID: 'company-node-uuid', UUID_Menu: 'company-menu-uuid', Language: 'language-uuid', MenuName: '公司管理', Icon: 'business', ProgramCode: null, ProgramPath: '/system/company', StartMethod: null, Memo: '公司管理' })],
-      MenuPermission: permission({ UUID: 'company-permission-uuid', UUID_Menu: 'company-menu-uuid', Insert: 'Y', Update: 'Y', Delete: 'Y', Memo: 'SCM_COMPANY - Insert, Update, Delete' }),
+      MenuPermission: permission({ UUID: 'company-permission-uuid', UUID_Menu: 'company-menu-uuid', Insert: 'Y', Update: 'Y', Delete: 'Y', Memo: 'ERP_COMPANY - Insert, Update, Delete' }),
     })]);
 
-    expect(validator().validate(raw)).toEqual([{ menuId: 'SCM_COMPANY', actions: ['read', 'insert', 'update', 'delete'] }]);
+    expect(validator().validate(raw)).toEqual([{ menuId: 'ERP_COMPANY', actions: ['read', 'insert', 'update', 'delete'] }]);
   });
 
   it('accepts multiple records, trims MenuID, and discards every UUID and metadata value', () => {

@@ -20,7 +20,7 @@ const getOperation = {
   upstreamServiceRef: 'reference-api',
   request: {
     profile: 'GET_QUERY_V1',
-    path: '/Dashboard/KPIStats',
+    path: '/reports/monthly-count',
     fixedQuery: { TimeRange: 'thisMonth' },
     argumentMappings: []
   },

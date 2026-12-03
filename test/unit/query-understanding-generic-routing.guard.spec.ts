@@ -96,7 +96,7 @@ function forbiddenLiteral(source: string): string | undefined {
   return [
     'mock.orders.status.lookup', 'mock.work-orders.progress.lookup',
     'mock.inventory.availability.lookup', 'mock.business-partner.history.lookup',
-    'mock.general.lookup', 'shinmone', '/Dashboard/KPIStats', 'newOrders',
+    'mock.general.lookup',
     'acceptedEntry', 'nativeAccessToken', 'MenuDetail'
   ].find((value) => source.toLowerCase().includes(value.toLowerCase()));
 }

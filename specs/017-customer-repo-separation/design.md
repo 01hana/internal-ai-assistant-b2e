@@ -181,7 +181,7 @@ test/                            只依賴已發布產物的資料測試（D11�
    - 這是對現有部署的升級（rollout），不是重新安裝：沿用同一台主機、同一個資料庫與既有資料。新模的 compose override 必須保留原本的 compose project 名稱（`shinmone-assistant-demo`）與 volume 名稱，否則 compose 會建立新的空資料庫；`deploy.sh preflight` 加上檢查，project 名稱或 volume 不符時拒絕部署；
    - provisioning `check` 必須回報「無變更」；
    - 以 `deploy.sh` rollout 切換映像，重跑題組並比對回答、拒答原因與 audit 事件類型。
-6. 回歸一致後，從核心 repo 移除新模內容，並啟用守門測試（D12）。
+6. 回歸一致後，從核心 repo 移除新模內容，並做一次全 repo 檢查（D12）。
 7. **回復方式**：保留搬遷前的映像 tar。回歸不一致時以 rollout 切回舊映像；資料庫沒有 schema 變更（Demo 目前版本之後沒有新增 migration），不需要回復。
 8. 核心移除新模並通過 Gate 5 後，發布正式版 `1.0.0`，新模 repo 改鎖 `1.0.0`，Demo 以同樣流程升級，並依實際步驟更新部署手冊。
 
@@ -212,14 +212,14 @@ test/                            只依賴已發布產物的資料測試（D11�
 | --- | --- | --- |
 | 讀取新模 Pack 或 fixture | `connectors-module`、`llm-tool-selection`（unit／live）、`feature011-capability-resolution`（integration／eval）、`feature011-*`、`query-scope-validation`、`query-scope-composition`、`customer-tool-policy`、`local-permission-scope-propagation`、`feature009-customer-b-portability`；`test/support/feature011-direct.fixture`、`us1-test-app.helper` | 改用 D8 合成客戶 fixture |
 | 只用新模字串當測試值 | Gateway、Identity Bridge、`connector-runtime-contract` 的測試，以及 runtime 的 `diagnostics` 測試 | 改成合成客戶的 ID |
-| 守門測試 | `shinmone-reference-boundary.guard`、`query-understanding-generic-routing.guard`、runtime `generic-runtime-customer-neutrality`、contract `package-isolation` | 改寫為 D12 的通用守門測試 |
+| 守門測試 | `shinmone-reference-boundary.guard`、`query-understanding-generic-routing.guard`、runtime `generic-runtime-customer-neutrality`、contract `package-isolation` | 移除寫死的新模字樣；只剩新模字樣的檢查整支刪除（D12） |
 
 ## D12. 架構守門
 
-- `test/architecture/no-customer-residue.spec.ts`：
-  - 不得存在 `customers/` 目錄，`apps/customer-connector-runtime/` 下也不得有 `integrations/`；
-  - 程式碼、測試、腳本與現行 `docs/` 不得出現 `test/architecture/customer-denylist.json` 列出的客戶識別字（客戶名稱、customerId、integrationId、hostApp、端點片段）。
-- 例外：denylist 檔案本身、已凍結的 `specs/`、`docs/` 中標記為歷史紀錄的段落。
+- 不新增客戶識別字的自動守門測試與 denylist：清單本身就會把客戶名稱寫進核心 repo，且每多一個客戶就要維護一次。
+- 改為移除時做一次全 repo 檢查（客戶名稱、customerId、integrationId、hostApp、端點片段、主機位址），有出現的地方就改成合成值或刪除。例外：已凍結的 `specs/`、`docs/` 中標記為歷史紀錄的段落。
+- 既有守門測試中寫死的新模字樣直接拿掉；拿掉後已無檢查內容的（runtime `generic-runtime-customer-neutrality`、`shinmone-reference-boundary.guard`）整支刪除。
+- 之後的客戶內容由 code review 與 `AGENTS.md` 的規則把關。
 - `apps/customer-connector-runtime/test/architecture/sdk-boundary.spec.ts`：`examples/` 與 SDK 的使用者不得 import `src/` 路徑；`exports` 只開放 `.` 與 `./testing`。
 
 ## D13. 文件

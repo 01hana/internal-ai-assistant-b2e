@@ -4,12 +4,6 @@
   "sourceRoot": ".",
   "entryFile": "src/main",
   "compilerOptions": {
-    "deleteOutDir": true,
-    "assets": [
-      {
-        "include": "integrations/**/*.json",
-        "outDir": "dist"
-      }
-    ]
+    "deleteOutDir": true
   }
 }

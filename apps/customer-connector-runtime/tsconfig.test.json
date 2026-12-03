@@ -10,5 +10,5 @@
       "@ideaxpress/connector-sdk/testing": ["src/sdk/testing.ts"]
     }
   },
-  "include": ["src/**/*.ts", "integrations/**/*.ts", "test/**/*.ts"]
+  "include": ["src/**/*.ts", "test/**/*.ts"]
 }
