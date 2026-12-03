@@ -160,6 +160,7 @@ T024 執行紀錄（使用者於 Demo 主機，2026-12-02，步驟見 `gates/t02
 
 - [x] T025 從核心 repo 移除 `customers/shinmone/`、`apps/customer-connector-runtime/integrations/`、新模 connector 測試、`deploy/demo/`、T003 暫留的新模 Dockerfile；既有測試拿掉寫死的新模字樣，只剩新模檢查的守門測試整支刪除；全 repo 檢查一次客戶專屬內容（design D12，不新增守門測試與 denylist）。
   - 執行證據（2026-12-02，VM）：以 `git rm` 移除 52 個檔案；jest、tsconfig、runtime build 不再引用 `customers/` 與 `integrations/`；`docker-compose.yml`／`.env.example` 的預設 Pack 改為 company-x 範例；Gateway 測試的選單 ID 改為合成的 `ERP_*`；manifest 測試的端點改為 `/reports/monthly-count`。全 repo 檢查（排除 `specs/`）後，客戶字樣只剩 T026 要處理的文件。typecheck（6 個 tsconfig）、eslint 通過；runtime 416、connector-runtime-contract 85、Gateway managed-identity-exchange 921、受影響的核心 contract／integration／unit 測試全部通過。
-- [ ] T026 文件：`AGENTS.md`（移除 `customers/` 放置規則與例外清單）、`docs/customer-onboarding/`（改為客戶 repo 結構）、`docs/architecture/final-monorepo-architecture-acceptance.md` 的新模段落標記為歷史紀錄。
+- [x] T026 文件：`AGENTS.md`（移除 `customers/` 放置規則與例外清單）、`docs/customer-onboarding/`（改為客戶 repo 結構）、`docs/architecture/final-monorepo-architecture-acceptance.md` 的新模段落標記為歷史紀錄。
+  - 執行證據（2026-12-03）：`AGENTS.md` 改為客戶資料夾／客戶 repo 的規則（結構、不進 repo 的內容、本 repo 禁止事項、接入流程），刪除 `customers/` 放置規則、1-1 節過渡位置與已知例外清單；`docs/customer-onboarding/` 三份文件移除新模驗收紀錄連結與客戶詞彙，`customer-artifact-map.md` 新增客戶資料夾的檔案位置對照；`docs/architecture/final-monorepo-architecture-acceptance.md` 加上歷史紀錄說明；Feature 013 兩份文件與 CHANGELOG 的路徑、客戶名稱同步修正。全 repo 檢查（排除 `specs/`）後，客戶字樣只剩這份歷史紀錄。
 - [ ] T027 **Gate 5**（使用者於 Mac）：核心全套測試與守門測試；新模 repo 的 validate、測試、映像建置；逐項確認 SC-001～SC-005。`FEATURE017_GATE_5=`
 - [ ] T028 發布正式版 `1.0.0`（`release.mjs prepare`／`publish`）；新模 repo 改鎖 `1.0.0`，Demo 以 `deploy.sh upgrade` 升級並重跑回歸題組；依實際步驟更新部署手冊（專案文件 `runbooks/deploy-192.168.10.110.md` 第 8.1 節）。

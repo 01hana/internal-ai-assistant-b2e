@@ -4,7 +4,7 @@
 
 本指南說明接入新客戶時，如何使用 [`onboarding-spec-template.md`](./onboarding-spec-template.md)。這是一套文件流程，並不授權變更執行期、部署設定、註冊 Tool、啟用 Capability Pack 或呼叫客戶 API。
 
-接入第一項唯讀業務能力時，請依 [`capability-onboarding-checklist.md`](./capability-onboarding-checklist.md) 執行工作順序，並以 [`customer-artifact-map.md`](./customer-artifact-map.md) 確認產物責任歸屬。[`review-checklist.md`](./review-checklist.md) 仍是發布審查關卡；[新模驗收紀錄](../../customers/shinmone/docs/work-orders-count-acceptance.md)只是範圍受限的單一客戶範例，不是業務規則範本。
+接入第一項唯讀業務能力時，請依 [`capability-onboarding-checklist.md`](./capability-onboarding-checklist.md) 執行工作順序，並以 [`customer-artifact-map.md`](./customer-artifact-map.md) 確認產物責任歸屬。[`review-checklist.md`](./review-checklist.md) 仍是發布審查關卡；各客戶的驗收紀錄放在該客戶資料夾的 `docs/`，只是範圍受限的單一客戶範例，不是業務規則範本。
 
 每份接入紀錄只處理一個客戶及一個已審查的 integration 範圍。從探索到驗收都必須保留來源證據及審查狀態。
 

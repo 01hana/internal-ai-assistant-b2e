@@ -7,4 +7,4 @@
 
 ### 新增
 
-- 1.0.0 的候選版本：Connector SDK、assistant-cli、deploy-kit 與核心服務映像，供新模 Demo 驗收。
+- 1.0.0 的候選版本：Connector SDK、assistant-cli、deploy-kit 與核心服務映像，供第一個客戶 Demo 驗收。
