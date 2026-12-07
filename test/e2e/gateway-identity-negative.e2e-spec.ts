@@ -9,7 +9,7 @@ const identity = Object.freeze({ subject: 'phase8-negative-actor', organizationI
 describe('Gateway negative identity E2E (T073)', () => {
   let harness: GatewayBackendTrustChainHarness;
   beforeAll(async () => { harness = await createGatewayBackendTrustChainHarness({ label: 'gateway-identity-negative', bindings: [customerA, disabledBinding] }); });
-  afterAll(async () => { await harness.dispose(); });
+  afterAll(async () => { await harness?.dispose(); });
 
   it.each([
     ['wrong issuer', 401, 'UPSTREAM_IDENTITY_INVALID', () => harness.upstreamAuthority.issue({ integrationId: customerA.integrationId, ...identity }, { issuer: 'http://wrong-issuer.invalid' })],

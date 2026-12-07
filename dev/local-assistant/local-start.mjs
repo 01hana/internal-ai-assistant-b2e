@@ -4,11 +4,11 @@ import { createPrivateKey, createPublicKey, X509Certificate } from 'node:crypto'
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import process from 'node:process';
-import { fileURLToPath } from 'node:url';
+import { URL, fileURLToPath } from 'node:url';
 import {
   ADMIN_COMPILED_ENTRYPOINT, BACKEND_COMPILED_ENTRYPOINT, LocalAssistantError, PORTS, ROOT, STATE_DIR, beginAppliedConfigReconciliation, beginNetworkReconciliation, bridgeBindingDeploymentMatches,
   bridgeBindingRouteMatches, collectDockerCidrs, collectRouteCidrs,
-  commandExists, compiledFiles, connectorBridgePrivateTarget, connectorTlsAction, connectorTlsBindingsMatch, detectLanAddress, doctorFailureRootCause,
+  commandExists, compiledFiles, connectorBridgePrivateTarget, dnsPublished, connectorTlsAction, connectorTlsBindingsMatch, detectLanAddress, doctorFailureRootCause,
   ensureGatewayKey, generatedIdentityOverride, HOSTNAMES, hostDatabaseUrl, hostsBlockMatches, identityBridgeAction, inspectDockerContainerDns,
   inspectDockerContainerEnvironment, inspectDockerPublishedBindings, isManagedProcessAlive,
   hashFilesAndValues, httpHealthy, loadState, parseCloudflaredHostname, prerequisiteHint, prerequisiteReport, readEnvFile,
@@ -178,8 +178,9 @@ try {
       if (!hostname) return false;
       state.cloudflaredHostname = hostname;
       saveState(state);
+      if (!(await dnsPublished(new URL(hostname).hostname))) return false;
       return httpHealthy(`${hostname}/.well-known/jwks.json`, { timeoutMs: 5000 });
-    }, configInputs: [join(ROOT, 'apps/identity-bridge/scripts/local-jwks-proxy.cjs')], startupTimeoutMs: 90_000
+    }, configInputs: [join(ROOT, 'apps/identity-bridge/scripts/local-jwks-proxy.cjs')], startupTimeoutMs: 180_000
   });
   if (tunnelAction !== 'REUSE') startedThisRun.push({ kind: 'process', name: 'cloudflared' });
   const tunnelOrigin = cloudflaredHostname();
@@ -373,11 +374,20 @@ function runDoctor(desiredNetwork) {
 async function reconcileFeature007(jwksUri, environment) {
   const args = ['--prefix', 'apps/gateway', 'run', 'local:feature007:provision', '--', '--jwks-uri', jwksUri];
   let result = spawnSync('npm', args, { cwd: ROOT, env: { ...process.env, ...environment }, encoding: 'utf8' });
-  if (result.status === 0) return;
-  run('node', ['dev/local-assistant/reconcile-feature007.mjs', '--jwks-uri', jwksUri], { env: { ...process.env, ...environment }, label: 'Feature007 local tunnel reconciliation', rootCause: 'JWKS_TUNNEL_UNAVAILABLE' });
+  const provisioned = result.status === 0;
+  const provisioning = provisioned ? 'PASS' : provisioningMarkers(result);
+  // Always: points this customer's profile at the current tunnel and leaves it the only active local profile.
+  run('node', ['dev/local-assistant/reconcile-feature007.mjs', '--jwks-uri', jwksUri], { env: { ...process.env, ...environment }, label: `Feature007 local tunnel reconciliation (provisioning: ${provisioning})`, rootCause: 'JWKS_TUNNEL_UNAVAILABLE' });
+  if (provisioned) return;
   result = spawnSync('npm', args, { cwd: ROOT, env: { ...process.env, ...environment }, encoding: 'utf8' });
   if (result.status !== 0) throw new LocalAssistantError('JWKS_TUNNEL_UNAVAILABLE', 'Gateway local trust provisioning failed.');
 }
+/** The provisioning script's status markers (status words only) for the failure message. */
+function provisioningMarkers(result) {
+  const markers = `${result.stdout ?? ''}\n${result.stderr ?? ''}`.match(/^LOCAL_FEATURE00\d_[A-Z_]+=[A-Z_]+$/gm) ?? [];
+  return markers.join(', ') || 'no status';
+}
+
 async function rollback() {
   if (!state) return;
   for (const item of startedThisRun.reverse()) {

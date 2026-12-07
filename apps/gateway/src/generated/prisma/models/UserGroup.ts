@@ -620,7 +620,7 @@ export type $UserGroupPayload<ExtArgs extends runtime.Types.Extensions.InternalA
     isSystem: boolean
     /**
      * Custom groups only: "subject:action" strings. Built-in groups take their permissions from
-     * @ideaxpress/admin-permission-contract and leave this empty.
+     * @internal-ai-assistant/admin-permission-contract and leave this empty.
      */
     permissions: string[]
     createdAt: Date

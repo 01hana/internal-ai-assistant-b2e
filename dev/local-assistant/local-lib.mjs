@@ -1,6 +1,6 @@
 import { createHash, generateKeyPairSync } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
-import { lookup } from 'node:dns/promises';
+import { Resolver, lookup } from 'node:dns/promises';
 import { networkInterfaces } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
@@ -256,6 +256,15 @@ export async function verifyHostMappings(ip, resolver = lookup) {
 export function parseCloudflaredHostname(text) {
   const matches = String(text).match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/gi) ?? [];
   return matches.at(-1)?.toLowerCase();
+}
+
+/**
+ * Asks the configured DNS server directly, bypassing the operating system's resolver cache. A new quick-tunnel
+ * hostname takes tens of seconds to be published; a system lookup made before that is cached as "not found"
+ * (macOS keeps it for minutes), so callers wait for this to succeed before the first system lookup.
+ */
+export async function dnsPublished(hostname, resolver = new Resolver({ timeout: 2000, tries: 1 })) {
+  try { return (await resolver.resolve4(hostname)).length > 0; } catch { return false; }
 }
 
 export function processAction({ metadata, alive, healthy, configHash }) {

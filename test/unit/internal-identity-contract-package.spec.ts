@@ -11,12 +11,12 @@ describe('internal identity contract package boundary', () => {
 
     const manifest = JSON.parse(readFileSync(join(packageRoot, 'package.json'), 'utf8')) as {
       name?: string;
-      private?: boolean;
+      publishConfig?: Record<string, unknown>;
       exports?: Record<string, unknown>;
     };
     expect(manifest).toMatchObject({
       name: '@ideaxpress/internal-identity-contract',
-      private: true
+      publishConfig: { registry: 'https://npm.pkg.github.com' }
     });
     expect(manifest.exports?.['.']).toBeDefined();
 

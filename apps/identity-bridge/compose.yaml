@@ -58,12 +58,14 @@ services:
       - /tmp:size=16m,noexec,nosuid,nodev
       - /var/cache/nginx:size=16m,nosuid,nodev
       - /var/run:size=1m,nosuid,nodev
-      - /etc/nginx/conf.d:size=1m,noexec,nosuid,nodev
+      # nginx-unprivileged runs as uid 101 and renders the template into conf.d at start-up.
+      - /etc/nginx/conf.d:size=1m,noexec,nosuid,nodev,uid=101,gid=101
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
     healthcheck:
-      test: [CMD, nginx, -t]
+      # nginx -t alone passes with an empty conf.d; require the rendered site config as well.
+      test: [CMD-SHELL, test -s /etc/nginx/conf.d/default.conf && nginx -t]
       interval: 5s
       timeout: 3s
       retries: 12

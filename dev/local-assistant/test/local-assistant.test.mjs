@@ -8,7 +8,7 @@ import {
   ADMIN_COMPILED_ENTRYPOINT, BACKEND_COMPILED_ENTRYPOINT, LocalAssistantError, PORTS, ROOT, assertSafeState, beginAppliedConfigReconciliation, beginNetworkReconciliation,
   compiledFiles, hashFilesAndValues,
   bridgeBindingDeploymentMatches, bridgeBindingRouteMatches, connectorTlsAction, connectorTlsBindingsMatch,
-  doctorFailureRootCause, doctorRootCauseFor, hostsBlockMatches, identityBridgeAction, idxVerifierRootCause,
+  dnsPublished, doctorFailureRootCause, doctorRootCauseFor, hostsBlockMatches, identityBridgeAction, idxVerifierRootCause,
   inspectDockerContainerEnvironment, inspectDockerPublishedBindings, localAdminEnvironment, missingPrerequisites, networkChanged, parseCloudflaredHostname, parseIpv4Routes,
   portDisposition, processAction, redact, renderHostsBlock, rollbackTargets, selectDockerSubnet, statusRecord,
   managedStopTargets, updateHostsContent,
@@ -111,6 +111,32 @@ test('a changed compiled child module invalidates managed Backend reuse', () => 
   } finally { rmSync(directory, { recursive: true, force: true }); }
 });
 
+
+test('the tunnel health check waits for direct DNS before the first system lookup', async () => {
+  const published = { resolve4: async () => ['104.16.230.132'] };
+  const pending = { resolve4: async () => { throw Object.assign(new Error('not found'), { code: 'ENOTFOUND' }); } };
+  assert.equal(await dnsPublished('a.trycloudflare.com', published), true);
+  assert.equal(await dnsPublished('a.trycloudflare.com', pending), false);
+  const localStart = readFileSync(join(ROOT, 'dev/local-assistant/local-start.mjs'), 'utf8');
+  assert.match(localStart, /if \(!\(await dnsPublished\(new URL\(hostname\)\.hostname\)\)\) return false;\n\s+return httpHealthy\(`\$\{hostname\}\/\.well-known\/jwks\.json`/);
+});
+
+test('tunnel reconciliation uses the provisioning authority exported by the Gateway script', async () => {
+  const { createRequire } = await import('node:module');
+  const script = createRequire(import.meta.url)(join(ROOT, 'apps/gateway/scripts/local-feature007-provision.cjs'));
+  const reconcile = readFileSync(join(ROOT, 'dev/local-assistant/reconcile-feature007.mjs'), 'utf8');
+  for (const name of reconcile.match(/\bscript\.(\w+)/g).map((ref) => ref.slice('script.'.length))) {
+    assert.equal(typeof script[name], 'function', `script.${name} is not exported`);
+  }
+  assert.match(reconcile, /executeLocalFeature007Provisioning\(\{[^}]*\bauthority\b/);
+});
+
+test('every local start leaves only the selected customer trust profile active for the shared local issuer', () => {
+  const localStart = readFileSync(join(ROOT, 'dev/local-assistant/local-start.mjs'), 'utf8');
+  const reconcile = readFileSync(join(ROOT, 'dev/local-assistant/reconcile-feature007.mjs'), 'utf8');
+  assert.match(localStart, /const provisioned = result\.status === 0;[\s\S]*run\('node', \['dev\/local-assistant\/reconcile-feature007\.mjs'[\s\S]*if \(provisioned\) return;/);
+  assert.match(reconcile, /updateMany\(\{\s*where: \{ expectedIssuer: authority\.issuer, expectedAudience: authority\.audience, enabled: true, id: \{ not: authority\.profileId \} \}/);
+});
 
 test('route/subnet collision detection selects a deterministic safe subnet', () => {
   const routes = parseIpv4Routes('172.30.70.0/24 link#1\n10.0.0.0/8 10.0.0.1');
