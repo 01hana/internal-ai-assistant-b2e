@@ -8,7 +8,7 @@ import { type CapabilityToolSource, validateCapabilityCatalogBindings } from '..
 import { buildScopedCatalogs } from '../../../src/capabilities/capability-catalog.build';
 import { parseCustomerCapabilityPackJsonV1 } from '../../../src/capabilities/capability-pack.parser';
 import type { CustomerCapabilityPackV1 } from '../../../src/capabilities/capability-pack.types';
-import { parseQueryScopePolicyConfigJsonV1 } from '../../../src/query-scope/query-scope-config';
+import { parseQueryScopePolicyConfigJsonV1, type QueryScopePolicyConfigV1 } from '../../../src/query-scope/query-scope-config';
 import { normalizeToolJsonSchema, validateNamedToolOperation } from '../../../src/tools/tool-operation-validation';
 import type { RegisteredToolDefinition } from '../../../src/tools/tool-registry.types';
 import { type ProjectFile, type ProjectFiles, readJson } from './config';
@@ -49,7 +49,11 @@ export interface DeployProfileJson {
     credentialProfiles: readonly Readonly<{ credentialProfileRef: string }>[];
     upstreams: readonly Readonly<{ upstreamServiceRef: string }>[];
   }>;
-  readonly core: Readonly<{ capabilityPacks: readonly Readonly<{ file: string; source: string }>[]; assistantExperience: string }>;
+  readonly core: Readonly<{
+    capabilityPacks: readonly Readonly<{ file: string; source: string }>[];
+    assistantExperience: string;
+    queryScopePolicies?: readonly Readonly<{ file: string; source: string }>[];
+  }>;
 }
 
 export type Loaded<T> = ProjectFile & { readonly value: T };
@@ -61,6 +65,8 @@ export interface ProjectIndex {
   readonly profiles: readonly Loaded<DeployProfileJson>[];
   readonly packs: ReadonlyMap<string, Loaded<CustomerCapabilityPackV1>>;
   readonly experiences: ReadonlyMap<string, Loaded<AssistantExperiencePayloadV1>>;
+  /** Keyed by absolute path, like Packs: deploy profiles reference policies by their source. */
+  readonly queryScopes: ReadonlyMap<string, Loaded<QueryScopePolicyConfigV1>>;
   /** Keyed by file name: deploy profiles reference manifests by their in-image file name. */
   readonly manifests: ReadonlyMap<string, Loaded<ConnectorOperationManifestV1>>;
   readonly counts: Readonly<Record<string, number>>;
@@ -71,9 +77,10 @@ export const toolId = (name: string, version: string): string => `${name}@${vers
 export async function checkFiles(files: ProjectFiles, diagnostics: Diagnostics): Promise<ProjectIndex> {
   const tools = checkTools(files.tools, diagnostics);
   const packs = await checkPacks(files.capabilityPacks, tools, diagnostics);
+  const queryScopes = new Map<string, Loaded<QueryScopePolicyConfigV1>>();
   for (const entry of files.queryScope) {
     try {
-      parseQueryScopePolicyConfigJsonV1(readFileSync(entry.absolute));
+      queryScopes.set(entry.absolute, { ...entry, value: parseQueryScopePolicyConfigJsonV1(readFileSync(entry.absolute)) });
     } catch {
       diagnostics.add(entry.file, '', 'QUERY_SCOPE_INVALID', 'query-scope 設定的結構或詞彙不正確');
     }
@@ -84,6 +91,7 @@ export async function checkFiles(files: ProjectFiles, diagnostics: Diagnostics):
     profiles: loadValid(files.deployProfiles, 'deploy-profile', diagnostics) as Loaded<DeployProfileJson>[],
     packs,
     experiences: checkExperiences(files.assistantExperiences, diagnostics),
+    queryScopes,
     manifests: checkManifests(files.connectorManifests, diagnostics),
     counts: Object.fromEntries(Object.entries(files).map(([category, list]) => [category, list.length]))
   };

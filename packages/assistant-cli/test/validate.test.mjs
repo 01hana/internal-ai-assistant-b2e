@@ -23,6 +23,7 @@ const EXPERIENCE = 'assistant-experience/1.0.0.json';
 const MANIFEST = 'connector/manifests/company-x-inventory.manifest.json';
 const PROFILE = 'deploy/demo/deploy-profile.json';
 const BUNDLE = 'provision/demo.json';
+const SCOPE = 'query-scope/company-scope.v1.json';
 
 const workspace = mkdtempSync(join(tmpdir(), 'assistant-cli-test-'));
 after(() => rmSync(workspace, { recursive: true, force: true }));
@@ -117,7 +118,17 @@ describe('assistant validate: environment cross-checks', () => {
     ['active pack source that does not exist', (d) => edit(d, PROFILE, (v) => { v.core.capabilityPacks[0].source = 'capability-packs/missing/1.0.0.json'; }),
       { file: PROFILE, pointer: '/core/capabilityPacks/0/source', code: 'PACK_SOURCE_INVALID' }],
     ['active pack that is inactive', (d) => edit(d, PACK, (v) => { v.active = false; }),
-      { file: PROFILE, pointer: '/core/capabilityPacks/0/source', code: 'PACK_INACTIVE' }]
+      { file: PROFILE, pointer: '/core/capabilityPacks/0/source', code: 'PACK_INACTIVE' }],
+    ['query-scope source that does not exist', (d) => edit(d, PROFILE, (v) => { v.core.queryScopePolicies[0].source = 'query-scope/missing.json'; }),
+      { file: PROFILE, pointer: '/core/queryScopePolicies/0/source', code: 'QUERY_SCOPE_SOURCE_INVALID' }],
+    ['query-scope file name that clashes with an Active Pack', (d) => edit(d, PROFILE, (v) => { v.core.queryScopePolicies[0].file = v.core.capabilityPacks[0].file; }),
+      { file: PROFILE, pointer: '/core/queryScopePolicies/0/file', code: 'QUERY_SCOPE_FILE_CLASH' }],
+    ['query-scope for another context', (d) => edit(d, SCOPE, (v) => { v.applyTo[0].hostApp = 'company-x-crm'; }),
+      { file: SCOPE, pointer: '/applyTo/0', code: 'QUERY_SCOPE_CONTEXT_MISMATCH' }],
+    ['query-scope for a binding the Active Packs do not have', (d) => edit(d, SCOPE, (v) => { v.applyTo[0].bindingId = 'inventory.other'; }),
+      { file: SCOPE, pointer: '/applyTo/0', code: 'QUERY_SCOPE_BINDING_UNKNOWN' }],
+    ['the same query-scope listed twice', (d) => edit(d, PROFILE, (v) => { v.core.queryScopePolicies.push({ ...v.core.queryScopePolicies[0], file: 'second.json' }); }),
+      { file: SCOPE, pointer: '/applyTo/0', code: 'QUERY_SCOPE_ACTIVATION_DUPLICATE' }]
   ];
   for (const [name, change, expected] of cases) it(name, () => expectFinding(change, expected));
 });

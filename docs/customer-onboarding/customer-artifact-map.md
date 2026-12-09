@@ -26,7 +26,7 @@
 | ConnectorManifest 與 Connector 程式 | `connector/`（以 `@ideaxpress/connector-sdk` 撰寫） |
 | DeploymentBinding 中客戶專屬的值 | `deploy/<environment>/deploy-profile.json` |
 | AssistantExperienceConfig | `assistant-experience/<version>.json` |
-| 公司範圍規則 | `query-scope/` |
+| 公司範圍規則 | `query-scope/`；在 deploy profile 的 `core.queryScopePolicies` 列出要啟用的檔案，本機與部署環境才會載入 |
 | 來源清單、語意目錄、Human Review、驗收紀錄 | `docs/` |
 
 ## 第一個唯讀能力的最小產物集合

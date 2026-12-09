@@ -4,6 +4,16 @@ import type { CanonicalParameterValueV1, CapabilityParameterDefinitionV1 } from 
 
 const SAFE_IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;
 
+/**
+ * Period codes of the `timeRange` parameter that the time-range parser recognizes. Some (tomorrow, next_week,
+ * recent_days, …) are recognized only so a question naming them is never answered with a Tool for another period
+ * (Feature 018 D3); recognizing a period never means a Tool provides it. Capability Packs may compare two of them
+ * (`comparesWith`, D4).
+ */
+export const TIME_RANGE_PERIODS = Object.freeze(['today', 'yesterday', 'tomorrow', 'this_week', 'last_week', 'next_week',
+  'this_month', 'last_month', 'next_month', 'last_three_months', 'recent_days'] as const);
+export type TimeRangePeriod = (typeof TIME_RANGE_PERIODS)[number];
+
 export function validateCapabilityCanonicalValue(
   definition: CapabilityParameterDefinitionV1,
   value: unknown

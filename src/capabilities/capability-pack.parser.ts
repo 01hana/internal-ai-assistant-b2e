@@ -11,6 +11,7 @@ import type {
   EnumCapabilityParameterValueV1,
   SemanticSignalGroup
 } from './capability-pack.types';
+import { TIME_RANGE_PERIODS } from './capability-parameter-values';
 
 export const MAX_PACK_BYTES = 262144;
 export const MAX_CAPABILITIES_PER_PACK = 128;
@@ -37,6 +38,7 @@ const PROFILE_KEYS = keys('version', 'locale', 'aliases', 'examples', 'resourceT
 const ENUM_PARAMETER_KEYS = keys('version', 'parameterName', 'type', 'required', 'semanticTerms', 'values');
 const BOUNDED_STRING_PARAMETER_KEYS = keys('version', 'parameterName', 'type', 'required', 'semanticTerms', 'maxLength', 'tokenSyntax', 'prefixes');
 const ENUM_VALUE_KEYS = keys('value', 'aliases');
+const ENUM_VALUE_OPTIONAL_KEYS = keys('comparesWith');
 const BINDING_KEYS = keys('version', 'bindingId', 'bindingVersion', 'active', 'capabilityKey', 'semanticConstraints', 'target', 'mappings');
 const CONSTRAINT_KEYS = keys('version', 'parameterName', 'operator', 'allowedValues');
 const TARGET_KEYS = keys('kind', 'toolKey', 'toolVersion');
@@ -150,6 +152,12 @@ function parseEnumParameter(input: Record<string, unknown>): EnumCapabilityParam
   };
   assertUnique(parsed.semanticTerms, normalizeSemanticText);
   assertUnique(parsed.values, (value) => value.value);
+  for (const value of parsed.values) {
+    // A comparison is only meaningful between two known periods of the time range parameter.
+    if (value.comparesWith !== undefined && (parsed.parameterName !== 'timeRange' || value.comparesWith === value.value ||
+      !(TIME_RANGE_PERIODS as readonly string[]).includes(value.value) ||
+      !(TIME_RANGE_PERIODS as readonly string[]).includes(value.comparesWith))) invalid();
+  }
   const aliasOwners = new Map<string, string>();
   for (const value of parsed.values) {
     for (const alias of value.aliases) {
@@ -163,12 +171,13 @@ function parseEnumParameter(input: Record<string, unknown>): EnumCapabilityParam
 }
 
 function parseEnumValue(input: unknown): EnumCapabilityParameterValueV1 {
-  if (!isExactObject(input, ENUM_VALUE_KEYS)) invalid();
-  const parsed: EnumCapabilityParameterValueV1 = {
+  if (!isPlainObject(input) || !Object.keys(input).every((key) => ENUM_VALUE_KEYS.has(key) || ENUM_VALUE_OPTIONAL_KEYS.has(key)) ||
+    ![...ENUM_VALUE_KEYS].every((key) => Object.prototype.hasOwnProperty.call(input, key))) invalid();
+  return {
     value: identifier(input.value),
-    aliases: stringList(input.aliases, 1, MAX_TERMS_PER_LIST, MAX_TEXT_LENGTH)
+    aliases: stringList(input.aliases, 1, MAX_TERMS_PER_LIST, MAX_TEXT_LENGTH),
+    ...(input.comparesWith !== undefined ? { comparesWith: identifier(input.comparesWith) } : {})
   };
-  return parsed;
 }
 
 function parseBoundedStringParameter(input: Record<string, unknown>): BoundedStringCapabilityParameterV1 {

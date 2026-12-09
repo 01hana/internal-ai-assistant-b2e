@@ -191,7 +191,7 @@ describe('synthetic period dashboard through HTTP, SSE and History', () => {
 
   function stubSelection(suffix: string, canonical: string) {
     jest.mocked(llm.generateAnswer).mockResolvedValue({
-      content: JSON.stringify({ decision: 'select', toolKey: `synthetic.dashboard.period.${suffix}`,
+      content: JSON.stringify({ decision: 'select', subjectScope: 'current', toolKey: `synthetic.dashboard.period.${suffix}`,
         toolVersion: '1.0.0', parameters: { timeRange: canonical }, arguments: {} }),
       finishReason: 'stop', metadata
     });
@@ -323,27 +323,30 @@ describe('synthetic period dashboard through HTTP, SSE and History', () => {
     const requestId = `demo-explicit-period-${suffix}`;
     const { response, events } = await ask(question, requestId);
     expect(response.status).toBe(200);
+    // Feature 018 D3: no dashboard binding provides the named period, so the model is not asked and the answer says so.
     expect(events.find((event) => event.event === 'final')?.data.data.answer)
-      .toContain('目前無法安全選擇查詢工具');
+      .toContain('目前沒有能查詢這個期間的資料');
     expect(adapter.calls).toHaveLength(0);
     expect(state.toolCalls.filter((item) => item.requestId === requestId)).toHaveLength(0);
     expect(state.evidenceRefs.filter((item) => item.requestId === requestId)).toHaveLength(0);
     expect(state.auditEvents.find((item) => item.requestId === requestId &&
       item.eventType === 'llm_tool_selection_completed')?.metadata).toEqual(expect.objectContaining({
-      selectionFailureStage: 'TIME_RANGE', selectionFailureReason: 'EXPLICIT_TIME_RANGE_MISMATCH' }));
+      modelCalled: false, reason: 'UNSUPPORTED_PERIOD' }));
   });
 
   it('does not answer a two-period comparison using a one-period Tool', async () => {
     stubSelection('weekly', 'this_week');
     const requestId = 'demo-two-period-comparison';
-    const { response } = await ask('本週跟上週訂單筆數相比呢？', requestId);
+    const { response, events } = await ask('本週跟上週訂單筆數相比呢？', requestId);
     expect(response.status).toBe(200);
+    // Feature 018 D4: no binding declares this comparison, so it is refused with a suggestion to ask separately.
+    expect(events.find((event) => event.event === 'final')?.data.data.answer).toContain('請分開詢問');
     expect(adapter.calls).toHaveLength(0);
     expect(state.toolCalls.filter((item) => item.requestId === requestId)).toHaveLength(0);
     expect(state.evidenceRefs.filter((item) => item.requestId === requestId)).toHaveLength(0);
     expect(state.auditEvents.find((item) => item.requestId === requestId &&
       item.eventType === 'llm_tool_selection_completed')?.metadata).toEqual(expect.objectContaining({
-      selectionFailureStage: 'TIME_RANGE', selectionFailureReason: 'MULTIPLE_EXPLICIT_TIME_RANGES' }));
+      modelCalled: false, reason: 'UNSUPPORTED_COMPARISON' }));
   });
 
   it.each([
@@ -375,7 +378,7 @@ describe('synthetic period dashboard through HTTP, SSE and History', () => {
 
   it('rejects a model-selected side-effect Tool outside the dashboard capability and read-only registry', async () => {
     jest.mocked(llm.generateAnswer).mockResolvedValue({
-      content: JSON.stringify({ decision: 'select', toolKey: 'mock.orders.status.update',
+      content: JSON.stringify({ decision: 'select', subjectScope: 'current', toolKey: 'mock.orders.status.update',
         toolVersion: '1.0.0', parameters: {}, arguments: { entityId: 'SO-10001' } }),
       finishReason: 'stop', metadata
     });
@@ -479,7 +482,7 @@ describe('synthetic period dashboard through HTTP, SSE and History', () => {
       expect(prompt.tools[0]).toEqual(expect.objectContaining({
         capabilityKey: 'dashboard.period-metrics', toolKey: 'demo.customer-b.inventory.snapshot' }));
       expect(JSON.stringify(prompt)).not.toMatch(/OpenOrders|未出貨訂單|synthetic\.dashboard|isolation-a-first/);
-      return { content: JSON.stringify({ decision: 'select', toolKey: 'demo.customer-b.inventory.snapshot',
+      return { content: JSON.stringify({ decision: 'select', subjectScope: 'current', toolKey: 'demo.customer-b.inventory.snapshot',
         toolVersion: '1.0.0', parameters: {}, arguments: {} }),
       finishReason: 'stop', metadata };
     });
@@ -701,7 +704,7 @@ describe('synthetic period dashboard through HTTP, SSE and History', () => {
       const canonical = month ? 'this_month' : prompt.previous?.parameters.timeRange ?? 'today';
       const suffix = month ? 'monthly' : 'today';
       expect(prompt.tools.some((tool) => tool.toolKey === `synthetic.dashboard.period.${suffix}`)).toBe(true);
-      return { content: JSON.stringify({ decision: 'select', toolKey: `synthetic.dashboard.period.${suffix}`,
+      return { content: JSON.stringify({ decision: 'select', subjectScope: 'current', toolKey: `synthetic.dashboard.period.${suffix}`,
         toolVersion: '1.0.0', parameters: { timeRange: canonical }, arguments: {} }), finishReason: 'stop', metadata };
     });
     jest.mocked(llm.streamAnswer).mockImplementation(async function* (input) {

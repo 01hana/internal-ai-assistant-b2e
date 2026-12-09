@@ -175,7 +175,7 @@ describe('structured API evidence through HTTP Message, Tool, SSE, and History',
     }));
     llm = app.get(LlmExecutionService, { strict: false });
     jest.spyOn(llm, 'generateAnswer').mockResolvedValue({
-      content: JSON.stringify({ decision: 'select', toolKey: 'synthetic.dashboard.snapshot', toolVersion: '1.0.0',
+      content: JSON.stringify({ decision: 'select', subjectScope: 'current', toolKey: 'synthetic.dashboard.snapshot', toolVersion: '1.0.0',
         parameters: {}, arguments: {} }), finishReason: 'stop', metadata
     });
   });
@@ -191,10 +191,10 @@ describe('structured API evidence through HTTP Message, Tool, SSE, and History',
     ['unsupported question', { decision: 'none' }, '目前沒有可用的已授權資料能回答這個問題。', 'MODEL_NO_MATCH'],
     ['missing detail identifier', { decision: 'clarify', toolKey: 'mock.orders.status.lookup', toolVersion: '1.0.0' },
       '請補充查詢所需的識別資訊。', 'MODEL_CLARIFY'],
-    ['invented detail identifier', { decision: 'select', toolKey: 'mock.orders.status.lookup', toolVersion: '1.0.0',
+    ['invented detail identifier', { decision: 'select', subjectScope: 'current', toolKey: 'mock.orders.status.lookup', toolVersion: '1.0.0',
       parameters: { entityRef: 'SO-' }, arguments: { entityId: 'SO-' } },
       '目前無法安全選擇查詢工具，因此不能回答這個問題。', 'TOOL_OR_PARAMETER_REJECTED'],
-    ['absent detail identifier', { decision: 'select', toolKey: 'mock.orders.status.lookup', toolVersion: '1.0.0',
+    ['absent detail identifier', { decision: 'select', subjectScope: 'current', toolKey: 'mock.orders.status.lookup', toolVersion: '1.0.0',
       parameters: { entityRef: 'SO-10001' }, arguments: { entityId: 'SO-10001' } },
       '目前無法安全選擇查詢工具，因此不能回答這個問題。', 'TOOL_OR_PARAMETER_REJECTED']
   ])('maps %s without executing a tool', async (_label, decision, expectedAnswer, reason) => {
@@ -227,7 +227,7 @@ describe('structured API evidence through HTTP Message, Tool, SSE, and History',
   });
 
   it('accepts a detail identifier only when it appears explicitly in the current question', async () => {
-    jest.spyOn(llm, 'generateAnswer').mockResolvedValue({ content: JSON.stringify({ decision: 'select',
+    jest.spyOn(llm, 'generateAnswer').mockResolvedValue({ content: JSON.stringify({ decision: 'select', subjectScope: 'current',
       toolKey: 'mock.orders.status.lookup', toolVersion: '1.0.0',
       parameters: { entityRef: 'SO-10001' }, arguments: { entityId: 'SO-10001' } }), finishReason: 'stop', metadata });
     const requestId = 'req-structured-explicit-detail';

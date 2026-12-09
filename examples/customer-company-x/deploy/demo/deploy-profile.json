@@ -53,6 +53,12 @@
         "source": "capability-packs/company-x-erp-inventory/1.0.0.json"
       }
     ],
-    "assistantExperience": "assistant-experience/1.0.0.json"
+    "assistantExperience": "assistant-experience/1.0.0.json",
+    "queryScopePolicies": [
+      {
+        "file": "company-x-company-scope.json",
+        "source": "query-scope/company-scope.v1.json"
+      }
+    ]
   }
 }

@@ -223,12 +223,18 @@ check("connector.env 的 CONNECTOR_CREDENTIAL_PROFILES_JSON", same_json(connecto
 for key, value in profile["connector"]["environment"].items():
     check(f"connector.env 的 {key}", connector.get(key) == value, f"{key}={value}")
 packs = [pack["file"] for pack in profile["core"]["capabilityPacks"]]
+scopes = [policy["file"] for policy in profile["core"].get("queryScopePolicies", [])]
 check("core.env 的 ASSISTANT_CAPABILITY_PACK_PATHS_JSON", same_json(core.get("ASSISTANT_CAPABILITY_PACK_PATHS_JSON"),
       [f"/app/customer-capability-packs/{name}" for name in packs]))
-for name in packs:
+expected_scopes = [f"/app/customer-capability-packs/{name}" for name in scopes]
+# A host configured before company scope policies existed has no entry, which Core reads as none.
+check("core.env 的 ASSISTANT_QUERY_SCOPE_POLICY_PATHS_JSON",
+      same_json(core.get("ASSISTANT_QUERY_SCOPE_POLICY_PATHS_JSON", "[]"), expected_scopes),
+      "ASSISTANT_QUERY_SCOPE_POLICY_PATHS_JSON=" + json.dumps(expected_scopes, separators=(",", ":")))
+for label, name in [("Active Pack", name) for name in packs] + [("公司範圍規則", name) for name in scopes]:
     uploaded, delivered = f"{pack_dir}/{name}", f"{delivered_packs}/{name}"
-    if not os.path.isfile(uploaded): check(f"Active Pack {name}", False, f"尚未上傳到 {pack_dir}"); continue
-    check(f"Active Pack {name} 與交付版本相同", os.path.isfile(delivered) and filecmp.cmp(uploaded, delivered, shallow=False),
+    if not os.path.isfile(uploaded): check(f"{label} {name}", False, f"尚未上傳到 {pack_dir}"); continue
+    check(f"{label} {name} 與交付版本相同", os.path.isfile(delivered) and filecmp.cmp(uploaded, delivered, shallow=False),
           f"請以交付目錄的 packs/{name} 覆蓋 {uploaded}")
 sys.exit(1 if failed else 0)
 PY

@@ -31,24 +31,29 @@
 兩層，任一層判定越界就不執行 Tool：
 
 1. **規則層（確定性）**：query-scope 規則（`CURRENT_COMPANY_ONLY`）在 LLM 選擇前執行。設定方式改為由客戶設定提供：
-   - 客戶 repo 的 `assistant.config.json`（本機）與 deploy profile（部署）新增 `queryScopePolicies`（相對路徑清單）。
-   - `local:start` 與 deploy-kit 的 `prepare-delivery` 讀取這些檔案；deploy-kit 把它們放進交付目錄並以唯讀方式掛進 Core，自動設定 `ASSISTANT_QUERY_SCOPE_POLICY_PATHS_JSON`。
-   - `assistant validate` 已驗證 query-scope，不變。
+   - deploy profile 的 `core` 新增選填 `queryScopePolicies: [{ file, source }]`，格式與 `capabilityPacks` 相同。本機的 `local:start` 也讀同一份 deploy profile，所以不另外在 `assistant.config.json` 設定。
+   - 本機：`generate-local-authority.mjs` 依 profile 寫入 `ASSISTANT_QUERY_SCOPE_POLICY_PATHS_JSON`；`local:start` 把這些檔案列入 Core 的設定輸入，檔案改變時重新啟動 Core。
+   - 部署：`prepare-delivery` 把規則檔放進交付目錄的 `packs/`，與 Active Pack 共用主機的 `DEMO_CAPABILITY_PACK_DIR`（已唯讀掛進 Core），compose 不需修改；`host-config.sh` 產生環境變數；`deploy.sh preflight` 檢查 `core.env` 與已上傳的檔案。既有主機的 `core.env` 沒有這一行時，preflight 會提示補上。
+   - `assistant validate` 新增環境交叉檢查：來源存在且有效、檔名不與 Active Pack 重複、`applyTo` 的 context 與 profile 相同且指向 Active Pack 中啟用的 binding、不同檔案的套用對象不重複。
 2. **LLM 層**：LLM 選 Tool 的 JSON 回覆新增必填欄位 `subjectScope`：
    - `current`：問題的對象是登入者自己的公司（含沒有指名對象）。
    - `other`：指名了其他公司、廠商、客戶、部門或個人。
    - `unclear`：提到的對象無法判斷是否屬於登入公司。
    - `decision: "select"` 時 `subjectScope` 必須是 `current`，否則伺服器改判為 `OTHER_SUBJECT` 或 `UNCLEAR_SUBJECT`，不執行 Tool。
-   - 例外：Capability 的參數宣告 `subjectParameter: true`（例如以往來對象篩選），且 LLM 把該對象填入這個參數並通過驗證時，視為 `current`。018 只定義這個欄位與驗證，不提供中文名稱類參數（不在範圍）。
-- 新的拒答原因碼 `OUT_OF_SCOPE_SUBJECT`（`no_answer`）與澄清原因碼 `UNCLEAR_SUBJECT`（`clarification_required`）；訊息依 D6。
+   - LLM 也可直接回 `{"decision":"out_of_scope","subjectScope":"other"|"unclear"}`。`none`、`clarify`、`capability_discovery` 也可以帶 `subjectScope`：`other`／`unclear` 視同 `out_of_scope`，`current` 忽略。`select` 缺少 `subjectScope` 或任何值不合法的回覆視為格式錯誤（fail closed）；格式錯誤時 audit 只記錄回覆的欄位名稱（`modelOutputKeys`），不記錄內容。
+- 以往來對象作為查詢條件（例如依廠商篩選）需要中文名稱類參數，不在 018 範圍；屆時再讓 Capability 宣告哪個參數代表對象。
+- 選擇結果的原因碼 `LLM_OUT_OF_SCOPE_SUBJECT`：規劃為 `no_answer`，`noAnswerReason` 為 `unsupported_scope`；`LLM_UNCLEAR_SUBJECT`：`clarification_required`。兩者都在執行 Tool 前結束，audit（`llm_tool_selection_completed`）記錄 `subjectScope`。訊息在 D6 統一改寫。
 - 追問：`previous` 只提供主題與參數，不提供對象；LLM 對追問句一樣要判斷 `subjectScope`。
+- 對象原文：LLM 同時回傳 `subjectText`（問題中指名對象的原文，沒有則為空字串）。伺服器檢查：原文確實出現在問題中、不是「我們、本公司、我方」等自稱、也不是期間詞時，即使 LLM 判為 `current` 也改為 `unclear`（要求澄清）。原文不在問題中時忽略，不採信。audit 只記錄 `subjectNamed`，不記錄原文。這讓專有名稱（公司名）的判斷不只依賴模型的分類。
 
 ## D3 沒有合適的 Tool（問題 2）
 
 - `time-range.parser.ts` 新增「可辨識但不一定提供」的期間：`yesterday`、`tomorrow`、`last_week`、`next_week`、`last_month`、`next_month`、`recent_days`（這幾天、最近、近期）。這些期間只用來判斷，不改變現有 `today`／`this_week`／`this_month` 的解析結果。
 - 選擇前檢查（伺服器）：問題辨識出期間時，至少要有一個可用 Capability 的期間參數包含它（考慮 D4 的比較宣告），否則直接回 `UNSUPPORTED_PERIOD`（`no_answer`），不呼叫 LLM。
 - 選擇後檢查：沿用 `explicitTimeRangeMatches()`，並納入新期間。
-- LLM 指示新增：只有在 Tool 的輸出能直接回答問題的主題、對象與期間時才可選擇；輸出只是相關但不相同（例如問「快到期的單有哪些」，Tool 只有逾期數量）必須回 `none`。提供給 LLM 的 Tool 描述已含 `outputSummary`，不另外增加欄位。
+- LLM 指示新增：不要選只是相關、但無法回答問題的 Tool（例如問哪些項目，Tool 只有總數），並說明指標的簡稱或同義詞視為同一指標。第 3 輪曾改為「輸出必須是同一個資料、項目與期間」，造成同一題被過度拒答（6 次中 2 次），第 4 輪放寬；清單、期間、單號三類以確定性規則處理，不依賴這條指示。
+- 指名單筆資料：問題含有單號類識別碼（英文字母後接至少兩位數字，例如 `OS123`、`PO-001`），而 Capability 沒有可接收識別碼的參數（`bounded_string`）時，該 Tool 只會給出整體統計，不能代答。所有可用 Capability 都沒有這類參數時，選擇前就回 `UNSUPPORTED_RECORD`，不呼叫模型；模型選了沒有這類參數的 Tool 時，選擇後同樣拒絕。兩者的結果碼都是 `LLM_NO_MATCH`。
+- 清單類問題：問題問「哪些」「哪幾」「列出」「清單」「明細」，而 Tool 的輸出 schema 沒有任何陣列（只有總數）時，該 Tool 不能代答。所有可用 Tool 都沒有陣列時，選擇前回 `UNSUPPORTED_LIST`，不呼叫模型；模型選了這種 Tool 時，選擇後同樣拒絕。結果碼為 `LLM_NO_MATCH`。
 - `LLM_NO_MATCH` 的訊息改為 D6 的格式（說明查不到，列出可查詢的資料）。
 
 ## D4 比較題（問題 3）
@@ -81,7 +86,7 @@
 
 - 程式預設 `ASSISTANT_LLM_TOOL_SELECTION_ENABLED=true`，`.env.example` 同步（FR-008）。
 - D2 規則層、D3 期間檢查、D4 比較、D10 必要條件都在伺服器以確定性規則處理；LLM 只負責「主題對應哪個 Tool」與「對象範圍」。
-- LLM 選 Tool 的呼叫：若供應商與模型支援，設定 `temperature: 0`（`LlmProvider` 介面新增選填 `temperature`，OpenAI provider 只在模型支援時傳送）。是否支援在 Phase A 開始時確認；不支援時只靠 D1 的重複執行評估。
+- `temperature`：目前使用的 GPT-5 系列推理模型不支援，不實作。一致性依靠上述確定性規則，並以 D1 的重複執行評估。
 - 驗收看 SC-002 的一致率。
 
 ## D8 列表摘要（Phase B，FR-009）

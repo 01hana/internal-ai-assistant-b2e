@@ -163,7 +163,7 @@ describe('Customer tool permission pre-execution contract (LLM Tool Selection)',
   beforeEach(async () => {
     harness = await createPermissionHarness('true');
     jest.spyOn(harness.llm, 'generateAnswer').mockResolvedValue({
-      content: JSON.stringify({ decision: 'select', toolKey, toolVersion: '1.0.0',
+      content: JSON.stringify({ decision: 'select', subjectScope: 'current', toolKey, toolVersion: '1.0.0',
         parameters: { entityRef: 'SO-10001' }, arguments: { entityId: 'SO-10001' } }),
       finishReason: 'stop', metadata
     });
@@ -202,7 +202,7 @@ describe('Customer tool permission pre-execution contract (LLM Tool Selection)',
 
   it('rejects an unoffered write Tool Decision before runtime or connector work', async () => {
     jest.mocked(harness.llm.generateAnswer).mockResolvedValue({
-      content: JSON.stringify({ decision: 'select', toolKey: 'mock.orders.status.update',
+      content: JSON.stringify({ decision: 'select', subjectScope: 'current', toolKey: 'mock.orders.status.update',
         toolVersion: '1.0.0', parameters: { entityRef: 'SO-10001' }, arguments: { entityId: 'SO-10001' } }),
       finishReason: 'stop', metadata
     });

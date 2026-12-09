@@ -222,7 +222,7 @@ describeIsolated('Synthetic dashboard HTTP follow-up with isolated PostgreSQL pe
       const canonical = month ? 'this_month' : prompt.previous?.parameters.timeRange ?? 'today';
       const suffix = month ? 'monthly' : 'today';
       expect(prompt.tools.some((tool) => tool.toolKey === `synthetic.dashboard.period.${suffix}`)).toBe(true);
-      return { content: JSON.stringify({ decision: 'select', toolKey: `synthetic.dashboard.period.${suffix}`,
+      return { content: JSON.stringify({ decision: 'select', subjectScope: 'current', toolKey: `synthetic.dashboard.period.${suffix}`,
         toolVersion: '1.0.0', parameters: { timeRange: canonical }, arguments: {} }), finishReason: 'stop', metadata };
     });
     jest.spyOn(llm, 'streamAnswer').mockImplementation(async function* (input) {

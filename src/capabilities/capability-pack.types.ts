@@ -37,6 +37,11 @@ export interface CapabilitySemanticMetadataV1 {
 export interface EnumCapabilityParameterValueV1 {
   readonly value: string;
   readonly aliases: readonly string[];
+  /**
+   * Feature 018 D4, `timeRange` only: the Tool output for this period already compares it with this period (for
+   * example `this_week` with `last_week`), so a question naming both periods can be answered with this value.
+   */
+  readonly comparesWith?: string;
 }
 
 export interface EnumCapabilityParameterV1 {
@@ -161,7 +166,8 @@ export type CapabilityResolutionResultV1 =
       readonly version: '1';
       readonly outcome: 'NEEDS_CLARIFICATION';
       /** LLM_CAPABILITY_DISCOVERY (Feature 013 US2): the model judged the question to ask what the Assistant can do. */
-      readonly reasonCode: 'LLM_NO_MATCH' | 'LLM_NO_ALLOWED_TOOL' | 'LLM_SELECTION_FAILED' | 'LLM_CAPABILITY_DISCOVERY';
+      readonly reasonCode: 'LLM_NO_MATCH' | 'LLM_NO_ALLOWED_TOOL' | 'LLM_SELECTION_FAILED' | 'LLM_CAPABILITY_DISCOVERY'
+        | 'LLM_OUT_OF_SCOPE_SUBJECT' | 'LLM_UNCLEAR_SUBJECT' | 'LLM_UNSUPPORTED_PERIOD' | 'LLM_UNSUPPORTED_COMPARISON';
       readonly missingParameters: readonly [];
       readonly invalidParameters: readonly [];
       readonly conflictingParameters: readonly [];

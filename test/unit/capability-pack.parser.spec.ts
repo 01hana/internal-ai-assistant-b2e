@@ -244,6 +244,38 @@ describe('capability-pack parameter structures', () => {
   });
 });
 
+describe('capability-pack period comparison (Feature 018 D4)', () => {
+  const withComparison = (parameterName: string, comparesWith: unknown, value = 'this_month') => {
+    const pack = validPack();
+    const parameter = enumParameter(parameterName);
+    parameter.values = [{ value, aliases: ['期間'], comparesWith }];
+    pack.capabilities[0].parameters = [parameter];
+    return pack;
+  };
+
+  it('accepts a time range value that compares with another known period', () => {
+    const parsed = parseCustomerCapabilityPackV1(withComparison('timeRange', 'last_month'));
+    expect(parsed.capabilities[0].parameters[0]).toMatchObject({ values: [{ value: 'this_month', comparesWith: 'last_month' }] });
+  });
+
+  it('leaves values without a comparison unchanged', () => {
+    const pack = validPack();
+    pack.capabilities[0].parameters = [enumParameter('timeRange')];
+    expect(parseCustomerCapabilityPackV1(pack).capabilities[0].parameters[0]).toEqual(expect.objectContaining({
+      values: [{ value: 'this_month', aliases: ['alias-timeRange'] }] }));
+  });
+
+  it.each([
+    ['another parameter', withComparison('region', 'last_month')],
+    ['itself', withComparison('timeRange', 'this_month')],
+    ['an unknown period', withComparison('timeRange', 'fiscal_quarter')],
+    ['an unknown own period', withComparison('timeRange', 'last_month', 'quarter')],
+    ['a non-identifier', withComparison('timeRange', 1)]
+  ])('rejects a comparison on %s', (_name, pack) => {
+    expect(() => parseCustomerCapabilityPackV1(pack)).toThrow('CAPABILITY_PACK_INVALID');
+  });
+});
+
 describe('capability-pack semantic profile structure', () => {
   it.each(['resource', 'intent', 'metric'])('accepts the closed %s signal group', (group) => {
     const pack = validPack();

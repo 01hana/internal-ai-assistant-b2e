@@ -86,6 +86,8 @@ test('the local customer comes from a customer repo deploy profile, the company-
     connectorInstanceId: 'company-x-erp-connector-1' });
   assert.deepEqual(example.manifestSources, [join(ROOT, DEFAULT_LOCAL_CUSTOMER_REPO, 'connector/manifests/company-x-inventory.manifest.json')]);
   assert.ok(example.capabilityPackPaths.every((path) => existsSync(path)));
+  assert.equal(example.queryScopePolicyPaths.length, 1);
+  assert.ok(example.queryScopePolicyPaths.every((path) => existsSync(path)));
   const directory = mkdtempSync(join(tmpdir(), 'local-customer-'));
   try {
     assert.throws(() => loadLocalCustomer({ LOCAL_CUSTOMER_REPO: directory }),

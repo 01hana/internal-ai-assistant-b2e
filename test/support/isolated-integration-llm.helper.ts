@@ -40,7 +40,7 @@ export function stubIntegrationToolDecision(llm: LlmExecutionService, toolKey: s
       !prompt.tools?.some((tool) => tool.toolKey === toolKey && tool.toolVersion === '1.0.0')) {
       throw new Error('UNTRUSTED_TOOL_DECISION_FIXTURE');
     }
-    return { content: JSON.stringify({ decision: 'select', toolKey, toolVersion: '1.0.0',
+    return { content: JSON.stringify({ decision: 'select', subjectScope: 'current', toolKey, toolVersion: '1.0.0',
       parameters: { entityRef }, arguments: { entityId: entityRef } }), finishReason: 'stop', metadata };
   });
 }

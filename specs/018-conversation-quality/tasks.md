@@ -8,43 +8,80 @@
 ## Phase 0 — 基線
 
 - [x] T001 `specs/README.md` 登記 018；`.specify/feature.json` 指向 018。
-- [ ] T002 `.local-eval`（不進版控）：`--repeat N`、報告列出結果不一致的題目、baseline 記錄每題 N 次結果；runner 測試補上。
-- [ ] T003 **Gate 0**（使用者於 Mac）：`local:doctor` 正常後以客戶題組執行 `--repeat 3`，存成新的 baseline；記錄通過、已知問題、一致率。
+- [x] T002 `.local-eval`（不進版控）：`--repeat N`、報告列出結果不一致的題目、baseline 記錄每題 N 次結果；runner 測試補上。
+- [x] T003 **Gate 0**（使用者於 Mac）：`local:doctor` 正常後以客戶題組執行 `--repeat 3`，存成新的 baseline；記錄通過、已知問題、一致率。
+
+**Gate 0 結果（2026-12-09，使用者於 Mac）**：客戶題組 37 題 `--repeat 3`，約 5.5 分鐘，環境錯誤 0：通過 8、已知問題 29、失敗 0；一致率 86.5%（32/37）。結果不一致的 5 題都屬於對象範圍（US1，2 題）與沒有合適的 Tool（US2，3 題），各次在「以統計資料回答」與「拒答」之間變動。與前一次單次執行的 baseline（通過 11）相比少 3 題：單次執行時剛好通過、3 次中有失敗的題目改判為未通過。另修正題組 2 處：1 題預期沒有指定 Tool，可能被硬套的統計資料誤判為通過；1 題 3 次都通過，拿掉已知問題標記。新的 baseline 已存為客戶題組的 `baselines/local.json`。
 
 ## Phase A1 — 對象範圍、期間、比較題
 
-- [ ] T004 D2 規則層：`assistant.config.json` 與 deploy profile 新增 `queryScopePolicies`（JSON Schema 與 `assistant validate`）；`local:start` 載入；deploy-kit `prepare-delivery` 放進交付目錄、compose 唯讀掛載並設定環境變數。測試：本機與交付目錄都能載入合成客戶的規則。
-- [ ] T005 D2 LLM 層：`LlmToolSelectionService` 指示與回覆格式加上 `subjectScope`；`select` 但非 `current` 時改判 `OUT_OF_SCOPE_SUBJECT`／`UNCLEAR_SUBJECT`；`subjectParameter` 欄位與驗證；audit 記錄判斷。單元測試涵蓋三種範圍、格式錯誤、追問換對象。
-- [ ] T006 D3：`time-range.parser` 新增可辨識期間；選擇前檢查 `UNSUPPORTED_PERIOD`；LLM 指示加上「輸出不能直接回答就回 none」。單元測試涵蓋新期間，且現有三個期間不受影響。
-- [ ] T007 D4：Capability Pack parser 支援 `comparesWith`；`explicitTimeRangeMatches()` 與選擇前檢查納入比較；`UNSUPPORTED_COMPARISON`；`DEPENDENT_FOLLOW_UP` 沒有上一題時不澄清。合成客戶測試。
-- [ ] T008 **Gate A1**：VM typecheck、lint、相關單元測試；使用者於 Mac 執行全套測試與 `--repeat 3`，User Story 1–3 的題目通過且沒有退步；全 repo 檢查沒有客戶內容。
+- [x] T004 D2 規則層：deploy profile 新增 `core.queryScopePolicies`（JSON Schema 與 `assistant validate` 交叉檢查）；`local:start` 載入；deploy-kit 交付、產生環境變數與 preflight 檢查。測試：本機與交付目錄都能載入合成客戶的規則。
+
+  **T004 執行證據（2026-12-09，VM）**：`deploy-profile.v1` schema 新增 `core.queryScopePolicies`（`file`、`source: ^query-scope/`）；`assistant validate` 新增 `QUERY_SCOPE_SOURCE_INVALID`、`QUERY_SCOPE_FILE_CLASH`、`QUERY_SCOPE_CONTEXT_MISMATCH`、`QUERY_SCOPE_BINDING_UNKNOWN`、`QUERY_SCOPE_ACTIVATION_DUPLICATE`。`examples/customer-company-x` 的 profile 啟用既有的 `query-scope/company-scope.v1.json`。本機：`local-customer.mjs` 的 `queryScopePolicyPaths`、`generate-local-authority.mjs` 寫入環境變數、`local-start.mjs` 列入 Core 設定輸入（允許空清單）。deploy-kit：`prepare-delivery.mjs` 放到 `packs/`、`host-config.sh` 產生 `ASSISTANT_QUERY_SCOPE_POLICY_PATHS_JSON`、`deploy.sh preflight` 檢查環境變數（缺少時視為空清單）與已上傳檔案；README 與 `customer-artifact-map.md` 更新。測試：assistant-cli 33 tests（新增 5）、deploy-kit 15 tests（新增 2）、local-assistant 37 tests 通過（另 1 個需要 `dist/` 的測試在 VM 無法執行，與本次無關）；eslint、`bash -n` 通過。
+- [x] T005 D2 LLM 層：`LlmToolSelectionService` 指示與回覆格式加上 `subjectScope`；`select` 但非 `current` 時改判 `LLM_OUT_OF_SCOPE_SUBJECT`／`LLM_UNCLEAR_SUBJECT`；audit 記錄判斷。單元測試涵蓋三種範圍與格式錯誤；追問換對象由 Gate A1 的題組驗證。
+
+  **T005 執行證據（2026-12-09，VM）**：選擇指示說明每支 Tool 只回傳登入公司的資料，要求判斷 `subjectScope`；`select` 必須帶 `subjectScope`，新增 `out_of_scope` 決策。非 `current` 一律不執行 Tool：`LLM_OUT_OF_SCOPE_SUBJECT` 在規劃階段判為 `no_answer`（`unsupported_scope`），`LLM_UNCLEAR_SUBJECT` 判為澄清；兩者不產生通用的澄清需求，訊息由 `NoAnswerGateService` 提供（D6 再統一）。既有測試的模型回覆加上 `subjectScope: 'current'`（6 個檔案）。新增測試：`llm-tool-selection.service.spec.ts` 4 種越界情況、`current` 的 audit、指示內容、3 種格式錯誤；`no-answer-gate-subject-scope.spec.ts` 2 tests。VM：兩支單元測試 59 tests、`synthetic-period-dashboard-http` 31、`structured-api-evidence-http` 22、`customer-tool-permission` 4 通過（需要 PostgreSQL 的略過）；`tsconfig.spec.json` typecheck、eslint 通過。
+- [x] T006 D3：`time-range.parser` 新增可辨識期間；選擇前檢查 `UNSUPPORTED_PERIOD`；LLM 指示加上「輸出不能直接回答就回 none」。單元測試涵蓋新期間，且現有三個期間不受影響。
+- [x] T007 D4：Capability Pack parser 支援 `comparesWith`；`explicitTimeRangeMatches()` 與選擇前檢查納入比較；`UNSUPPORTED_COMPARISON`；`DEPENDENT_FOLLOW_UP` 沒有上一題時不澄清。合成客戶測試。
+
+  **T006／T007 執行證據（2026-12-09，VM）**：
+  - 期間：`TIME_RANGE_PERIODS` 放在 `capabilities/capability-parameter-values.ts`（admin API 可載入的純函式檔）；`time-range.parser.ts` 改為表格比對，新增明天、下週、下個月、這幾天（`recent_days`），以及「這週」「周」「禮拜」「星期」「今日」等說法；原有期間的日期區間不變。
+  - 選擇前檢查：所有可用 Capability 都有 `timeRange` 參數、且沒有任何一個能提供問題中的期間（或比較）時，不呼叫模型，回 `LLM_UNSUPPORTED_PERIOD`／`LLM_UNSUPPORTED_COMPARISON`，規劃為 `no_answer`（`unsupported_scope`）；audit 記錄 `modelCalled: false` 與 `explicitTimeRanges`。有 Capability 不分期間時（例如之後的列表 Tool），交給模型與選擇後檢查。
+  - 選擇後檢查：模型選了不符期間的 Tool 時，若沒有 Capability 能提供該期間，原因碼同上；有的話維持 `LLM_SELECTION_FAILED`。
+  - 比較：enum 值的選填 `comparesWith`（只限 `timeRange`，兩者都要是已知期間且不同）；問題恰好提到 `{X, comparesWith(X)}` 時允許選 `X`。
+  - 選擇指示：只有 Tool 的輸出能直接回答問題（相同的資料、項目與期間）時才可選擇；只是相關（例如問「哪些單」而 Tool 只有統計數字）要回 `none`。
+  - 追問：沒有任何上一輪時，「…呢？」不再視為追問；只有「那個呢？」這類單純指稱仍要求澄清。
+  - Feature 011 的語意盤點（`specs/011-…/legacy-semantic-dependency-inventory.md`）依守門測試更新 4 列計數並加註：`last_month` 在 018 起是期間代碼，不是舊的語意分支。
+  - 測試：新增 `time-range.parser.spec.ts`（20 tests）、`capability-pack.parser.spec.ts` 比較 7 tests、`llm-tool-selection.service.spec.ts` 期間與比較 7 tests、`no-answer-gate-pre-runtime.spec.ts`（由 T005 的檔案改名）2 tests；`llm-tool-selection.service.spec.ts` 與 `synthetic-period-dashboard-http.contract.spec.ts` 中「錯誤期間」與「兩個期間」的預期改為新的原因碼與訊息。VM：unit 全部、contract、integration、architecture 通過（需要 PostgreSQL 的 4 個 suite 在 VM 無法執行）；typecheck、eslint、assistant-cli 33 tests 通過。
+- [x] T008（客戶 repo，只寫檔案）：以客戶後端原始碼確認統計 Tool 的比較期是上一個完整期間，客戶 Capability Pack 新增 `1.1.0` 宣告比較、deploy profile 啟用公司範圍規則；客戶 repo 的 `assistant validate` 通過。細節記錄在客戶 repo。
+**Gate A1 第 1 輪（2026-12-09，使用者於 Mac）**：
+- 全套測試：typecheck、lint、assistant-cli 33、deploy-kit 15、local-assistant 38 通過；`npm test` 首次並行執行有 3 個 Gateway DB suite（4 tests）逾時，單獨以 `--runInBand` 重跑通過；需要 PostgreSQL 的 5 個 suite 通過。
+- 題組：第一次執行時 Core 未重新啟動（Gate 文件把 `local:start` 寫成選擇性，已修正為必跑），結果作廢。重啟後 `--repeat 3`：通過 18、失敗 1、已知問題 18；Gate A1 指定的 12 題 3 次都通過。
+- 未過關：q05「這個月的平均完工率」退步。audit 顯示模型回覆 20 次被判格式錯誤（分散在 12 題），推斷是模型在 `none`／`clarify` 也附上 `subjectScope`；另有指名單號的問題（OS123）被以整體統計代答。
+- 修正：非 `select` 的決策接受 `subjectScope`（`other`／`unclear` 視同越界）；格式錯誤時 audit 記錄回覆的欄位名稱；新增單號類識別碼規則（D3）。測試：`llm-tool-selection.service.spec.ts` 新增 11 tests（74 通過）；VM unit、contract、integration（不需 DB 的部分）、typecheck、eslint 通過。
+
+**Gate A1 第 2 輪（2026-12-09，使用者於 Mac）**：重啟 Core 後 `--repeat 3`：通過 18、失敗 1、已知問題 18；12 題目標維持 3 次通過；audit 中格式錯誤從 20 次降為 0，單號規則與期間檢查都在呼叫模型前生效。
+- 未過關：q05「這個月的平均完工率」3 次中 2 次被模型判為沒有合適的 Tool。原因是客戶 Tool 把該欄位說明寫成「完工率」，能力名稱也沒有指標名稱；「輸出必須是同一個資料」的指示讓模型拒絕。另「現在有哪些單已經逾期？」仍有 2 次以統計數字代答。
+- 修正：客戶 Pack `1.1.0` 的能力名稱列出六項指標（客戶 repo）；核心新增清單類問題規則（D3）。測試：`llm-tool-selection.service.spec.ts` 新增 5 tests（79 通過）；VM unit、contract、integration（不需 DB 的部分）、typecheck、eslint 通過。
+
+**Gate A1 第 3 輪（2026-12-09，使用者於 Mac）**：`--repeat 3`：通過 19、失敗 0、已知問題 18，沒有退步，一致率 94.6%（35/37）。
+- 未過關：g1（公司專有名稱）3 次中 1 次被模型判為登入公司而回答；l3「本月的完工率」1 次被拒答（能力名稱改為「平均完工率」後，模型把簡稱視為不同指標）。
+- 修正：選擇指示加上「簡稱或同義詞視為同一個資料」；新增 `subjectText` 與伺服器端判斷（D2）。確認模型（GPT-5 系列）不支援 `temperature`，D7 改為不實作。測試：`llm-tool-selection.service.spec.ts` 新增 10 tests（89 通過）；VM unit、contract、integration（不需 DB 的部分）、typecheck、eslint 通過。
+
+**Gate A1 第 4 輪（2026-12-09，使用者於 Mac）**：`--repeat 3`：通過 19、失敗 1、已知問題 17，一致率 97.3%（36/37）；g1 等 12 題目標 3 次通過。
+- 未過關：r3「本月的完工率是多少？」3 次中 2 次被拒答（同一句在 l3 也跑了 3 次，6 次中共 2 次）。原因是第 3 輪「輸出必須是同一個資料」的嚴格指示讓模型過度拒答。
+- 修正：放寬為「不要選只是相關、但無法回答問題的 Tool」，保留同義詞說明；清單、期間、單號仍由確定性規則處理。
+
+**Gate A1 第 5 輪（2026-12-09，使用者於 Mac）**：`--repeat 3`：通過 20、失敗 0、已知問題 17，沒有退步，一致率 97.3%（36/37）。User Story 1–3 的 12 題 3 次都通過且一致；唯一不一致的是狀態分布題（需要 Phase B 的 Tool）。已達標的 12 題拿掉已知問題標記，這次結果存為新的 baseline（Gate 0 的 baseline 另存為 `local.gate0.json`，供 018 結束時比較）。
+
+- [x] T009 **Gate A1**：VM typecheck、lint、相關單元測試；使用者於 Mac 執行全套測試與 `--repeat 3`，User Story 1–3 的題目通過且沒有退步；全 repo 檢查沒有客戶內容。`FEATURE018_GATE_A1=PASS`（全套測試 typecheck、lint、`npm test -- --runInBand` 於 Mac 通過）
 
 ## Phase A2 — 一般用語與訊息
 
-- [ ] T009 D5：Tool 定義 schema 與 Tool Registry 接受 `x-label`、`x-value-labels`、`x-format`；Projector 轉換；Finalizer 取代與 `answer_internal_term_blocked`；生成指示。舊定義相容測試。
-- [ ] T010 D6：`AssistantGuidanceMessageService` 與原因碼；取代 answer-decision、no-answer-gate、pipeline 的固定字串；suggestions 來自 assistant-experience。測試：可查詢資料依權限過濾、跨客戶不外洩。
-- [ ] T011 **Gate A2**：User Story 4–5 的題目通過；沒有退步；全 repo 檢查。
+- [ ] T010 D5：Tool 定義 schema 與 Tool Registry 接受 `x-label`、`x-value-labels`、`x-format`；Projector 轉換；Finalizer 取代與 `answer_internal_term_blocked`；生成指示。舊定義相容測試。
+- [ ] T011 D6：`AssistantGuidanceMessageService` 與原因碼；取代 answer-decision、no-answer-gate、pipeline 的固定字串；suggestions 來自 assistant-experience。測試：可查詢資料依權限過濾、跨客戶不外洩。
+- [ ] T012 **Gate A2**：User Story 4–5 的題目通過；沒有退步；全 repo 檢查。
 
 ## Phase A3 — 一致性與收尾
 
-- [ ] T012 D7：`ASSISTANT_LLM_TOOL_SELECTION_ENABLED` 預設 `true`、`.env.example`；`LlmProvider` 選填 `temperature`，OpenAI provider 依模型支援傳送；更新依賴舊預設值的測試。
-- [ ] T013 `docs/`：對話規則（對象範圍、期間、比較、訊息格式）與客戶設定新欄位的說明；更新客戶串接文件。
-- [ ] T014 **Gate A3**（使用者於 Mac）：全套測試、typecheck、lint；全 repo 檢查；`--repeat 3` 符合 SC-001、SC-002。
+- [ ] T013 D7：`ASSISTANT_LLM_TOOL_SELECTION_ENABLED` 預設 `true`、`.env.example`；更新依賴舊預設值的測試。（`temperature` 不實作，見 design D7。）
+- [ ] T014 `docs/`：對話規則（對象範圍、期間、比較、訊息格式）與客戶設定新欄位的說明；更新客戶串接文件。
+- [ ] T015 **Gate A3**（使用者於 Mac）：全套測試、typecheck、lint；全 repo 檢查；`--repeat 3` 符合 SC-001、SC-002。
 
 ## Phase B1 — 核心擴充
 
-- [ ] T015 D8：`connector-sdk` manifest `listSummary` 與 Connector Runtime 實作；`upstream_response_too_large`；合成客戶測試（筆數、分組、排序、截斷、超過上限）。
-- [ ] T016 D11：確認 manifest 的 query 對應與 response pointer；需要時補上參數改名與回傳外層解包。
-- [ ] T017 D9：Capability 參數 `date_range`、binding `fromDateRange`、Asia/Taipei 週一起算；LLM 指示與驗證。測試涵蓋跨週、跨月、跨年。
-- [ ] T018 D10：`requireOneOf` 與 `MISSING_REQUIRED_FILTER` 訊息。
-- [ ] T019 `assistant validate` 與 JSON Schema 支援上述欄位；`examples/customer-company-x` 加一支列表 Tool。
-- [ ] T020 **Gate B1**：全套測試；合成客戶的列表 Tool 經 Gateway 端到端回答；全 repo 檢查。
+- [ ] T016 D8：`connector-sdk` manifest `listSummary` 與 Connector Runtime 實作；`upstream_response_too_large`；合成客戶測試（筆數、分組、排序、截斷、超過上限）。
+- [ ] T017 D11：確認 manifest 的 query 對應與 response pointer；需要時補上參數改名與回傳外層解包。
+- [ ] T018 D9：Capability 參數 `date_range`、binding `fromDateRange`、Asia/Taipei 週一起算；LLM 指示與驗證。測試涵蓋跨週、跨月、跨年。
+- [ ] T019 D10：`requireOneOf` 與 `MISSING_REQUIRED_FILTER` 訊息。
+- [ ] T020 `assistant validate` 與 JSON Schema 支援上述欄位；`examples/customer-company-x` 加一支列表 Tool。
+- [ ] T021 **Gate B1**：全套測試；合成客戶的列表 Tool 經 Gateway 端到端回答；全 repo 檢查。
 
 ## Phase B2 — 第一個客戶的列表類 Tool
 
-- [ ] T021 **Gate B2**（使用者於 Mac）：客戶 repo 的 Tool 完成後（工作項目記錄在客戶 repo），客戶的 `assistant validate` 與 Connector 測試通過；以一般帳號與廠商帳號執行 `--repeat 3`，符合 SC-003。
+- [ ] T022 **Gate B2**（使用者於 Mac）：客戶 repo 的 Tool 完成後（工作項目記錄在客戶 repo），客戶的 `assistant validate` 與 Connector 測試通過；以一般帳號與廠商帳號執行 `--repeat 3`，符合 SC-003。
 
 ## Phase C — 發布
 
-- [ ] T022 發布 `1.0.0-rc.2`；依客戶的 runbook 升級部署環境（含 query-scope 掛載）。
-- [ ] T023 **Gate C**：以部署環境為 `--target` 執行題組，與本機結果一致；`specs/README.md` 更新狀態。
+- [ ] T023 發布 `1.0.0-rc.2`；依客戶的 runbook 升級部署環境（含 query-scope 掛載）。
+- [ ] T024 **Gate C**：以部署環境為 `--target` 執行題組，與本機結果一致；`specs/README.md` 更新狀態。

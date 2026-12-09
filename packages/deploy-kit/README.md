@@ -6,7 +6,7 @@ deploy-kit 是所有客戶共用的部署工具，不含任何客戶專屬的值
 
 | 檔案 | 內容 |
 | --- | --- |
-| `deploy/<環境>/deploy-profile.json` | compose project 名稱、Connector 映像、context（customer／integration／hostApp／connectorInstanceId）、Connector operation、binding 與 credential profile、upstream、IDX MenuDetail 路徑、Active Pack 與體驗設定的來源。格式：`packages/assistant-cli/schemas/deploy-profile.v1.schema.json` |
+| `deploy/<環境>/deploy-profile.json` | compose project 名稱、Connector 映像、context（customer／integration／hostApp／connectorInstanceId）、Connector operation、binding 與 credential profile、upstream、IDX MenuDetail 路徑、Active Pack、公司範圍規則（`core.queryScopePolicies`，選填）與體驗設定的來源。格式：`packages/assistant-cli/schemas/deploy-profile.v1.schema.json` |
 | `provision/<環境>.json` | provisioning bundle：Customer、Integration、HostApp，以及每個 Tool 版本與其 Customer 政策。格式：`provision-bundle.v1.schema.json` |
 | `tools/<name>/<version>.json` | 唯讀 Tool 定義。格式：`tool-definition.v1.schema.json` |
 
@@ -24,10 +24,10 @@ node packages/deploy-kit/export-images.mjs <version> <connector-image-repository
 node packages/deploy-kit/prepare-delivery.mjs --customer <客戶資料夾> --environment <環境> --out <目錄> [--images <tar>]
 ```
 
-交付目錄包含本 kit 的腳本與 compose、`customer/deploy-profile.json`、`provision/`（`provision.mjs`、`bundle.json`、Tool 定義、`assistant-experience.json`）、`packs/`（要上傳到 `DEMO_CAPABILITY_PACK_DIR` 的 Active Pack），以及列出每個檔案 sha256 的 `DELIVERY.json`。把內容放到主機的部署目錄（與 `config/`、`secrets/` 同一層）。
+交付目錄包含本 kit 的腳本與 compose、`customer/deploy-profile.json`、`provision/`（`provision.mjs`、`bundle.json`、Tool 定義、`assistant-experience.json`）、`packs/`（要上傳到 `DEMO_CAPABILITY_PACK_DIR` 的 Active Pack 與公司範圍規則；兩者共用這個目錄，檔名不可重複），以及列出每個檔案 sha256 的 `DELIVERY.json`。把內容放到主機的部署目錄（與 `config/`、`secrets/` 同一層）。
 
 - `host-init.sh` 依 profile 在 `compose.env` 寫入 `DEMO_COMPOSE_PROJECT` 與 `DEMO_CONNECTOR_IMAGE`；`host-config.sh` 依 profile 產生各服務的 env（已存在的 env 不覆蓋）。
-- `deploy.sh preflight` 檢查：主機上既有的 Assistant 部署與 `DEMO_COMPOSE_PROJECT` 相同（不同會接到新的空資料庫）；`connector.env`、`core.env` 與 profile 一致；已上傳的 Active Pack 與交付版本相同。
+- `deploy.sh preflight` 檢查：主機上既有的 Assistant 部署與 `DEMO_COMPOSE_PROJECT` 相同（不同會接到新的空資料庫）；`connector.env`、`core.env` 與 profile 一致（含 `ASSISTANT_QUERY_SCOPE_POLICY_PATHS_JSON`；既有主機的 `core.env` 沒有這一行時，依 preflight 提示補上）；已上傳的 Active Pack 與公司範圍規則與交付版本相同。
 - `deploy.sh provision` 讀取 `provision/bundle.json`：與既有資料完全相同就略過，任何不同（包括同一 Tool 版本內容不同、非唯讀 Tool、bundle 與主機 identity-plan 的 customer 不同）一律停止且不寫入。
 
 

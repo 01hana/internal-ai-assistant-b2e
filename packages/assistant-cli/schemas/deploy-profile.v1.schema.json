@@ -248,6 +248,29 @@
           "type": "string",
           "pattern": "^assistant-experience/[A-Za-z0-9._-]+\\.json$",
           "description": "Initial assistant experience configuration delivered with this deployment (admin edits take priority)."
+        },
+        "queryScopePolicies": {
+          "type": "array",
+          "minItems": 1,
+          "description": "Company scope (query-scope) policies Core loads: file is the name inside the host's pack directory (shared with the Active Packs, so names must not clash), source is the reviewed policy in the customer repository. Omit to run without a policy.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "file",
+              "source"
+            ],
+            "properties": {
+              "file": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*\\.json$"
+              },
+              "source": {
+                "type": "string",
+                "pattern": "^query-scope/[A-Za-z0-9._/-]+\\.json$"
+              }
+            }
+          }
         }
       }
     }

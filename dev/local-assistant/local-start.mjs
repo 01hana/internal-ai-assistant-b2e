@@ -196,6 +196,7 @@ try {
   const backendEnv = { ...rootEnv, ...readEnvFile(join(ROOT, '.local-secrets/connector-local/backend.env')), ...backendIdentityEnvironment(rootEnv), DATABASE_URL: databaseUrl, PORT: String(PORTS.backend), NODE_EXTRA_CA_CERTS: connectorCa };
   const backendConfigInputs = [join(ROOT, '.env'), join(ROOT, '.local-secrets/connector-local/backend.env'),
     ...configuredFilePaths(backendEnv.ASSISTANT_CAPABILITY_PACK_PATHS_JSON, 'Capability Packs'),
+    ...configuredFilePaths(backendEnv.ASSISTANT_QUERY_SCOPE_POLICY_PATHS_JSON ?? '[]', 'Query Scope policies', { optional: true }),
     join(ROOT, BACKEND_COMPILED_ENTRYPOINT), ...compiledFiles(join(ROOT, 'dist/src'))];
   const backendAction = await startManagedProcess({
     state, name: 'backend', command: 'node', args: [BACKEND_COMPILED_ENTRYPOINT], environment: backendEnv, port: PORTS.backend,
@@ -257,10 +258,11 @@ function assertAppliedProcess(currentState, name, command, args, port, configInp
   }
 }
 
-function configuredFilePaths(raw, label) {
+/** Configured files the process reads, so a change to them restarts it; `optional` lists may be empty. */
+function configuredFilePaths(raw, label, { optional = false } = {}) {
   let paths;
   try { paths = JSON.parse(raw); } catch { throw new LocalAssistantError('LOCAL_ENV_INVALID', `${label} are invalid.`); }
-  if (!Array.isArray(paths) || paths.length === 0 || paths.some((path) => typeof path !== 'string' ||
+  if (!Array.isArray(paths) || (!optional && paths.length === 0) || paths.some((path) => typeof path !== 'string' ||
       !existsSync(path))) throw new LocalAssistantError('LOCAL_ENV_INVALID', `${label} are missing.`);
   return paths;
 }

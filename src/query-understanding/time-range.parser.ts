@@ -1,3 +1,4 @@
+import type { TimeRangePeriod } from '../capabilities/capability-parameter-values';
 import { QueryUnderstandingClarificationNeed, QueryUnderstandingTimeRange } from './query-understanding.types';
 
 export interface TimeRangeParseResult {
@@ -5,35 +6,46 @@ export interface TimeRangeParseResult {
   clarificationNeeds: QueryUnderstandingClarificationNeed[];
 }
 
+export { TIME_RANGE_PERIODS } from '../capabilities/capability-parameter-values';
+
+// Week-scoped phrases: 週, its variant 周, and the spoken 禮拜／星期.
+const WEEK = '(?:週|周|禮拜|星期)';
+type SpannedPeriod = Exclude<TimeRangePeriod, 'last_three_months'>;
+const PATTERNS: readonly (readonly [SpannedPeriod, RegExp])[] = [
+  ['today', /今天|今日/],
+  ['yesterday', /昨天|昨日/],
+  ['tomorrow', /明天|明日/],
+  ['this_week', new RegExp(`(?:本|這個?)${WEEK}`)],
+  ['last_week', new RegExp(`上個?${WEEK}`)],
+  ['next_week', new RegExp(`下個?${WEEK}`)],
+  ['this_month', /本月|這個月/],
+  ['last_month', /上個?月/],
+  ['next_month', /下個?月/],
+  ['recent_days', /這幾天|近幾天|最近幾天|近日|這兩天|近兩天/]
+];
+
 export function parseTimeRanges(text: string, now: Date, timezone: string): TimeRangeParseResult {
   const today = toLocalDate(now, timezone);
+  const thisWeekStart = addDays(today, -(today.getUTCDay() === 0 ? 6 : today.getUTCDay() - 1));
+  const month = (offset: number) => [new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + offset, 1)),
+    new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + offset + 1, 0))] as const;
+  const span: Record<SpannedPeriod, readonly [Date, Date]> = {
+    today: [today, today],
+    yesterday: [addDays(today, -1), addDays(today, -1)],
+    tomorrow: [addDays(today, 1), addDays(today, 1)],
+    this_week: [thisWeekStart, addDays(thisWeekStart, 6)],
+    last_week: [addDays(thisWeekStart, -7), addDays(thisWeekStart, -1)],
+    next_week: [addDays(thisWeekStart, 7), addDays(thisWeekStart, 13)],
+    this_month: month(0),
+    last_month: month(-1),
+    next_month: month(1),
+    // A loose span ("these days"); only used to recognize the period, never to query an exact range.
+    recent_days: [addDays(today, -3), addDays(today, 3)]
+  };
   const ranges: QueryUnderstandingTimeRange[] = [];
-
-  if (text.includes('今天')) {
-    ranges.push(toRange('today', today, today, timezone, '今天'));
-  }
-  if (text.includes('昨天')) {
-    const day = addDays(today, -1);
-    ranges.push(toRange('yesterday', day, day, timezone, '昨天'));
-  }
-  if (text.includes('本週')) {
-    const start = addDays(today, -(today.getUTCDay() === 0 ? 6 : today.getUTCDay() - 1));
-    ranges.push(toRange('this_week', start, addDays(start, 6), timezone, '本週'));
-  }
-  if (text.includes('上週')) {
-    const thisWeekStart = addDays(today, -(today.getUTCDay() === 0 ? 6 : today.getUTCDay() - 1));
-    const start = addDays(thisWeekStart, -7);
-    ranges.push(toRange('last_week', start, addDays(start, 6), timezone, '上週'));
-  }
-  if (text.includes('本月') || text.includes('這個月')) {
-    const start = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1));
-    const end = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + 1, 0));
-    ranges.push(toRange('this_month', start, end, timezone, text.includes('這個月') ? '這個月' : '本月'));
-  }
-  if (text.includes('上個月')) {
-    const start = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 1, 1));
-    const end = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 0));
-    ranges.push(toRange('last_month', start, end, timezone, '上個月'));
+  for (const [label, pattern] of PATTERNS) {
+    const match = pattern.exec(text);
+    if (match) ranges.push(toRange(label, span[label][0], span[label][1], timezone, match[0]));
   }
   if (text.includes('近三個月')) {
     ranges.push(toRange('last_three_months', addMonths(today, -3), today, timezone, '近三個月'));
