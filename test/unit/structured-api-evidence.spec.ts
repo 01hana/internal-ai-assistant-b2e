@@ -73,14 +73,17 @@ describe('schema driven structured API evidence', () => {
     const result = generation(baseFacts);
     expect(result.context.toolEvidence[0].facts).toEqual(baseFacts);
     expect(result.context.toolEvidence[0].fieldMetadata).toEqual(expect.objectContaining({
-      'NewOrders.Current': { description: '本期件數', unit: '件', period: 'current' },
-      CompletionRate: { description: '完工比率', unit: '%' }
+      'NewOrders.Current': { description: '本期件數', unit: '件', period: 'current', labels: ['', '本期件數'] },
+      CompletionRate: { description: '完工比率', unit: '%', labels: ['完工比率'] }
     }));
     expect(result.evidence.fieldPaths).toEqual(expect.arrayContaining(['NewOrders.Current', 'LateOrders.Previous', 'Categories']));
     expect(result.context.allowedEvidenceRefIds).toEqual(['evidence-1']);
     expect(result.prompt.instructions).toContain('citation-need-1-1');
     const text = JSON.stringify(result.prompt.messages);
-    for (const fragment of ['87.25', 'LateOrders', 'Categories', 'Previous', 'FIELD_METADATA']) expect(text).toContain(fragment);
+    // Feature 018 D5: labelled fields by their labels; same-reading or unlabelled fields keep their path.
+    for (const fragment of ['完工比率：87.25 %', '本期件數（NewOrders.Current）：8 件（current）', '本期件數（LateOrders.Current）：2 件（current）',
+      'LateOrders.Previous：3', 'Categories：Count 4，Name A、Count 6，Name B', 'OptionalNote：未提供']) expect(text).toContain(fragment);
+    expect(text).not.toContain('FIELD_METADATA');
   });
 
 
@@ -90,7 +93,30 @@ describe('schema driven structured API evidence', () => {
       allowed: true, policy: { ...policy().policy, allowedFieldPaths: Object.keys(fields) }
     });
     expect(result.context.toolEvidence[0].facts).toEqual(expect.objectContaining({ CustomerSatisfaction: 4.5 }));
-    expect(JSON.stringify(result.prompt.messages)).toContain('CustomerSatisfaction');
+    expect(JSON.stringify(result.prompt.messages)).toContain('滿意度：4.5 分');
+  });
+
+  it('fits a six-metric dashboard with display labels into one generation prompt (Feature 018 D5)', () => {
+    const metric = (label: string) => ({ type: 'object', additionalProperties: false, description: `${label}統計`, 'x-label': label,
+      required: ['Current', 'Previous', 'Change', 'Trend', 'ChangePercentage'], properties: {
+        Current: { type: 'number', description: '本期', 'x-label': '本週（到今天為止）', 'x-unit': '張' },
+        Previous: { type: 'number', description: '前期', 'x-label': '上週（週一到週日）', 'x-unit': '張' },
+        Change: { type: 'number', description: '本期減前期', 'x-label': '增減', 'x-unit': '張' },
+        Trend: { type: 'string', enum: ['up', 'down', 'neutral'], 'x-label': '趨勢', 'x-value-labels': { up: '上升', down: '下降', neutral: '持平' } },
+        ChangePercentage: { type: 'number', description: '相對變化', 'x-label': '增減百分比', 'x-unit': '%' } } });
+    const names = ['新增工單', '完工工單', '生產中工單', '平均完工率', '逾期工單（截至今天）', '出貨數'];
+    const properties = { ...Object.fromEntries(names.map((name, index) => [`Metric${index}`, metric(name)])),
+      LastUpdated: { type: 'string', description: '最後更新時間', 'x-format': 'datetime' },
+      TimeRange: { type: 'string', enum: ['thisWeek'], description: '本次統計期間', 'x-value-labels': { thisWeek: '本週' } } };
+    const facts = { ...Object.fromEntries(names.map((_name, index) => [`Metric${index}`,
+      { Current: 12, Previous: 10, Change: 2, Trend: 'up', ChangePercentage: 20 }])), LastUpdated: '2026-12-09T07:00:00Z', TimeRange: 'thisWeek' };
+    const result = generation(facts, tool(properties), { allowed: true, policy: { ...policy().policy,
+      allowedFieldPaths: Object.keys(properties), evidenceSafeProvenanceFields: [] } });
+    const text = JSON.stringify(result.prompt.messages);
+    for (const fragment of ['平均完工率／本週（到今天為止）：12 張', '出貨數／趨勢：上升', '最後更新時間：2026/12/09 15:00', '本次統計期間：本週']) {
+      expect(text).toContain(fragment);
+    }
+    expect(text).not.toMatch(/Metric\d|Current|thisWeek|T07:00/);
   });
 
   it('rejects unknown, missing, malformed, and oversized data rather than presenting partial statistics', () => {
@@ -146,8 +172,9 @@ describe('schema driven structured API evidence', () => {
   });
 
   it('fails closed when the bounded generation allocation cannot fit the whole approved result', () => {
-    const fields = { ...baseProperties, Narrative: { type: 'string' } };
-    const large = { ...baseFacts, Narrative: 'x'.repeat(4000) };
+    // Above the 8 KiB Tool allocation (each string stays under the conversation guard's 4,000-character limit).
+    const fields = { ...baseProperties, Narrative: { type: 'string' }, Appendix: { type: 'string' } };
+    const large = { ...baseFacts, Narrative: 'x'.repeat(4000), Appendix: 'y'.repeat(4000) };
     const approved = { allowed: true, policy: { ...policy().policy, allowedFieldPaths: Object.keys(fields),
       limits: { ...policy().policy.limits, maxStringLength: 5000 } } } as ToolResultPolicyResolution;
     expect(project(large, tool(fields), approved).projected).toBe(true);

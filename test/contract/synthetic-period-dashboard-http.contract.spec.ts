@@ -16,7 +16,8 @@ import { createAuthorizedInternalIdentityHeaders, createUs1TestAppWithState, par
   type Us1TestState } from '../support/us1-test-app.helper';
 import { DEFAULT_INTERNAL_IDENTITY_JWT_FIXTURE } from '../support/internal-identity-jwt.helper';
 import {
-  PERIOD_DASHBOARD_SCOPE, type PeriodDashboardMetric, periodDashboardManifest, periodDashboardMetricNames, periodDashboardOutputSchema,
+  PERIOD_DASHBOARD_SCOPE, type PeriodDashboardMetric, periodDashboardDataFromPrompt, periodDashboardManifest, periodDashboardMetricNames,
+  periodDashboardMetrics, periodDashboardOutputSchema,
   periodDashboardPeriods, periodDashboardResponse
 } from '../support/synthetic-period-dashboard.fixture';
 
@@ -200,8 +201,7 @@ describe('synthetic period dashboard through HTTP, SSE and History', () => {
   function stubGroundedAnswer(name: PeriodDashboardMetric) {
     jest.mocked(llm.streamAnswer).mockImplementation(async function* (input) {
       const content = input.messages.find((message) => message.role === 'tool')?.content;
-      const facts = content?.split('\n')[2];
-      const parsed = facts ? JSON.parse(facts) as { Data: Record<string, { Current: number }> } : undefined;
+      const parsed = periodDashboardDataFromPrompt(content) ? { Data: periodDashboardDataFromPrompt(content)! } : undefined;
       const citation = input.instructions?.split('allowedCitations=')[1]?.trim();
       if (!parsed || !citation) throw new Error('DEMO_EVIDENCE_NOT_IN_GENERATION');
       yield { type: 'text_delta', text: `${name} 本期 ${parsed.Data[name].Current}。 [${citation}]` };
@@ -277,8 +277,7 @@ describe('synthetic period dashboard through HTTP, SSE and History', () => {
     stubSelection('monthly', 'this_month');
     jest.mocked(llm.streamAnswer).mockImplementation(async function* (input) {
       const content = input.messages.find((message) => message.role === 'tool')?.content;
-      const facts = content?.split('\n')[2];
-      const data = facts ? (JSON.parse(facts) as { Data: ReturnType<typeof periodDashboardResponse>['Data'] }).Data : undefined;
+      const data = periodDashboardDataFromPrompt(content);
       const citation = input.instructions?.split('allowedCitations=')[1]?.trim();
       if (!data || !citation) throw new Error('DEMO_EVIDENCE_NOT_IN_GENERATION');
       const answer = kind === 'comparison'
@@ -300,7 +299,13 @@ describe('synthetic period dashboard through HTTP, SSE and History', () => {
     expect(data).toEqual(periodDashboardResponse('thisMonth').Data);
     const answer = events.find((event) => event.event === 'final')?.data.data.answer as string;
     expect(answer).toContain(String(kind === 'rate' ? data.OnTimeRate.Change : data.OpenOrders.Current));
-    if (kind === 'summary') for (const name of periodDashboardMetricNames) expect(answer).toContain(name);
+    // Feature 018 D5: metric field names in the model output reach the user by their labels.
+    if (kind === 'summary') {
+      for (const name of periodDashboardMetricNames) {
+        expect(answer).toContain(periodDashboardMetrics[name]);
+        expect(answer).not.toContain(name);
+      }
+    }
     expect(events.filter((event) => event.event === 'answer_delta').map((event) => event.data.data.delta).join(''))
       .toBe(answer);
     expect(events.find((event) => event.event === 'final')?.data.data.evidenceRefs).toEqual([evidence?.id]);
@@ -493,8 +498,7 @@ describe('synthetic period dashboard through HTTP, SSE and History', () => {
       if (!content || !citation) throw new Error('CUSTOMER_B_EVIDENCE_MISSING');
       const focus = current.includes('可用量') ? 'AvailableStock' : 'CurrentStock';
       const value = focus === 'AvailableStock' ? 39 : 47;
-      expect(content).toContain(focus);
-      expect(content).toContain(String(value));
+      expect(content).toContain(`${focus === 'AvailableStock' ? '庫存可用量' : '庫存現量'}：${value}`);
       expect(content).not.toContain(String(periodDashboardResponse('today').Data.OpenOrders.Current));
       yield { type: 'text_delta', text: `${focus} ${value}。 [${citation}]` };
       yield { type: 'completed', finishReason: 'stop', metadata };
@@ -712,8 +716,7 @@ describe('synthetic period dashboard through HTTP, SSE and History', () => {
         .map((message) => message.content.split('\n')[1]).filter(Boolean);
       const current = input.messages.find((message) => message.role === 'user')?.content.split('\n')[1] ?? '';
       const focus = focusOf([...questions, current]);
-      const facts = input.messages.find((message) => message.role === 'tool')?.content.split('\n')[2];
-      const data = facts ? (JSON.parse(facts) as { Data: ReturnType<typeof periodDashboardResponse>['Data'] }).Data : undefined;
+      const data = periodDashboardDataFromPrompt(input.messages.find((message) => message.role === 'tool')?.content);
       const citation = input.instructions?.split('allowedCitations=')[1]?.trim();
       if (!data || !citation) throw new Error('CURRENT_EVIDENCE_NOT_PROVIDED');
       const value = data[focus];

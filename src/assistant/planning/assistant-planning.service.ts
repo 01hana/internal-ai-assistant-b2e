@@ -197,7 +197,7 @@ export function determinePlanningDecision(output: QueryUnderstandingOutput): Exe
 function isLlmUnavailable(output: QueryUnderstandingOutput): boolean {
   return output.capabilityResolution?.outcome === 'NEEDS_CLARIFICATION' &&
     ['LLM_NO_MATCH', 'LLM_NO_ALLOWED_TOOL', 'LLM_SELECTION_FAILED', 'LLM_OUT_OF_SCOPE_SUBJECT', 'LLM_UNSUPPORTED_PERIOD',
-      'LLM_UNSUPPORTED_COMPARISON'].includes(output.capabilityResolution.reasonCode);
+      'LLM_UNSUPPORTED_COMPARISON', 'LLM_UNSUPPORTED_RECORD', 'LLM_UNSUPPORTED_LIST'].includes(output.capabilityResolution.reasonCode);
 }
 
 function toExecutionPlanCreateInput(

@@ -15,8 +15,7 @@ import { createAuthorizedInternalIdentityHeaders, createUs1TestAppWithState, par
   type Us1TestState } from '../support/us1-test-app.helper';
 import { DEFAULT_INTERNAL_IDENTITY_JWT_FIXTURE } from '../support/internal-identity-jwt.helper';
 import {
-  PERIOD_DASHBOARD_SCOPE, periodDashboardManifest, periodDashboardOutputSchema, periodDashboardPeriods, periodDashboardResponse
-} from '../support/synthetic-period-dashboard.fixture';
+  PERIOD_DASHBOARD_SCOPE, periodDashboardManifest, periodDashboardOutputSchema, periodDashboardPeriods, periodDashboardResponse, periodDashboardDataFromPrompt } from '../support/synthetic-period-dashboard.fixture';
 
 const databaseUrl = process.env.ASSISTANT_ISOLATED_PG_URL;
 const describeIsolated = databaseUrl ? describe : describe.skip;
@@ -230,8 +229,7 @@ describeIsolated('Synthetic dashboard HTTP follow-up with isolated PostgreSQL pe
         .map((message) => message.content.split('\n')[1]).filter(Boolean);
       const current = input.messages.find((message) => message.role === 'user')?.content.split('\n')[1] ?? '';
       const focus = focusOf([...questions, current]);
-      const facts = input.messages.find((message) => message.role === 'tool')?.content.split('\n')[2];
-      const data = facts ? (JSON.parse(facts) as { Data: ReturnType<typeof periodDashboardResponse>['Data'] }).Data : undefined;
+      const data = periodDashboardDataFromPrompt(input.messages.find((message) => message.role === 'tool')?.content);
       const citation = input.instructions?.split('allowedCitations=')[1]?.trim();
       if (!data || !citation) throw new Error('CURRENT_EVIDENCE_NOT_PROVIDED');
       const value = data[focus];

@@ -24,7 +24,9 @@ describe('Subject scope and period decisions before the runtime', () => {
 
   it.each([
     ['LLM_UNSUPPORTED_PERIOD', '這個期間'],
-    ['LLM_UNSUPPORTED_COMPARISON', '請分開詢問']
+    ['LLM_UNSUPPORTED_COMPARISON', '請分開詢問'],
+    ['LLM_UNSUPPORTED_RECORD', '單號或編號'],
+    ['LLM_UNSUPPORTED_LIST', '明細清單']
   ])('answers %s with an unsupported-scope no-answer', (reasonCode, text) => {
     expect(determinePlanningDecision(understanding(reasonCode))).toBe(ExecutionDecision.no_answer);
     expect(gate.evaluatePreRuntime(planning(reasonCode))).toEqual(expect.objectContaining({

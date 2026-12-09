@@ -7,7 +7,9 @@ import type { PriorGroundedContextResult } from '../grounding/prior-grounded-con
 import type { GroundedGenerationContextV1 } from './grounded-generation.types';
 
 const KIB = 1024;
-const LIMITS = Object.freeze({ total: 16 * KIB, current: 2 * KIB, prior: 4 * KIB, document: 6 * KIB, tool: 3 * KIB, metadata: KIB });
+// Tool evidence carries Feature 018 display labels with its facts (a six-metric dashboard is about 5 KiB); the total
+// and the provider prompt limits are unchanged, so a large Tool result still fails closed with large documents.
+const LIMITS = Object.freeze({ total: 16 * KIB, current: 2 * KIB, prior: 4 * KIB, document: 6 * KIB, tool: 8 * KIB, metadata: KIB });
 const MAX_CONSERVATIVE_INPUT_TOKENS = 16_384;
 const MAX_EXCHANGES = 4;
 const PLACEHOLDER = 'Pending answer.';
@@ -131,7 +133,10 @@ function projectTool(guard: ConversationSourceGuard, evidence: GroundedToolEvide
   if (Object.keys(facts).length === 0) invalid();
   if (!guard.guard(facts).accepted) invalid();
   const fieldMetadata = evidence.fieldMetadata;
-  if (fieldMetadata && !guard.guard(fieldMetadata).accepted) invalid();
+  // Each field's metadata is guarded on its own: Feature 018 display labels would otherwise exceed the guard's item
+  // count for a whole dashboard. Every field path must be one of the projected facts; total size is bounded below.
+  if (fieldMetadata && (Object.keys(fieldMetadata).some((path) => !evidence.fieldPaths.includes(path)) ||
+    Object.values(fieldMetadata).some((entry) => !guard.guard(entry).accepted))) invalid();
   return { evidenceRefId: evidence.evidenceRefId, citationId, trustClass: 'SERVER_PROJECTED_TOOL_EVIDENCE' as const,
     facts, ...(fieldMetadata ? { fieldMetadata } : {}) };
 }

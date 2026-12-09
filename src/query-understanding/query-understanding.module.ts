@@ -38,6 +38,7 @@ import { LlmToolSelectionService } from './llm-tool-selection.service';
     FollowUpSemanticResolverService,
     RuleBasedQueryUnderstandingPipeline,
     DefaultTokenizerAdapter,
+    LlmToolSelectionService,
     'QueryUnderstandingPipeline'
   ]
 })

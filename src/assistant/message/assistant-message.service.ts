@@ -44,6 +44,8 @@ import { createSseEvent } from '../../common/sse/sse-event.helper';
 import { QueryScopeValidationService } from '../../query-scope/query-scope-validation.service';
 import type { QueryScopeDecision } from '../../query-scope/query-scope.types';
 import { extractExplicitPriorEvidenceRecall } from '../../capabilities/follow-up-semantic-evidence';
+import { LlmToolSelectionService } from '../../query-understanding/llm-tool-selection.service';
+import { GUIDANCE_REASONS, guidanceText, PAGE_CLARIFICATION_REASONS } from '../answer/assistant-guidance';
 
 @Injectable()
 export class AssistantMessageService {
@@ -76,8 +78,19 @@ export class AssistantMessageService {
     private readonly llmExecution: LlmExecutionService,
     private readonly queryScopeValidation: QueryScopeValidationService,
     /** Always injected by Nest; optional only so hand-built unit-test services stay valid. */
-    @Optional() private readonly experience?: AssistantExperienceService
+    @Optional() private readonly experience?: AssistantExperienceService,
+    @Optional() private readonly toolSelection?: LlmToolSelectionService
   ) {}
+
+  /**
+   * Feature 018 D6: a refusal or clarification with its reason, what this actor may query now, and the
+   * configured quick replies as suggestions. Falls back to the reason alone when the list cannot be built.
+   */
+  private async guidance(host: SendAssistantMessageInput['hostIntegrationContext'], reason: string):
+    Promise<{ text: string; suggestions?: readonly AssistantSuggestionV1[] }> {
+    const available = this.toolSelection ? await this.toolSelection.describeAvailable(host).catch(() => undefined) : undefined;
+    return { text: available ? guidanceText(reason, available) : reason, ...await this.experienceSuggestions(host) };
+  }
 
   /**
    * Feature 013 US2: suggestions after a capability overview (scenario 1) or an unrecognized question
@@ -232,9 +245,9 @@ export class AssistantMessageService {
     }
     if (scopeDecision?.outcome === 'DENY' || scopeDecision?.outcome === 'CLARIFY') {
       const clarify = scopeDecision.outcome === 'CLARIFY';
-      const answer = clarify
-        ? '請明確指定目前已授權的查詢範圍；尚未確認的範圍無法執行。'
-        : '目前無法驗證所指定範圍的查詢權限，因此不能執行此查詢。';
+      const guidance = await this.guidance(input.hostIntegrationContext,
+        GUIDANCE_REASONS[clarify ? 'QUERY_SCOPE_CLARIFY' : 'QUERY_SCOPE_DENY']);
+      const answer = guidance.text;
       const clarification = clarify ? await this.clarificationQuestionService.create({
         customerScope, requestId: input.requestId, sessionId: session.id, messageId: assistantMessage.id,
         identityContext: input.identityContext, question: answer,
@@ -254,17 +267,19 @@ export class AssistantMessageService {
       });
       return this.sseEventBuilder.buildAnswerOnlyEvents({ requestId: input.requestId,
         sessionId: session.id, messageId: assistantMessage.id, answerDelta: answer,
-        finalData: { answerDecision: result.status, answer, evidenceRefs: [] } });
+        finalData: { answerDecision: result.status, answer, evidenceRefs: [],
+          ...(guidance.suggestions ? { suggestions: guidance.suggestions } : {}) } });
     }
 
     const preRuntimeGate = this.noAnswerGateService.evaluatePreRuntime(planningResult);
     if (preRuntimeGate?.kind === 'no_answer') {
       const resolution = planningResult.queryUnderstanding.capabilityResolution;
       const selectionReason = resolution?.outcome === 'NEEDS_CLARIFICATION' ? resolution.reasonCode : undefined;
+      const guidance = await this.guidance(input.hostIntegrationContext, preRuntimeGate.answer);
       const answerDecision = await this.answerDecisionService.recordSafeDecision({
         customerScope, requestId: input.requestId, messageId: assistantMessage.id,
         status: preRuntimeGate.status, noAnswerReason: preRuntimeGate.noAnswerReason,
-        answer: { text: preRuntimeGate.answer, delta: preRuntimeGate.delta },
+        answer: { text: guidance.text, delta: guidance.text },
         metadata: toJsonInput({ reason: selectionReason })
       });
       await this.messageRepository.completeAssistantMessage({ customerScope,
@@ -277,20 +292,24 @@ export class AssistantMessageService {
       return this.sseEventBuilder.buildAnswerOnlyEvents({ requestId: input.requestId,
         sessionId: session.id, messageId: assistantMessage.id, answerDelta: answerDecision.answer.delta,
         finalData: { answerDecision: answerDecision.status, answer: answerDecision.answer.text, evidenceRefs: [],
-          ...(this.isUnrecognizedCapability(planningResult)
-            ? await this.experienceSuggestions(input.hostIntegrationContext) : {}) } });
+          ...(guidance.suggestions ? { suggestions: guidance.suggestions } : {}) } });
     }
     if (
       preRuntimeGate?.kind === 'clarification' &&
       shouldApplyPreRuntimeClarificationGate(planningResult.executionPlan.riskAssessment, input.pageContext, preRuntimeGate.clarificationReason)
     ) {
+      // Page-selection clarifications stay as they are; every other one also says what can be queried.
+      const guidance = PAGE_CLARIFICATION_REASONS.has(preRuntimeGate.clarificationReason)
+        ? { text: preRuntimeGate.question, suggestions: undefined }
+        : await this.guidance(input.hostIntegrationContext, preRuntimeGate.question);
+      const question = guidance.text;
       const clarificationQuestion = await this.clarificationQuestionService.create({
         customerScope,
         requestId: input.requestId,
         sessionId: session.id,
         messageId: assistantMessage.id,
         identityContext: input.identityContext,
-        question: preRuntimeGate.question,
+        question,
         reason: preRuntimeGate.clarificationReason,
         candidateRefs: preRuntimeGate.candidateRefs,
         blocking: preRuntimeGate.blocking,
@@ -305,8 +324,8 @@ export class AssistantMessageService {
         status: AnswerDecisionStatus.clarification_required,
         clarificationQuestionId: clarificationQuestion.id,
         answer: {
-          text: preRuntimeGate.question,
-          delta: preRuntimeGate.question
+          text: question,
+          delta: question
         },
         metadata: toJsonInput({
           clarificationQuestionId: clarificationQuestion.id,
@@ -334,7 +353,7 @@ export class AssistantMessageService {
         evidenceRefIds: [],
         clarificationQuestionId: clarificationQuestion.id,
         reason: preRuntimeGate.clarificationReason,
-        question: preRuntimeGate.question,
+        question,
         candidateRefs: preRuntimeGate.candidateRefs,
         blocking: preRuntimeGate.blocking
       });
@@ -367,8 +386,8 @@ export class AssistantMessageService {
           answer: answerDecision.answer.text,
           clarificationQuestionId: clarificationQuestion.id,
           evidenceRefs: [],
-          ...(this.isUnrecognizedCapability(planningResult)
-            ? await this.experienceSuggestions(input.hostIntegrationContext) : {})
+          ...(guidance.suggestions ? { suggestions: guidance.suggestions }
+            : this.isUnrecognizedCapability(planningResult) ? await this.experienceSuggestions(input.hostIntegrationContext) : {})
         }
       });
     }

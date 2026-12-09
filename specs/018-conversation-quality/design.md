@@ -66,21 +66,30 @@
 
 ## D5 一般用語（問題 4）
 
-- Tool 定義 v1 的輸出 schema 屬性新增選填的顯示資訊（JSON Schema 擴充關鍵字，`x-` 開頭以免與標準衝突）：
-  - `x-label`：欄位中文名稱。
-  - `x-value-labels`：代碼值對中文名稱（例如 `{"Current": "本期", "Previous": "上一期", "up": "上升"}`）。
-  - `x-format`：`datetime`、`date`、`percent`、`ratio`（0.8 → 80%）、`weight-kg` 等固定清單。
-  - Tool 定義的 JSON Schema（`packages/assistant-cli/schemas/tool-definition.v1`）與 Core 的 Tool Registry 驗證都接受這些欄位；舊定義沒有也能載入（SC-005）。
-- `GenerationContextProjectorService`：依顯示資訊把 facts 轉為 `{中文名稱: 顯示值}`，日期轉 Asia/Taipei，代碼值轉中文；沒有 `x-label` 時用 `description`，兩者都沒有時保留原名並記錄 `display_label_missing`（audit）。
-- Finalizer：回答中若出現證據的原始欄位名稱或代碼值（長度 ≥ 3、英數字），以對應的中文取代；仍無法取代時以安全訊息取代並寫 audit `answer_internal_term_blocked`。
-- 生成指示新增：不得輸出英文欄位名稱或代碼，數字附上單位與期間（已有）。
+- Tool 定義的輸出 schema 屬性可宣告顯示資訊（`x-` 開頭，與既有的 `x-unit`、`x-period` 相同）：
+  - `x-label`：欄位中文名稱（1–48 字）；沒有時用 `description`。
+  - `x-value-labels`：enum 值的中文（例如 `{"up": "上升"}`），鍵必須是該欄位 enum 的值。
+  - `x-format`：`datetime`、`date`、`ratio`（0.8 → 80%）。
+  - 規則集中在 `src/tools/tool-field-display.ts`（純函式），結果投影、生成提示、回答串流與 `assistant validate`（`TOOL_DISPLAY_INVALID`）共用。舊定義沒有這些欄位也能使用（SC-005）。
+- 結果投影：`fieldMetadata` 新增 `labels`（每個路徑段一個，沒有則為空字串）、`valueLabels`、`format`，清單欄位另有 `itemLabels`；evidence normalizer 驗證這些欄位。生成情境的安全檢查改為逐欄位檢查 metadata（整體檢查的項目上限 100 會被整份儀表板的名稱超過），總大小仍受限制。生成情境的 Tool 證據上限由 3 KiB 改為 8 KiB（六項指標的儀表板加上顯示名稱約 5 KiB），整體 16 KiB 不變。
+- 生成提示：Tool 證據不再以 JSON 與 `FIELD_METADATA` 呈現，改為每欄一行「名稱：值 單位（期間）」；值依序套用 `valueLabels`、`format`，ISO 時間一律轉為台北時間，null 顯示「未提供」，清單項目以 `itemLabels` 呈現。兩個欄位名稱相同時附上路徑。指示加上「不要寫出英文欄位名稱、代碼或程式用語」。
+- 回答串流：`GroundedCitationStreamRenderer` 把證據中的欄位名稱、點分路徑、已標示的 enum 值與 ISO 時間換成中文與台北時間（整字比對、長者優先）。串流時，結尾還可能接成已知名稱的英文字或可能接成時間的數字，要等到下一個字元才送出，確保已送出的文字不會被改寫。
+- 第 1 版計畫中「無法取代時改為錯誤訊息」不實作：證據已改用中文名稱，模型很少再看到英文欄位名；沒有宣告名稱的欄位本來就只能保留原名，擋下整個回答對使用者沒有幫助。
+
+### D5 附帶：Tool 版本升級
+
+- provisioning（`packages/deploy-kit/provision/provision-plan.mjs`，本機與部署共用）原本把資料庫中同名 Tool 不在 bundle 的任何版本視為衝突，Tool 因此無法升版。改為：bundle 含同名 Tool 的較高版本（semver）時，舊版本為「已被取代」，不寫入、不停用、不算衝突；降版或沒有對應版本仍是衝突。
 
 ## D6 澄清與拒答訊息（問題 5）
 
-- 新增 `AssistantGuidanceMessageService`（`src/assistant/answer/`），所有澄清與拒答文字都由它產生，輸入為原因碼與可選的細節（缺少的條件、不支援的期間），輸出為文字與 suggestions。
-- 內容固定為三段：原因（一句）、目前可查詢的資料（`LlmToolSelectionService.describeAvailable()` 的結果，已依 Customer／權限過濾；規則式模式改用 `AvailableCapabilityService`）、建議問法（assistant-experience 的 suggestions，最多 3 個，作為 SSE `final.suggestions`）。
-- 取代現有固定字串：`answer-decision.service.ts` 的「請補充更明確的查詢目標」、`no-answer-gate.service.ts` 的 `LLM_*` 訊息、pipeline 的 `capabilityClarification` 與 `followUpClarification`。工具執行失敗、權限不足的訊息只補上「可以怎麼做」，不列出可查詢資料。
-- 原因碼對應（新增或改寫）：`OUT_OF_SCOPE_SUBJECT`、`UNCLEAR_SUBJECT`、`UNSUPPORTED_PERIOD`、`UNSUPPORTED_COMPARISON`、`NO_MATCHING_TOOL`（原 `LLM_NO_MATCH`）、`SELECTION_FAILED`、`MISSING_REQUIRED_FILTER`（D10）。SSE 的 `noAnswerReason` 列舉不變，原因碼只寫入 audit。
+- `src/assistant/answer/assistant-guidance.ts`（純函式）集中每個原因的第一句（`GUIDANCE_REASONS`）與組字規則（`guidanceText`）：原因，空一行，「目前可以查詢：」，每個可用能力一行「・名稱（期間）」。可用能力取自 `LlmToolSelectionService.describeAvailable()`（已依 Customer、政策與權限過濾，與選 Tool 相同的來源）；沒有任何能力時改說「請向系統管理者申請權限」。
+- `AssistantMessageService` 在執行 Tool 前結束的三個地方使用它，並附上 assistant-experience 的 Quick Reply 作為 `final.suggestions`：
+  - 公司範圍規則拒絕或要求澄清（`QUERY_SCOPE_DENY`／`QUERY_SCOPE_CLARIFY`，取代原本「無法驗證所指定範圍的查詢權限」等）。
+  - 選 Tool 的拒答（`NoAnswerGateService` 改用 `GUIDANCE_REASONS`）。
+  - 澄清：頁面選取類（缺少頁面對象、多筆、指稱不明、對象衝突）維持原句與不附建議；其他澄清都附上可查詢的資料與 Quick Reply（Feature 013 原本「澄清不附建議」的行為因此改變，follow-up 建議仍只在回答成功後出現）。
+- 單號與清單類拒答改用自己的結果碼 `LLM_UNSUPPORTED_RECORD`、`LLM_UNSUPPORTED_LIST`（原為 `LLM_NO_MATCH`），訊息才能說清楚原因；兩者與 `LLM_NO_MATCH` 一樣列入「未支援問題」審閱。
+- 生成指示另加「直接說明結果，不要提到『證據』，也不要用引號或『／』照抄資料名稱」。
+- 執行 Tool 之後的拒答（工具失敗、證據不足、衝突）維持原訊息，不在 018 範圍。
 
 ## D7 一致性（不確定性）
 

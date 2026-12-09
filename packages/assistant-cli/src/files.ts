@@ -9,6 +9,7 @@ import { buildScopedCatalogs } from '../../../src/capabilities/capability-catalo
 import { parseCustomerCapabilityPackJsonV1 } from '../../../src/capabilities/capability-pack.parser';
 import type { CustomerCapabilityPackV1 } from '../../../src/capabilities/capability-pack.types';
 import { parseQueryScopePolicyConfigJsonV1, type QueryScopePolicyConfigV1 } from '../../../src/query-scope/query-scope-config';
+import { toolFieldDisplayProblems } from '../../../src/tools/tool-field-display';
 import { normalizeToolJsonSchema, validateNamedToolOperation } from '../../../src/tools/tool-operation-validation';
 import type { RegisteredToolDefinition } from '../../../src/tools/tool-registry.types';
 import { type ProjectFile, type ProjectFiles, readJson } from './config';
@@ -140,6 +141,10 @@ function checkTools(entries: readonly ProjectFile[], diagnostics: Diagnostics): 
     const existing = tools.get(id);
     if (existing) diagnostics.add(tool.file, '/name', 'TOOL_DUPLICATE', `${id} 已定義於 ${existing.file}`);
     else tools.set(id, tool);
+    // Feature 018 D5: display keywords the result projector relies on; an invalid one would fail every Tool call.
+    for (const problem of toolFieldDisplayProblems((tool.value as { outputSchema?: unknown }).outputSchema, '/outputSchema')) {
+      diagnostics.add(tool.file, problem.pointer, 'TOOL_DISPLAY_INVALID', problem.message);
+    }
   }
   return tools;
 }

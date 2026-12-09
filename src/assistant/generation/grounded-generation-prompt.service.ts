@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { GenerateAnswerInput, LlmMessage } from '../../llm/llm-provider.interface';
+import { fieldDisplayLabel, fieldDisplayValue } from '../../tools/tool-field-display';
 import type { GroundedGenerationContextV1 } from './grounded-generation.types';
 
 const MAX_PROVIDER_INPUT_BYTES = 16 * 1024;
@@ -11,8 +12,36 @@ const INSTRUCTIONS = [
   // Answers are shown as plain text with line breaks (no Markdown) in every client.
   '回答格式：先用一兩句直接回答問題，再補充細節；段落簡短，段落之間空一行。',
   '列出多個項目或數字時每項一行，以「1.」或「・」開頭；數字附上單位與期間。',
-  '只輸出純文字：不要使用 Markdown 標題、粗體、表格或程式碼區塊。'
+  '只輸出純文字：不要使用 Markdown 標題、粗體、表格或程式碼區塊。',
+  // Feature 018 D5: evidence arrives as「名稱：值」lines in the customer's own words.
+  '使用證據中的中文名稱與值回答；不要寫出英文欄位名稱、代碼或程式用語。',
+  '直接說明結果，不要提到「證據」，也不要用引號或「／」照抄資料名稱。'
 ].join('\n');
+
+/**
+ * Tool facts as one「名稱：值 單位（期間）」line per field, in the labels, value labels and formats the Tool
+ * definition declares (Feature 018 D5), so the model never sees field names, codes or raw timestamps it could repeat.
+ */
+function displayFacts(item: GroundedGenerationContextV1['toolEvidence'][number]): string {
+  const fields: Array<{ path: string; value: unknown; label: string }> = [];
+  const visit = (value: unknown, path: string): void => {
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      for (const [key, nested] of Object.entries(value)) visit(nested, path ? `${path}.${key}` : key);
+      return;
+    }
+    fields.push({ path, value, label: fieldDisplayLabel(path, item.fieldMetadata?.[path]) });
+  };
+  visit(item.facts, '');
+  // Two fields that would read the same (only their child is labelled) keep their path, so they stay distinguishable.
+  const repeated = new Set(fields.map((field) => field.label).filter((label, index, labels) => labels.indexOf(label) !== index));
+  return fields.map(({ path, value, label }) => {
+    const metadata = item.fieldMetadata?.[path];
+    const unit = metadata?.unit && metadata.format !== 'ratio' ? ` ${metadata.unit}` : '';
+    const period = metadata?.period ? `（${metadata.period}）` : '';
+    const shown = Array.isArray(value) ? value.map((entry) => fieldDisplayValue(entry, metadata)).join('、') : fieldDisplayValue(value, metadata);
+    return `- ${repeated.has(label) && label !== path ? `${label}（${path}）` : label}：${shown}${unit}${period}`;
+  }).join('\n');
+}
 
 @Injectable()
 export class GroundedGenerationPromptService {
@@ -26,8 +55,7 @@ export class GroundedGenerationPromptService {
       ...context.documentEvidence.map((item) => ({ role: 'tool' as const,
         content: delimit('UNTRUSTED_DOCUMENT_EVIDENCE', `${item.citationId} ${item.evidenceRefId}\n${item.text}`) })),
       ...context.toolEvidence.map((item) => ({ role: 'tool' as const,
-        content: delimit('SERVER_PROJECTED_TOOL_EVIDENCE', `${item.citationId} ${item.evidenceRefId}\n${JSON.stringify(item.facts)}` +
-          (item.fieldMetadata ? `\nFIELD_METADATA ${JSON.stringify(item.fieldMetadata)}` : '')) }))
+        content: delimit('SERVER_PROJECTED_TOOL_EVIDENCE', `${item.citationId} ${item.evidenceRefId}\n${displayFacts(item)}`) }))
     ];
     const result: GenerateAnswerInput = {
       ...ids, messages, evidence: [], instructions: `${INSTRUCTIONS}\ncoverage=${context.coverage}\nallowedCitations=${context.allowedCitationIds.join(',')}`,

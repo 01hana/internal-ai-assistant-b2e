@@ -389,7 +389,7 @@ describe('LLM Tool Selection with an existing scoped C01 catalog', () => {
     const syntheticHost = { ...host, customerId: 'customer-a', integrationId: 'integration-erp',
       hostApp: 'erp', permissionScopes: ['orders:read'] };
     expect(await selector.select(input('SO-12345 還有幾項沒完成？', syntheticHost))).toMatchObject({
-      outcome: 'NEEDS_CLARIFICATION', reasonCode: 'LLM_NO_MATCH' });
+      outcome: 'NEEDS_CLARIFICATION', reasonCode: 'LLM_UNSUPPORTED_RECORD' });
     expect(append.mock.calls[0][0].metadata).toMatchObject({ reason: 'UNSUPPORTED_RECORD', namesRecord: true,
       selectionFailureStage: 'RECORD_IDENTIFIER', selectionFailureReason: 'TOOL_TAKES_NO_RECORD_IDENTIFIER' });
   });
@@ -397,7 +397,7 @@ describe('LLM Tool Selection with an existing scoped C01 catalog', () => {
   it('does not ask the model when no offered Tool takes a record identifier', async () => {
     const { service, append, generateAnswer } = await setup();
     for (const question of ['OS123 本月新增幾張？', 'PO-001 對應哪幾張單？', '工令 W123 的進度？']) {
-      expect(await service.select(input(question))).toMatchObject({ outcome: 'NEEDS_CLARIFICATION', reasonCode: 'LLM_NO_MATCH' });
+      expect(await service.select(input(question))).toMatchObject({ outcome: 'NEEDS_CLARIFICATION', reasonCode: 'LLM_UNSUPPORTED_RECORD' });
     }
     expect(generateAnswer).not.toHaveBeenCalled();
     expect(append.mock.calls.map((call) => call[0].metadata)).toEqual(Array(3).fill(expect.objectContaining({
@@ -407,7 +407,7 @@ describe('LLM Tool Selection with an existing scoped C01 catalog', () => {
   it('does not ask the model for a list when every offered Tool returns only totals', async () => {
     const { service, append, generateAnswer } = await setup();
     for (const question of ['本月有哪些工單已經逾期？', '列出本月新增的工單', '本月新增工單的明細']) {
-      expect(await service.select(input(question))).toMatchObject({ outcome: 'NEEDS_CLARIFICATION', reasonCode: 'LLM_NO_MATCH' });
+      expect(await service.select(input(question))).toMatchObject({ outcome: 'NEEDS_CLARIFICATION', reasonCode: 'LLM_UNSUPPORTED_LIST' });
     }
     expect(generateAnswer).not.toHaveBeenCalled();
     expect(append.mock.calls.map((call) => call[0].metadata)).toEqual(Array(3).fill(expect.objectContaining({

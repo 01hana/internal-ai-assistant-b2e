@@ -184,7 +184,8 @@ describe('company-x customer repo example vertical slice', () => {
     const { LlmExecutionService } = await import('../../src/llm/llm-execution.service');
     jest.spyOn(gateway.backend.get(LlmExecutionService, { strict: false }), 'streamAnswer').mockImplementation(async function* (input) {
       const facts = input.messages.find((message) => message.role === 'tool')?.content ?? '';
-      const count = /"lowStockItems":(\d+)/.exec(facts)?.[1] ?? 'unknown';
+      // Feature 018 D5: the fact arrives by its label from the example Tool definition.
+      const count = /低於安全庫存的品項數：(\d+)/.exec(facts)?.[1] ?? 'unknown';
       yield { type: 'text_delta', text: `核准證據顯示低於安全庫存的品項有 ${count} 項。` };
       yield { type: 'completed', finishReason: 'stop', metadata: { provider: 'test', model: 'example-fixture', fallbackUsed: false } };
     });

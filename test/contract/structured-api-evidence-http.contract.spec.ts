@@ -188,15 +188,15 @@ describe('structured API evidence through HTTP Message, Tool, SSE, and History',
   });
 
   it.each([
-    ['unsupported question', { decision: 'none' }, '目前沒有可用的已授權資料能回答這個問題。', 'MODEL_NO_MATCH'],
+    ['unsupported question', { decision: 'none' }, '目前沒有能回答這個問題的資料。', 'MODEL_NO_MATCH'],
     ['missing detail identifier', { decision: 'clarify', toolKey: 'mock.orders.status.lookup', toolVersion: '1.0.0' },
       '請補充查詢所需的識別資訊。', 'MODEL_CLARIFY'],
     ['invented detail identifier', { decision: 'select', subjectScope: 'current', toolKey: 'mock.orders.status.lookup', toolVersion: '1.0.0',
       parameters: { entityRef: 'SO-' }, arguments: { entityId: 'SO-' } },
-      '目前無法安全選擇查詢工具，因此不能回答這個問題。', 'TOOL_OR_PARAMETER_REJECTED'],
+      '這次無法判斷要查詢哪一項資料，請換個說法再問一次。', 'TOOL_OR_PARAMETER_REJECTED'],
     ['absent detail identifier', { decision: 'select', subjectScope: 'current', toolKey: 'mock.orders.status.lookup', toolVersion: '1.0.0',
       parameters: { entityRef: 'SO-10001' }, arguments: { entityId: 'SO-10001' } },
-      '目前無法安全選擇查詢工具，因此不能回答這個問題。', 'TOOL_OR_PARAMETER_REJECTED']
+      '這次無法判斷要查詢哪一項資料，請換個說法再問一次。', 'TOOL_OR_PARAMETER_REJECTED']
   ])('maps %s without executing a tool', async (_label, decision, expectedAnswer, reason) => {
     jest.spyOn(llm, 'generateAnswer').mockResolvedValue({ content: JSON.stringify(decision), finishReason: 'stop', metadata });
     const requestId = `req-structured-selection-${reason}`;
@@ -206,7 +206,10 @@ describe('structured API evidence through HTTP Message, Tool, SSE, and History',
       })).send({ message: '請查訂單狀態', pageContext: { module: 'dashboard' } });
     const events = parseSseResponse(response.text);
     expect(response.status).toBe(200);
-    expect(events.find((event) => event.event === 'final')?.data.data.answer).toBe(expectedAnswer);
+    // Feature 018 D6: the reason first, then what this actor may query instead.
+    const final = events.find((event) => event.event === 'final')?.data.data.answer as string;
+    expect(final.startsWith(expectedAnswer)).toBe(true);
+    expect(final).toContain('目前可以查詢：');
     expect(state.auditEvents.find((event) => event.requestId === requestId && event.eventType === 'llm_tool_selection_completed')?.metadata)
       .toEqual(expect.objectContaining({ reason }));
     expect(state.toolCalls.filter((item) => item.requestId === requestId)).toHaveLength(0);
@@ -220,7 +223,7 @@ describe('structured API evidence through HTTP Message, Tool, SSE, and History',
       .set(createAuthorizedInternalIdentityHeaders(DEFAULT_INTERNAL_IDENTITY_JWT_FIXTURE, { claims, requestId }))
       .send({ message: '請查儀表板', pageContext: { module: 'dashboard' } });
     const final = parseSseResponse(response.text).find((event) => event.event === 'final')?.data.data.answer;
-    expect(final).toBe('目前沒有可用的已授權資料能回答這個問題。');
+    expect(final).toBe('目前沒有你可以使用的查詢功能；如需使用，請向系統管理者申請權限。');
     expect(state.auditEvents.find((event) => event.requestId === requestId && event.eventType === 'llm_tool_selection_completed')?.metadata)
       .toEqual(expect.objectContaining({ reason: 'NO_ALLOWED_TOOL', modelCalled: false }));
     expect(state.toolCalls.filter((item) => item.requestId === requestId)).toHaveLength(0);
@@ -296,8 +299,11 @@ describe('structured API evidence through HTTP Message, Tool, SSE, and History',
     expect((evidence?.summary as { fields: unknown })?.fields).toEqual(facts);
     expect(JSON.stringify(evidence?.summary)).not.toContain('synthetic-secret');
     expect(JSON.stringify(evidence?.summary)).not.toContain('synthetic-row-secret');
-    expect(JSON.stringify(prompt?.messages)).toContain('CustomerSatisfaction');
-    expect(JSON.stringify(prompt?.messages)).toContain('LateOrders');
+    // Feature 018 D5: every approved field reaches generation, by its label instead of its field name.
+    expect(JSON.stringify(prompt?.messages)).toContain('滿意度：4.5 分');
+    expect(JSON.stringify(prompt?.messages)).toContain('逾期訂單統計');
+    expect(JSON.stringify(prompt?.messages)).not.toContain('CustomerSatisfaction');
+    expect(JSON.stringify(prompt?.messages)).not.toContain('LateOrders');
     expect(JSON.stringify(prompt?.messages)).toContain(evidence?.id);
     expect(JSON.stringify(prompt?.messages)).not.toContain('synthetic-secret');
     expect(JSON.stringify(prompt?.messages)).not.toContain('synthetic-row-secret');

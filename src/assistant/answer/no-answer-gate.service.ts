@@ -3,6 +3,7 @@ import { AnswerDecisionStatus, ExecutionDecision, NoAnswerReason, RiskLevel } fr
 import { AssistantReadonlyRuntimeResult } from '../runtime/runtime.types';
 import { AssistantPlanningResult } from '../planning/assistant-planning.types';
 import { EvidenceConflictResult } from './evidence-conflict-detector.service';
+import { GUIDANCE_REASONS } from './assistant-guidance';
 
 export type AssistantSafeGateDecision =
   | {
@@ -28,12 +29,10 @@ export type AssistantSafeGateDecision =
       conflictEvidenceRefIds?: string[];
     };
 
-// Feature 018 D2: every Tool answers with the signed-in company's data, so another or unclear subject is never answered.
-const OUT_OF_SCOPE_SUBJECT_ANSWER = '目前只能查詢你登入公司範圍內的資料；問題中提到的其他公司、廠商或對象無法查詢。';
-// Feature 018 D3/D4: no Tool provides the named period, or compares the two named periods in one answer.
-const UNSUPPORTED_PERIOD_ANSWER = '目前沒有能查詢這個期間的資料，因此不能回答這個問題。';
-const UNSUPPORTED_COMPARISON_ANSWER = '目前無法在同一個問題中比較這兩個期間；請分開詢問各期間的數字。';
-const UNCLEAR_SUBJECT_QUESTION = '無法確認你提到的對象是否屬於你登入的公司。目前的資料以登入公司整體計算；如果要查詢登入公司的資料，請不指定該對象再問一次。';
+// Feature 018 D2–D4: selection outcomes that end before any Tool runs. The reason sentences live in assistant-guidance;
+// the message service adds what the actor may query instead (D6).
+const UNSUPPORTED_SELECTIONS: ReadonlySet<string> = new Set(['LLM_OUT_OF_SCOPE_SUBJECT', 'LLM_UNSUPPORTED_PERIOD',
+  'LLM_UNSUPPORTED_COMPARISON', 'LLM_UNSUPPORTED_RECORD', 'LLM_UNSUPPORTED_LIST']);
 
 @Injectable()
 export class NoAnswerGateService {
@@ -41,23 +40,17 @@ export class NoAnswerGateService {
     const resolution = planningResult.queryUnderstanding.capabilityResolution;
     const selectionReason = resolution?.outcome === 'NEEDS_CLARIFICATION' ? resolution.reasonCode : undefined;
     if (selectionReason === 'LLM_NO_MATCH' || selectionReason === 'LLM_NO_ALLOWED_TOOL' || selectionReason === 'LLM_SELECTION_FAILED') {
-      const answer = selectionReason === 'LLM_SELECTION_FAILED'
-        ? '目前無法安全選擇查詢工具，因此不能回答這個問題。'
-        : '目前沒有可用的已授權資料能回答這個問題。';
+      const answer = GUIDANCE_REASONS[selectionReason];
       return { kind: 'no_answer', status: AnswerDecisionStatus.no_answer,
         noAnswerReason: NoAnswerReason.no_evidence, answer, delta: answer };
     }
-    if (selectionReason === 'LLM_OUT_OF_SCOPE_SUBJECT') {
-      return { kind: 'no_answer', status: AnswerDecisionStatus.no_answer, noAnswerReason: NoAnswerReason.unsupported_scope,
-        answer: OUT_OF_SCOPE_SUBJECT_ANSWER, delta: OUT_OF_SCOPE_SUBJECT_ANSWER };
-    }
-    if (selectionReason === 'LLM_UNSUPPORTED_PERIOD' || selectionReason === 'LLM_UNSUPPORTED_COMPARISON') {
-      const answer = selectionReason === 'LLM_UNSUPPORTED_PERIOD' ? UNSUPPORTED_PERIOD_ANSWER : UNSUPPORTED_COMPARISON_ANSWER;
+    if (selectionReason && UNSUPPORTED_SELECTIONS.has(selectionReason)) {
+      const answer = GUIDANCE_REASONS[selectionReason];
       return { kind: 'no_answer', status: AnswerDecisionStatus.no_answer, noAnswerReason: NoAnswerReason.unsupported_scope,
         answer, delta: answer };
     }
     if (selectionReason === 'LLM_UNCLEAR_SUBJECT') {
-      return { kind: 'clarification', status: AnswerDecisionStatus.clarification_required, question: UNCLEAR_SUBJECT_QUESTION,
+      return { kind: 'clarification', status: AnswerDecisionStatus.clarification_required, question: GUIDANCE_REASONS.LLM_UNCLEAR_SUBJECT,
         reason: NoAnswerReason.ambiguous_query, clarificationReason: 'UNCLEAR_SUBJECT', candidateRefs: [], blocking: true };
     }
     const blockingNeed = planningResult.queryUnderstanding.clarificationNeeds.find((need) => need.blocking);

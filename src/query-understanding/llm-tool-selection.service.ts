@@ -305,7 +305,9 @@ export class LlmToolSelectionService {
     }
     if (result.outcome !== 'RESOLVED' && result.reasonCode !== 'PARAMETER_ISSUES') {
       result = noMatch(reason === 'NO_ALLOWED_TOOL' ? 'LLM_NO_ALLOWED_TOOL'
-        : reason === 'MODEL_NO_MATCH' || reason === 'UNSUPPORTED_RECORD' || reason === 'UNSUPPORTED_LIST' ? 'LLM_NO_MATCH'
+        : reason === 'MODEL_NO_MATCH' ? 'LLM_NO_MATCH'
+        : reason === 'UNSUPPORTED_RECORD' ? 'LLM_UNSUPPORTED_RECORD'
+        : reason === 'UNSUPPORTED_LIST' ? 'LLM_UNSUPPORTED_LIST'
         : reason === 'MODEL_CAPABILITY_DISCOVERY' ? 'LLM_CAPABILITY_DISCOVERY'
         : reason === 'MODEL_OUT_OF_SCOPE_SUBJECT' ? 'LLM_OUT_OF_SCOPE_SUBJECT'
         : reason === 'MODEL_UNCLEAR_SUBJECT' ? 'LLM_UNCLEAR_SUBJECT'

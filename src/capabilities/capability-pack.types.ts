@@ -167,7 +167,8 @@ export type CapabilityResolutionResultV1 =
       readonly outcome: 'NEEDS_CLARIFICATION';
       /** LLM_CAPABILITY_DISCOVERY (Feature 013 US2): the model judged the question to ask what the Assistant can do. */
       readonly reasonCode: 'LLM_NO_MATCH' | 'LLM_NO_ALLOWED_TOOL' | 'LLM_SELECTION_FAILED' | 'LLM_CAPABILITY_DISCOVERY'
-        | 'LLM_OUT_OF_SCOPE_SUBJECT' | 'LLM_UNCLEAR_SUBJECT' | 'LLM_UNSUPPORTED_PERIOD' | 'LLM_UNSUPPORTED_COMPARISON';
+        | 'LLM_OUT_OF_SCOPE_SUBJECT' | 'LLM_UNCLEAR_SUBJECT' | 'LLM_UNSUPPORTED_PERIOD' | 'LLM_UNSUPPORTED_COMPARISON'
+        | 'LLM_UNSUPPORTED_RECORD' | 'LLM_UNSUPPORTED_LIST';
       readonly missingParameters: readonly [];
       readonly invalidParameters: readonly [];
       readonly conflictingParameters: readonly [];

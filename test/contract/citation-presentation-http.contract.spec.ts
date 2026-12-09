@@ -66,7 +66,7 @@ describe('Citation presentation over Assistant HTTP', () => {
     expect(plan?.candidateTools).toEqual([]);
     expect(state.toolCalls.filter((item) => item.requestId === requestId)).toHaveLength(0);
     expect(finalizer).not.toHaveBeenCalled();
-    expect(answer(response).final).toBe('目前無法安全選擇查詢工具，因此不能回答這個問題。');
+    expect(answer(response).final?.startsWith('這次無法判斷要查詢哪一項資料，請換個說法再問一次。')).toBe(true);
   });
 
   it('keeps one verified Tool source readable across HTTP SSE, persistence, and History', async () => {

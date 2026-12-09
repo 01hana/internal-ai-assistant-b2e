@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { GenerateAnswerResult } from '../../llm/llm-provider.interface';
 import type { GroundedGenerationContextV1 } from './grounded-generation.types';
 import { presentSimpleBold } from './answer-presentation';
+import { internalTermReplacements, replaceInternalTerms, type ToolFieldMetadata } from '../../tools/tool-field-display';
 
 const MAX_OUTPUT_BYTES = 4 * 1024;
 const PARTIAL_DISCLOSURE = '\n未獲證據支持的部分無法確認。';
@@ -10,6 +11,7 @@ const PROHIBITED_AUTHORITY = /(?:^|\n)\s*(?:system|developer|assistant|tool)\s*:
 /** Keeps incomplete citation markers and trailing whitespace out of SSE deltas. */
 export class GroundedCitationStreamRenderer {
   private readonly allowed = new Map<string, { evidenceRefId: string; label: string }>();
+  private readonly internalTerms: ReadonlyMap<string, string>;
   private raw = '';
   private emitted = '';
 
@@ -19,6 +21,20 @@ export class GroundedCitationStreamRenderer {
     for (const item of context.toolEvidence) this.register(item.citationId, item.evidenceRefId, '內部資料查詢', allowedIds, allowedRefs);
     for (const item of context.documentEvidence) this.register(item.citationId, item.evidenceRefId, '文件', allowedIds, allowedRefs);
     if (this.allowed.size !== allowedIds.size) invalid();
+    // Feature 018 D5: field names, codes and timestamps of the evidence never reach the user verbatim.
+    this.internalTerms = internalTermReplacements(Object.assign({},
+      ...context.toolEvidence.map((item) => item.fieldMetadata ?? {})) as Record<string, ToolFieldMetadata>);
+  }
+
+  /**
+   * Display words for internal terms. While streaming, an unfinished trailing word that could still become a known
+   * term, or a number that could still become a timestamp, waits for its end so a replacement never rewrites sent text.
+   */
+  private display(text: string, complete: boolean): string {
+    const trailing = complete ? undefined : /[A-Za-z0-9_.:+-]+$/u.exec(text)?.[0];
+    const pending = trailing !== undefined && (/^\d/u.test(trailing) ||
+      [...this.internalTerms.keys()].some((term) => term.startsWith(trailing)));
+    return replaceInternalTerms(pending ? text.slice(0, -trailing.length) : text, this.internalTerms);
   }
 
   push(chunk: string): string {
@@ -26,8 +42,10 @@ export class GroundedCitationStreamRenderer {
     if (Buffer.byteLength(this.raw, 'utf8') > MAX_OUTPUT_BYTES) invalid();
     const scan = this.scan(false);
     // Once a citation is seen, later prose waits until the source count is known.
-    const stable = this.raw.slice(0, scan.firstCitation ?? scan.unfinishedBracket ?? this.raw.length).trim();
-    const presented = presentSimpleBold(stable, false);
+    const end = scan.firstCitation ?? scan.unfinishedBracket ?? this.raw.length;
+    const stable = this.raw.slice(0, end).trim();
+    // A word followed by text already received (a citation bracket or a space) is complete.
+    const presented = presentSimpleBold(this.display(stable, end < this.raw.length || /\s$/u.test(this.raw)), false);
     if (!presented.startsWith(this.emitted)) invalid();
     const delta = presented.slice(this.emitted.length);
     this.emitted = presented;
@@ -47,7 +65,7 @@ export class GroundedCitationStreamRenderer {
       offset = reference.end;
     }
     bodyRaw += this.raw.slice(offset);
-    const body = presentSimpleBold(bodyRaw.trim());
+    const body = presentSimpleBold(this.display(bodyRaw.trim(), true));
     if (!body.startsWith(this.emitted)) invalid();
     const disclosure = this.context.coverage === 'PARTIAL' ? PARTIAL_DISCLOSURE : '';
     const sourceLine = scan.sources.size > 0

@@ -307,7 +307,7 @@ export class RuleBasedQueryUnderstandingPipeline implements QueryUnderstandingPi
     }] : [];
     const capabilityClarification = (capabilityResult?.outcome === 'NEEDS_CLARIFICATION' &&
       !['LLM_NO_MATCH', 'LLM_NO_ALLOWED_TOOL', 'LLM_SELECTION_FAILED', 'LLM_OUT_OF_SCOPE_SUBJECT', 'LLM_UNCLEAR_SUBJECT',
-        'LLM_UNSUPPORTED_PERIOD', 'LLM_UNSUPPORTED_COMPARISON']
+        'LLM_UNSUPPORTED_PERIOD', 'LLM_UNSUPPORTED_COMPARISON', 'LLM_UNSUPPORTED_RECORD', 'LLM_UNSUPPORTED_LIST']
         .includes(capabilityResult.reasonCode)) ||
       capabilityResult?.outcome === 'AMBIGUOUS'
       ? [{ type: 'capability', reason: capabilityResult.reasonCode,

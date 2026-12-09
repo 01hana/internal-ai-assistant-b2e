@@ -1,0 +1,189 @@
+// Feature 018 D5: display metadata a Tool definition may declare on its output schema, so answers use the customer's
+// own words instead of field names, codes and raw timestamps. Pure functions, shared by the result projector, the
+// generation prompt, the answer renderer and offline validation (assistant-cli).
+
+/** Display formats a Tool output field may declare with `x-format`. */
+export const TOOL_FIELD_FORMATS = Object.freeze(['datetime', 'date', 'ratio'] as const);
+export type ToolFieldFormat = (typeof TOOL_FIELD_FORMATS)[number];
+
+export interface ToolFieldMetadata {
+  readonly description?: string;
+  readonly unit?: string;
+  readonly period?: string;
+  /** One display label per path segment ('' where the segment declares none), from `x-label` or `description`. */
+  readonly labels?: readonly string[];
+  readonly format?: ToolFieldFormat;
+  /** Display words for the field's enum values, from `x-value-labels`. */
+  readonly valueLabels?: Readonly<Record<string, string>>;
+  /** For a list of objects: the label of each item field, from its `x-label` or `description`. */
+  readonly itemLabels?: Readonly<Record<string, string>>;
+}
+
+export const MAX_FIELD_LABEL_LENGTH = 48;
+export const MAX_VALUE_LABEL_LENGTH = 32;
+export const MAX_VALUE_LABELS = 32;
+const LABEL_SEPARATOR = '／';
+
+export class ToolFieldDisplayError extends Error {
+  constructor(readonly pointer: string, message: string) {
+    super(message);
+  }
+}
+
+/**
+ * Checks the display keywords of every node of an output schema. Returns the problems found (empty when valid);
+ * the projector refuses a Tool result whose schema has any, so `assistant validate` reports them first.
+ */
+export function toolFieldDisplayProblems(schema: unknown, pointer = ''): ToolFieldDisplayError[] {
+  if (!isRecord(schema)) return [];
+  const problems: ToolFieldDisplayError[] = [];
+  const label = schema['x-label'];
+  if (label !== undefined && !displayText(label, MAX_FIELD_LABEL_LENGTH)) {
+    problems.push(new ToolFieldDisplayError(`${pointer}/x-label`, `x-label 必須是 1–${MAX_FIELD_LABEL_LENGTH} 字、不含控制字元`));
+  }
+  const format = schema['x-format'];
+  if (format !== undefined && !(TOOL_FIELD_FORMATS as readonly unknown[]).includes(format)) {
+    problems.push(new ToolFieldDisplayError(`${pointer}/x-format`, `x-format 只能是 ${TOOL_FIELD_FORMATS.join('、')}`));
+  }
+  const valueLabels = schema['x-value-labels'];
+  if (valueLabels !== undefined) {
+    const values = Array.isArray(schema.enum) ? schema.enum : undefined;
+    if (!isRecord(valueLabels) || !values || Object.keys(valueLabels).length === 0 ||
+      Object.keys(valueLabels).length > MAX_VALUE_LABELS ||
+      Object.entries(valueLabels).some(([value, text]) => !values.includes(value) || !displayText(text, MAX_VALUE_LABEL_LENGTH))) {
+      problems.push(new ToolFieldDisplayError(`${pointer}/x-value-labels`,
+        `x-value-labels 只能用於有 enum 的欄位，每個鍵必須是 enum 的值，中文名稱 1–${MAX_VALUE_LABEL_LENGTH} 字`));
+    }
+  }
+  if (isRecord(schema.properties)) {
+    for (const [name, child] of Object.entries(schema.properties)) {
+      problems.push(...toolFieldDisplayProblems(child, `${pointer}/properties/${name}`));
+    }
+  }
+  if (isRecord(schema.items)) problems.push(...toolFieldDisplayProblems(schema.items, `${pointer}/items`));
+  return problems;
+}
+
+/** Display metadata of one leaf field path; undefined parts are left out. Throws on invalid display keywords. */
+export function toolFieldDisplay(schema: unknown, fieldPath: string): Pick<ToolFieldMetadata, 'labels' | 'format' | 'valueLabels' | 'itemLabels'> {
+  const labels: string[] = [];
+  let current = schema;
+  for (const segment of fieldPath.split('.')) {
+    if (!isRecord(current) || !isRecord(current.properties)) throw new ToolFieldDisplayError(fieldPath, 'unknown field');
+    current = current.properties[segment];
+    if (!isRecord(current)) throw new ToolFieldDisplayError(fieldPath, 'unknown field');
+    const label = current['x-label'] ?? current.description;
+    labels.push(displayText(label, MAX_FIELD_LABEL_LENGTH) ? label as string : '');
+  }
+  const leaf = current as Record<string, unknown>;
+  const problems = toolFieldDisplayProblems(leaf);
+  if (problems.length > 0) throw problems[0];
+  const itemProperties = isRecord(leaf.items) && isRecord(leaf.items.properties) ? leaf.items.properties : undefined;
+  const itemLabels = Object.fromEntries(Object.entries(itemProperties ?? {}).flatMap(([name, child]) => {
+    const label = isRecord(child) ? child['x-label'] ?? child.description : undefined;
+    return displayText(label, MAX_FIELD_LABEL_LENGTH) ? [[name, label as string]] : [];
+  }));
+  return {
+    ...(Object.keys(itemLabels).length > 0 ? { itemLabels: Object.freeze(itemLabels) } : {}),
+    ...(labels.some(Boolean) ? { labels: Object.freeze(labels) } : {}),
+    ...(leaf['x-format'] !== undefined ? { format: leaf['x-format'] as ToolFieldFormat } : {}),
+    ...(isRecord(leaf['x-value-labels']) ? { valueLabels: Object.freeze({ ...leaf['x-value-labels'] as Record<string, string> }) } : {})
+  };
+}
+
+/** The label shown for a field: its labelled segments joined, or the field path when none is labelled. */
+export function fieldDisplayLabel(fieldPath: string, metadata: ToolFieldMetadata | undefined): string {
+  const labels = metadata?.labels?.filter(Boolean) ?? [];
+  if (labels.length > 0) return labels.join(LABEL_SEPARATOR);
+  return metadata?.description ?? fieldPath;
+}
+
+const ISO_DATETIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/;
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const TAIPEI_OFFSET_MS = 8 * 60 * 60 * 1000;
+
+/** A field value as shown to the user: value labels, then the declared format; ISO timestamps always become Asia/Taipei. */
+export function fieldDisplayValue(value: unknown, metadata: ToolFieldMetadata | undefined): string {
+  if (typeof value === 'string' && metadata?.valueLabels && Object.prototype.hasOwnProperty.call(metadata.valueLabels, value)) {
+    return metadata.valueLabels[value];
+  }
+  if (typeof value === 'number' && metadata?.format === 'ratio') return `${round(value * 100)}%`;
+  if (typeof value === 'string') {
+    const formatted = formatTimestamp(value, metadata?.format === 'date');
+    if (formatted) return formatted;
+  }
+  if (typeof value === 'number') return String(round(value));
+  if (value === null || value === undefined) return '未提供';
+  if (isRecord(value)) {
+    // One item of a list: each field by its item label (or name), in the item's order.
+    return Object.entries(value).map(([name, nested]) =>
+      `${metadata?.itemLabels?.[name] ?? name} ${fieldDisplayValue(nested, undefined)}`).join('，');
+  }
+  return typeof value === 'string' ? value : JSON.stringify(value);
+}
+
+/** `YYYY/MM/DD HH:mm` (or `YYYY/MM/DD`) in Asia/Taipei for an ISO 8601 date or timestamp; undefined otherwise. */
+export function formatTimestamp(value: string, dateOnly = false): string | undefined {
+  const date = ISO_DATE.exec(value);
+  if (date) return `${date[1]}/${date[2]}/${date[3]}`;
+  const match = ISO_DATETIME.exec(value);
+  if (!match) return undefined;
+  // A timestamp without an offset is already local time.
+  const instant = match[6] ? Date.parse(value) : Date.parse(`${value}+08:00`);
+  if (!Number.isFinite(instant)) return undefined;
+  const local = new Date(instant + TAIPEI_OFFSET_MS);
+  const pad = (part: number) => String(part).padStart(2, '0');
+  const day = `${local.getUTCFullYear()}/${pad(local.getUTCMonth() + 1)}/${pad(local.getUTCDate())}`;
+  return dateOnly ? day : `${day} ${pad(local.getUTCHours())}:${pad(local.getUTCMinutes())}`;
+}
+
+/**
+ * Words of the Tool evidence that must not reach an answer, with their display text: field names and dotted
+ * paths (by their labels) and labelled enum values. Only entries with a label are returned.
+ */
+export function internalTermReplacements(fields: Readonly<Record<string, ToolFieldMetadata>>): ReadonlyMap<string, string> {
+  const terms = new Map<string, string>();
+  for (const [path, metadata] of Object.entries(fields)) {
+    const segments = path.split('.');
+    const labels = metadata.labels ?? [];
+    for (let start = 0; start < segments.length; start++) {
+      const words = labels.slice(start).filter(Boolean);
+      if (words.length === 0) continue;
+      const term = segments.slice(start).join('.');
+      if (!terms.has(term)) terms.set(term, words.join(LABEL_SEPARATOR));
+    }
+    segments.forEach((segment, index) => {
+      if (labels[index] && !terms.has(segment)) terms.set(segment, labels[index]);
+    });
+    for (const [value, text] of Object.entries(metadata.valueLabels ?? {})) if (!terms.has(value)) terms.set(value, text);
+    for (const [name, text] of Object.entries(metadata.itemLabels ?? {})) if (!terms.has(name)) terms.set(name, text);
+  }
+  return terms;
+}
+
+/** Replaces internal terms (whole words only, longest first) and ISO timestamps in answer text. */
+export function replaceInternalTerms(text: string, terms: ReadonlyMap<string, string>): string {
+  let result = text.replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?/g,
+    (match) => formatTimestamp(match) ?? match);
+  for (const [term, display] of [...terms].sort((left, right) => right[0].length - left[0].length)) {
+    result = result.replace(new RegExp(`(?<![A-Za-z0-9_.])${escapeRegExp(term)}(?![A-Za-z0-9_])`, 'g'), display);
+  }
+  return result;
+}
+
+function round(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function displayText(value: unknown, maximum: number): boolean {
+  return typeof value === 'string' && value.trim().length > 0 && value.length <= maximum &&
+    ![...value].some((character) => character.charCodeAt(0) < 32);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}

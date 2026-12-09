@@ -58,9 +58,17 @@
 
 ## Phase A2 — 一般用語與訊息
 
-- [ ] T010 D5：Tool 定義 schema 與 Tool Registry 接受 `x-label`、`x-value-labels`、`x-format`；Projector 轉換；Finalizer 取代與 `answer_internal_term_blocked`；生成指示。舊定義相容測試。
-- [ ] T011 D6：`AssistantGuidanceMessageService` 與原因碼；取代 answer-decision、no-answer-gate、pipeline 的固定字串；suggestions 來自 assistant-experience。測試：可查詢資料依權限過濾、跨客戶不外洩。
-- [ ] T012 **Gate A2**：User Story 4–5 的題目通過；沒有退步；全 repo 檢查。
+- [x] T010 D5：Tool 定義的 `x-label`、`x-value-labels`、`x-format`；投影、生成提示與回答串流套用；`assistant validate` 檢查。舊定義相容測試。
+
+  **T010 執行證據（2026-12-09，VM）**：新增 `src/tools/tool-field-display.ts`；`adapter-result-projector`、`grounded-tool-evidence.normalizer`、`generation-context-projector`（逐欄位安全檢查）、`grounded-generation-prompt`（每欄一行）、`grounded-answer-finalizer`（串流取代）與四處型別改用 `ToolFieldMetadata`；`assistant validate` 新增 `TOOL_DISPLAY_INVALID`。既有測試中以 JSON 讀取提示內容的 stub 改為讀取「名稱：值」（`synthetic-period-dashboard.fixture` 的 `periodDashboardDataFromPrompt`、`isolated-integration-llm.helper` 的 `stubGroundedIntegrationAnswer`、`example-customer-vertical`），斷言改為檢查中文名稱且不含欄位名。新增測試：`tool-field-display.spec.ts` 4 tests、finalizer 串流取代 1 test、assistant-cli 3 tests。VM：unit、contract、integration（不需 DB 的部分）、architecture、assistant-cli 36、typecheck、eslint 通過。客戶 KPI Tool 升為 `1.1.0` 並加上顯示資訊（客戶 repo）。
+  - 升版時發現 provisioning 無法升級 Tool 版本：資料庫中同名 Tool 的任何版本不在 bundle 就判為衝突（本機 `local:start` 與 deploy-kit 共用 `provision-plan.mjs`）。修正：bundle 有同名 Tool 的較高版本時，舊版本視為「已被取代」，保留不變、不算衝突（目前的 Pack 不再綁定它，回退舊 Pack 時仍可使用）；版本較高或無對應版本仍是衝突。`provision.mjs` 列出被取代的版本。deploy-kit 測試 17 tests 通過（新增 2）。
+  - 以客戶題組驗證時，所有統計題都以 error 結束：生成情境中 Tool 證據的上限 3 KiB 被超過（客戶 KPI 原本約 3 KB，加上顯示名稱後約 5 KB；合成客戶只有 4 項指標，單元測試沒有涵蓋）。上限改為 8 KiB（整體 16 KiB 與提示 16 KB 不變），新增六項指標儀表板的回歸測試，原本「超過上限要拒絕」的測試改用 8 KiB 以上的資料。
+- [x] T011 D6：拒答與澄清訊息說明原因並列出可查詢的資料，附上 Quick Reply；單號與清單類的結果碼。
+
+  **T011 執行證據（2026-12-09，VM）**：新增 `assistant-guidance.ts`；`AssistantMessageService` 注入 `LlmToolSelectionService`（`QueryUnderstandingModule` 匯出）並在公司範圍拒絕、選 Tool 拒答、非頁面類澄清三處套用；`NoAnswerGateService` 改用 `GUIDANCE_REASONS`；新增結果碼 `LLM_UNSUPPORTED_RECORD`、`LLM_UNSUPPORTED_LIST`（型別、規劃、pipeline、未支援問題審閱）；生成指示不提「證據」。可查詢資料與選 Tool 共用 `describeAvailable()`，已依 Customer、政策與權限過濾；沒有權限時只說明申請權限（contract 測試涵蓋）。測試：新增 `assistant-guidance.spec.ts` 3 tests、pre-runtime gate 2 cases；contract 2 檔與 `follow-up-suggestions` 改為檢查新訊息（澄清改為附上能力的 Quick Reply，不附 follow-up）。VM：unit、contract、integration（不需 DB 的部分）、architecture、typecheck、eslint 通過。
+**Gate A2 題組（2026-12-09，使用者於 Mac）**：T010 驗證時發現兩個問題並已修正（Tool 升版被 provisioning 擋下；Tool 證據超過生成情境 3 KiB 上限），見 T010 證據。最終 `--repeat 3`：通過 23、失敗 0、已知問題 14，沒有退步，一致率 100%（37/37）；l1–l4 通過，10 題拒答與澄清都列出可查詢的資料並附上 3 個 Quick Reply。存為新的 baseline。
+
+- [x] T012 **Gate A2**：User Story 4–5 的題目通過；沒有退步；全 repo 檢查。`FEATURE018_GATE_A2=PASS`（全套測試於 Mac 通過）
 
 ## Phase A3 — 一致性與收尾
 

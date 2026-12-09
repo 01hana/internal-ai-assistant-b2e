@@ -1,3 +1,4 @@
+import { MAX_FIELD_LABEL_LENGTH, MAX_VALUE_LABEL_LENGTH, MAX_VALUE_LABELS, TOOL_FIELD_FORMATS, type ToolFieldMetadata } from '../../tools/tool-field-display';
 import { Injectable } from '@nestjs/common';
 import type { GroundedCitation, GroundedToolEvidence } from './grounded-context-bundle.types';
 
@@ -24,7 +25,7 @@ export interface GroundedToolEvidenceNormalizationInput {
   readonly evidenceAttached: boolean;
   readonly projectedFacts: Readonly<Record<string, unknown>>;
   readonly declaredFieldPaths: readonly string[];
-  readonly fieldMetadata?: Readonly<Record<string, Readonly<{ description?: string; unit?: string; period?: string }>>>;
+  readonly fieldMetadata?: Readonly<Record<string, ToolFieldMetadata>>;
   readonly observedAt: string;
 }
 
@@ -74,24 +75,43 @@ export class GroundedToolEvidenceNormalizer {
   }
 }
 
+const METADATA_KEYS: readonly string[] = ['description', 'unit', 'period', 'labels', 'format', 'valueLabels', 'itemLabels'];
+
+function safeMetadataText(value: unknown, maximum: number): boolean {
+  return typeof value === 'string' && value.length > 0 && value.length <= maximum && ![...value].some((character) => character.charCodeAt(0) < 32);
+}
+
 function validateFieldMetadata(value: unknown, paths: readonly string[]): GroundedToolEvidence['fieldMetadata'] {
   if (value === undefined) return undefined;
   if (!isPlainObject(value) || Object.keys(value).some((path) => !paths.includes(path))) throw rejected('TOOL_METADATA_INVALID');
-  const result: Record<string, { description?: string; unit?: string; period?: string }> = {};
+  const result: Record<string, ToolFieldMetadata> = {};
   for (const [path, item] of Object.entries(value)) {
-    if (!isPlainObject(item) || Object.keys(item).some((key) => !['description', 'unit', 'period'].includes(key))) {
+    if (!isPlainObject(item) || Object.keys(item).some((key) => !METADATA_KEYS.includes(key))) {
       throw rejected('TOOL_METADATA_INVALID');
     }
     const safe: { description?: string; unit?: string; period?: string } = {};
     for (const key of ['description', 'unit', 'period'] as const) {
       const entry = item[key];
       if (entry === undefined) continue;
-      if (typeof entry !== 'string' || entry.length === 0 || entry.length > 160 || [...entry].some((character) => character.charCodeAt(0) < 32)) {
-        throw rejected('TOOL_METADATA_INVALID');
-      }
-      safe[key] = entry;
+      if (!safeMetadataText(entry, 160)) throw rejected('TOOL_METADATA_INVALID');
+      safe[key] = entry as string;
     }
-    result[path] = safe;
+    // Feature 018 D5 display metadata, as the projector derived it from the Tool output schema.
+    const labels = item.labels;
+    if (labels !== undefined && (!Array.isArray(labels) || labels.length !== path.split('.').length ||
+      labels.some((label) => label !== '' && !safeMetadataText(label, MAX_FIELD_LABEL_LENGTH)))) throw rejected('TOOL_METADATA_INVALID');
+    const format = item.format;
+    if (format !== undefined && !(TOOL_FIELD_FORMATS as readonly unknown[]).includes(format)) throw rejected('TOOL_METADATA_INVALID');
+    const valueLabels = item.valueLabels;
+    if (valueLabels !== undefined && (!isPlainObject(valueLabels) || Object.keys(valueLabels).length > MAX_VALUE_LABELS ||
+      Object.values(valueLabels).some((text) => !safeMetadataText(text, MAX_VALUE_LABEL_LENGTH)))) throw rejected('TOOL_METADATA_INVALID');
+    const itemLabels = item.itemLabels;
+    if (itemLabels !== undefined && (!isPlainObject(itemLabels) || Object.keys(itemLabels).length > 64 ||
+      Object.values(itemLabels).some((text) => !safeMetadataText(text, MAX_FIELD_LABEL_LENGTH)))) throw rejected('TOOL_METADATA_INVALID');
+    result[path] = { ...safe, ...(labels ? { labels: [...labels] as string[] } : {}),
+      ...(itemLabels ? { itemLabels: { ...itemLabels } as Record<string, string> } : {}),
+      ...(format ? { format: format as ToolFieldMetadata['format'] } : {}),
+      ...(valueLabels ? { valueLabels: { ...valueLabels } as Record<string, string> } : {}) };
   }
   return deepFreeze(result);
 }
