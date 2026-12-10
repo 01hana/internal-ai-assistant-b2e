@@ -61,6 +61,19 @@ export interface FixedQueryExtractionV1 {
   readonly conversion: 'string';
 }
 export type DeclarativeExtractionV1 = JsonPointerExtractionV1 | OperationKeyExtractionV1 | FixedQueryExtractionV1;
+/** Summarizes one upstream array inside the Connector; the Core receives only the summary. */
+export interface ListSummaryV1 {
+  readonly itemsPointer: string;
+  readonly maxItems: number;
+  readonly fields: readonly string[];
+  readonly groupCounts?: readonly string[];
+  readonly sortBy?: Readonly<{ field: string; order: 'asc' | 'desc' }>;
+  /**
+   * The upstream's own total of matching rows (an integer field). A paged upstream returns fewer rows than this; the
+   * Connector then refuses to summarize a partial list (`CONNECTOR_RESPONSE_TOO_LARGE`).
+   */
+  readonly totalPointer?: string;
+}
 export type ResponseValidationProfileV1 = 'FULL_CLOSED_SCHEMA_V1' | 'DECLARED_POINTERS_V1';
 
 export interface ConnectorOperationManifestEntryV1 {
@@ -81,6 +94,8 @@ export interface ConnectorOperationManifestEntryV1 {
     extraction: readonly DeclarativeExtractionV1[];
     /** Opt-in closed subset of the validated response; never selected by the caller. */
     structuredOutputSchema?: ClosedJsonSchemaV1;
+    /** Opt-in list summary; the output shape is `listSummaryOutputSchema(response)`. */
+    listSummary?: ListSummaryV1;
   }>;
   readonly limits: Readonly<{
     maxRequestBytes: number;

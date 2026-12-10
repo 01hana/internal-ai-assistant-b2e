@@ -1,4 +1,4 @@
-import { GUIDANCE_REASONS, guidanceText, PAGE_CLARIFICATION_REASONS } from '../../src/assistant/answer/assistant-guidance';
+import { GUIDANCE_REASONS, guidanceText, PAGE_CLARIFICATION_REASONS, toolFailureAnswer } from '../../src/assistant/answer/assistant-guidance';
 
 // Feature 018 D6: the reason first, then what the actor may query now.
 describe('assistant guidance text', () => {
@@ -25,5 +25,11 @@ describe('assistant guidance text', () => {
       expect(GUIDANCE_REASONS[code]).toMatch(/。$/);
     }
     expect(PAGE_CLARIFICATION_REASONS.has('missing_page_context')).toBe(true);
+  });
+
+  it('asks for a narrower query only when the list was too large', () => {
+    expect(toolFailureAnswer('CONNECTOR_RESPONSE_TOO_LARGE').text).toContain('請縮小範圍');
+    expect(toolFailureAnswer('TOOL_EXECUTION_FAILED').text).toBe('目前無法取得工具結果，因此不能產生確定答案。請稍後再試或改用其他查詢條件。');
+    expect(toolFailureAnswer(undefined).delta).toBe('目前無法取得工具結果');
   });
 });

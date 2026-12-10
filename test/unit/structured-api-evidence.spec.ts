@@ -82,7 +82,7 @@ describe('schema driven structured API evidence', () => {
     const text = JSON.stringify(result.prompt.messages);
     // Feature 018 D5: labelled fields by their labels; same-reading or unlabelled fields keep their path.
     for (const fragment of ['完工比率：87.25 %', '本期件數（NewOrders.Current）：8 件（current）', '本期件數（LateOrders.Current）：2 件（current）',
-      'LateOrders.Previous：3', 'Categories：Count 4，Name A、Count 6，Name B', 'OptionalNote：未提供']) expect(text).toContain(fragment);
+      'LateOrders.Previous：3', 'Categories：\\n  1. Name A，Count 4\\n  2. Name B，Count 6', 'OptionalNote：未提供']) expect(text).toContain(fragment);
     expect(text).not.toContain('FIELD_METADATA');
   });
 

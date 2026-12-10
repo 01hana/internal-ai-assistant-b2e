@@ -1,4 +1,4 @@
-import { validateCapabilityCanonicalValue } from './capability-parameter-values';
+import { dateRangeBounds, validateCapabilityCanonicalValue } from './capability-parameter-values';
 import type {
   CanonicalParameterValueV1,
   CapabilityBindingV1,
@@ -44,7 +44,8 @@ export async function resolveCapabilityBinding(
   catalog: ScopedCapabilityCatalogV1,
   capabilityKey: string,
   parameters: Readonly<Record<string, CanonicalParameterValueV1>>,
-  tools: CapabilityToolSource
+  tools: CapabilityToolSource,
+  now: Date = new Date()
 ): Promise<CapabilityResolutionResultV1> {
   const capability = catalog.capabilities.find((item) => item.active && item.capabilityKey === capabilityKey);
   if (!capability) invalid();
@@ -57,6 +58,10 @@ export async function resolveCapabilityBinding(
     if (definition.required && !Object.prototype.hasOwnProperty.call(parameters, definition.parameterName)) invalid();
   }
   const reference = Object.freeze({ packId: catalog.packId, packVersion: catalog.packVersion, capabilityKey, safeLabel: capability.safeLabel });
+  if (missingRequiredFilter(capability, parameters)) {
+    return Object.freeze({ version: '1', outcome: 'NEEDS_CLARIFICATION', capability: reference, reasonCode: 'MISSING_REQUIRED_FILTER',
+      missingParameters: Object.freeze([...capability.requireOneOf!]), invalidParameters: [] as const, conflictingParameters: [] as const });
+  }
   const compatible = compatibleBindings(catalog, capability, parameters);
   if (compatible.length === 0) {
     return Object.freeze({ version: '1', outcome: 'CAPABILITY_UNAVAILABLE', capability: reference, parameters: Object.freeze({ ...parameters }), reasonCode: 'NO_COMPATIBLE_ACTIVE_BINDING' });
@@ -66,10 +71,12 @@ export async function resolveCapabilityBinding(
   const resolved = await resolveExactTool(tools, binding);
   if (!resolved.tool) invalid();
   validateToolContract(capability, binding, resolved.tool);
-  const args: Record<string, CanonicalParameterValueV1> = {};
+  const args: Record<string, CanonicalParameterValueV1> = { ...dateRangeArguments(binding, parameters, now) };
   for (const mapping of binding.mappings) {
     if (mapping.source === 'BOUND_CONSTANT') args[mapping.targetArgument] = mapping.value;
-    else if (Object.prototype.hasOwnProperty.call(parameters, mapping.parameterName)) args[mapping.targetArgument] = parameters[mapping.parameterName];
+    else if (mapping.source === 'CANONICAL_PARAMETER' && Object.prototype.hasOwnProperty.call(parameters, mapping.parameterName)) {
+      args[mapping.targetArgument] = parameters[mapping.parameterName];
+    }
   }
   let validation: NamedOperationValidationResult;
   try {
@@ -83,6 +90,33 @@ export async function resolveCapabilityBinding(
     bindingRef: Object.freeze({ bindingId: binding.bindingId, bindingVersion: binding.bindingVersion }),
     toolCandidate: Object.freeze({ key: resolved.tool.key, version: resolved.tool.version, arguments: validation.operation.arguments, reason: 'customer_capability_binding' })
   });
+}
+
+/** Feature 018 D10: the capability names conditions of which none has a value. */
+export function missingRequiredFilter(capability: CapabilityDefinitionV1, parameters: Readonly<Record<string, unknown>>): boolean {
+  return capability.requireOneOf !== undefined &&
+    !capability.requireOneOf.some((name) => Object.prototype.hasOwnProperty.call(parameters, name));
+}
+
+/** Feature 018 D9: the Tool arguments a binding fills with server-computed dates for the chosen period. */
+export function dateRangeArguments(
+  binding: CapabilityBindingV1,
+  parameters: Readonly<Record<string, CanonicalParameterValueV1>>,
+  now: Date = new Date()
+): Readonly<Record<string, string>> {
+  const args: Record<string, string> = {};
+  for (const mapping of binding.mappings) {
+    if (mapping.source !== 'DATE_RANGE' || !Object.prototype.hasOwnProperty.call(parameters, mapping.parameterName)) continue;
+    const bounds = dateRangeBounds(String(parameters[mapping.parameterName]), now);
+    if (!bounds) invalid();
+    args[mapping.targetArgument] = bounds[mapping.bound];
+  }
+  return Object.freeze(args);
+}
+
+/** Tool arguments the server fills itself; the model never supplies them. */
+export function serverFilledArguments(binding: CapabilityBindingV1): ReadonlySet<string> {
+  return new Set(binding.mappings.filter((mapping) => mapping.source === 'DATE_RANGE').map((mapping) => mapping.targetArgument));
 }
 
 /** Metadata-only selection for a deny-only scope check; never materializes a Tool candidate. */
@@ -133,6 +167,7 @@ function validateDeclaration(capability: CapabilityDefinitionV1, binding: Capabi
   if (definitions.size !== capability.parameters.length) invalid();
   const consumption = new Map<string, number>();
   const targets = new Set<string>();
+  const dateBounds = new Set<string>();
   for (const constraint of binding.semanticConstraints) {
     const definition = definitions.get(constraint.parameterName);
     if (!definition || definition.type !== 'enum' || constraint.operator !== 'ENUM_VALUE_IN' || constraint.allowedValues.length === 0) invalid();
@@ -144,8 +179,17 @@ function validateDeclaration(capability: CapabilityDefinitionV1, binding: Capabi
     if (!TOP_LEVEL_FIELD.test(mapping.targetArgument) || targets.has(mapping.targetArgument)) invalid();
     targets.add(mapping.targetArgument);
     if (mapping.source === 'CANONICAL_PARAMETER') {
-      if (!definitions.has(mapping.parameterName)) invalid();
+      const definition = definitions.get(mapping.parameterName);
+      if (!definition || (definition.type === 'enum' && definition.dateRange)) invalid();
       consumption.set(mapping.parameterName, (consumption.get(mapping.parameterName) ?? 0) + 1);
+    } else if (mapping.source === 'DATE_RANGE') {
+      // A period becomes at most one start and one end argument; together they consume the parameter once.
+      const definition = definitions.get(mapping.parameterName);
+      if (!definition || definition.type !== 'enum' || !definition.dateRange || dateBounds.has(`${mapping.parameterName}\0${mapping.bound}`)) invalid();
+      if (![...dateBounds].some((key) => key.startsWith(`${mapping.parameterName}\0`))) {
+        consumption.set(mapping.parameterName, (consumption.get(mapping.parameterName) ?? 0) + 1);
+      }
+      dateBounds.add(`${mapping.parameterName}\0${mapping.bound}`);
     } else if (mapping.source === 'BOUND_CONSTANT') {
       if (!isSafeScalar(mapping.value)) invalid();
     } else invalid();
@@ -169,6 +213,8 @@ function validateToolContract(capability: CapabilityDefinitionV1, binding: Capab
     assignments.add(mapping.targetArgument);
     if (mapping.source === 'BOUND_CONSTANT') {
       if (!matchesField(field, mapping.value)) invalid();
+    } else if (mapping.source === 'DATE_RANGE') {
+      if (!matchesField(field, '2026-01-01')) invalid();
     } else {
       const definition = definitions.get(mapping.parameterName);
       if (!definition || !mappedTypeCompatible(definition, field)) invalid();
@@ -204,11 +250,12 @@ function isCompatible(binding: CapabilityBindingV1, parameters: Readonly<Record<
     if (value === undefined || !constraint.allowedValues.includes(String(value))) return false;
     consumed.set(constraint.parameterName, (consumed.get(constraint.parameterName) ?? 0) + 1);
   }
+  const parametersConsumed = new Set<string>();
   for (const mapping of binding.mappings) {
-    if (mapping.source !== 'CANONICAL_PARAMETER') continue;
-    if (Object.prototype.hasOwnProperty.call(parameters, mapping.parameterName)) {
-      consumed.set(mapping.parameterName, (consumed.get(mapping.parameterName) ?? 0) + 1);
-    }
+    if (mapping.source === 'BOUND_CONSTANT' || !Object.prototype.hasOwnProperty.call(parameters, mapping.parameterName)) continue;
+    if (mapping.source === 'DATE_RANGE' && parametersConsumed.has(mapping.parameterName)) continue;
+    parametersConsumed.add(mapping.parameterName);
+    consumed.set(mapping.parameterName, (consumed.get(mapping.parameterName) ?? 0) + 1);
   }
   return Object.keys(parameters).every((name) => consumed.get(name) === 1);
 }

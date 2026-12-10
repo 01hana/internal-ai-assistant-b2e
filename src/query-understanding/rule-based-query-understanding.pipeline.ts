@@ -312,7 +312,10 @@ export class RuleBasedQueryUnderstandingPipeline implements QueryUnderstandingPi
         .includes(capabilityResult.reasonCode)) ||
       capabilityResult?.outcome === 'AMBIGUOUS'
       ? [{ type: 'capability', reason: capabilityResult.reasonCode,
-          question: capabilityResult.reasonCode === 'PARAMETER_ISSUES' ? '請補充查詢所需的識別資訊。' : '請補充要查詢的業務對象或條件。', blocking: true }]
+          question: capabilityResult.reasonCode === 'MISSING_REQUIRED_FILTER'
+            ? `請至少提供下列其中一項查詢條件：${this.capabilityResolution.parameterLabels(scope, capabilityResult.capability.capabilityKey,
+              capabilityResult.missingParameters).join('、')}。`
+            : capabilityResult.reasonCode === 'PARAMETER_ISSUES' ? '請補充查詢所需的識別資訊。' : '請補充要查詢的業務對象或條件。', blocking: true }]
       : [];
     const clarificationNeeds = [...followUpClarification, ...capabilityClarification, ...generateClarificationNeeds({
       text: normalizedText,

@@ -14,6 +14,35 @@ export const TIME_RANGE_PERIODS = Object.freeze(['today', 'yesterday', 'tomorrow
   'this_month', 'last_month', 'next_month', 'last_three_months', 'recent_days'] as const);
 export type TimeRangePeriod = (typeof TIME_RANGE_PERIODS)[number];
 
+/** Calendar periods a `dateRange` parameter may offer (Feature 018 D9): weeks start on Monday, in Asia/Taipei. */
+export const DATE_RANGE_PERIODS = Object.freeze(['today', 'yesterday', 'tomorrow', 'this_week', 'last_week', 'next_week',
+  'this_month', 'last_month', 'next_month'] as const);
+export type DateRangePeriod = (typeof DATE_RANGE_PERIODS)[number];
+
+const TAIPEI_OFFSET_MS = 8 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The first and last day (`YYYY-MM-DD`, Asia/Taipei) of a period; whole weeks and months, not "to date". */
+export function dateRangeBounds(period: string, now: Date): Readonly<{ start: string; end: string }> | undefined {
+  const today = new Date(Math.floor((now.getTime() + TAIPEI_OFFSET_MS) / DAY_MS) * DAY_MS);
+  const days = (count: number) => new Date(today.getTime() + count * DAY_MS);
+  const monday = days(-((today.getUTCDay() + 6) % 7));
+  const week = (offset: number) => [new Date(monday.getTime() + offset * 7 * DAY_MS), new Date(monday.getTime() + (offset * 7 + 6) * DAY_MS)];
+  const month = (offset: number) => [new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + offset, 1)),
+    new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + offset + 1, 0))];
+  const ranges: Record<DateRangePeriod, Date[]> = {
+    today: [today, today], yesterday: [days(-1), days(-1)], tomorrow: [days(1), days(1)],
+    this_week: week(0), last_week: week(-1), next_week: week(1),
+    this_month: month(0), last_month: month(-1), next_month: month(1)
+  };
+  const range = (DATE_RANGE_PERIODS as readonly string[]).includes(period) ? ranges[period as DateRangePeriod] : undefined;
+  return range ? Object.freeze({ start: isoDate(range[0]), end: isoDate(range[1]) }) : undefined;
+}
+
+function isoDate(value: Date): string {
+  return value.toISOString().slice(0, 10);
+}
+
 export function validateCapabilityCanonicalValue(
   definition: CapabilityParameterDefinitionV1,
   value: unknown

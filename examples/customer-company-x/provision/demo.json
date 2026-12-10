@@ -11,6 +11,14 @@
         "requiredRoles": [],
         "requiredPermissionScopes": []
       }
+    },
+    {
+      "definition": "../tools/company-x.inventory.reorders/1.0.0.json",
+      "policy": {
+        "enabled": true,
+        "requiredRoles": [],
+        "requiredPermissionScopes": []
+      }
     }
   ]
 }

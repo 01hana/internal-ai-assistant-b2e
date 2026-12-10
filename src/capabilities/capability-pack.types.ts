@@ -21,6 +21,11 @@ export interface CapabilityDefinitionV1 {
   readonly semanticProfiles: readonly CapabilitySemanticMetadataV1[];
   readonly followUpSemanticEvidence?: Readonly<{ readonly version: '1'; readonly targetTerms: readonly string[] }>;
   readonly parameters: readonly CapabilityParameterDefinitionV1[];
+  /**
+   * Feature 018 D10: at least one of these parameters must have a value (for example a record number or a date), so a
+   * list Tool is never asked for everything; otherwise the Assistant asks for one (`MISSING_REQUIRED_FILTER`).
+   */
+  readonly requireOneOf?: readonly string[];
 }
 
 export interface CapabilitySemanticMetadataV1 {
@@ -51,6 +56,11 @@ export interface EnumCapabilityParameterV1 {
   readonly required: boolean;
   readonly semanticTerms: readonly string[];
   readonly values: readonly EnumCapabilityParameterValueV1[];
+  /**
+   * Feature 018 D9: the values are calendar periods (`DATE_RANGE_PERIODS`). The model and the rule-based matcher only
+   * choose a period; a binding's `DATE_RANGE` mappings turn it into dates the server computes.
+   */
+  readonly dateRange?: true;
 }
 
 export interface BoundedStringCapabilityParameterV1 {
@@ -95,9 +105,19 @@ export interface CapabilityBoundConstantMappingV1 {
   readonly value: string | number | boolean;
 }
 
+/** Feature 018 D9: the first (`start`) or last (`end`) day, `YYYY-MM-DD` in Asia/Taipei, of a `dateRange` parameter's period. */
+export interface CapabilityDateRangeMappingV1 {
+  readonly version: '1';
+  readonly targetArgument: string;
+  readonly source: 'DATE_RANGE';
+  readonly parameterName: string;
+  readonly bound: 'start' | 'end';
+}
+
 export type CapabilityBindingMappingV1 =
   | CapabilityParameterMappingV1
-  | CapabilityBoundConstantMappingV1;
+  | CapabilityBoundConstantMappingV1
+  | CapabilityDateRangeMappingV1;
 
 export interface CapabilityBindingV1 {
   readonly version: '1';
@@ -181,6 +201,16 @@ export type CapabilityResolutionResultV1 =
       readonly missingParameters: readonly string[];
       readonly invalidParameters: readonly { readonly parameterName: string; readonly reasonCode: string }[];
       readonly conflictingParameters: readonly { readonly parameterName: string; readonly candidateCount: number }[];
+    }
+  | {
+      readonly version: '1';
+      readonly outcome: 'NEEDS_CLARIFICATION';
+      readonly capability: CapabilityRefV1;
+      /** Feature 018 D10: none of the capability's `requireOneOf` parameters has a value; they are listed as missing. */
+      readonly reasonCode: 'MISSING_REQUIRED_FILTER';
+      readonly missingParameters: readonly string[];
+      readonly invalidParameters: readonly [];
+      readonly conflictingParameters: readonly [];
     }
   | {
       readonly version: '1';

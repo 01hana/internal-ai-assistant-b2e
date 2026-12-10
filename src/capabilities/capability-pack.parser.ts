@@ -11,7 +11,7 @@ import type {
   EnumCapabilityParameterValueV1,
   SemanticSignalGroup
 } from './capability-pack.types';
-import { TIME_RANGE_PERIODS } from './capability-parameter-values';
+import { DATE_RANGE_PERIODS, TIME_RANGE_PERIODS } from './capability-parameter-values';
 
 export const MAX_PACK_BYTES = 262144;
 export const MAX_CAPABILITIES_PER_PACK = 128;
@@ -32,11 +32,12 @@ export const MAX_BOUNDED_STRING_LENGTH = 256;
 
 const PACK_KEYS = keys('version', 'packId', 'packVersion', 'customerId', 'integrationId', 'hostApps', 'active', 'capabilities', 'bindings');
 const CAPABILITY_KEYS = keys('version', 'capabilityKey', 'active', 'kind', 'safeLabel', 'semanticProfiles', 'parameters');
-const CAPABILITY_WITH_FOLLOW_UP_KEYS = keys(...CAPABILITY_KEYS, 'followUpSemanticEvidence');
+const CAPABILITY_OPTIONAL_KEYS = keys('followUpSemanticEvidence', 'requireOneOf');
 const FOLLOW_UP_EVIDENCE_KEYS = keys('version', 'targetTerms');
 const PROFILE_KEYS = keys('version', 'locale', 'aliases', 'examples', 'resourceTerms', 'intentTerms', 'metricTerms', 'requiredSignalGroups');
 const ENUM_PARAMETER_KEYS = keys('version', 'parameterName', 'type', 'required', 'semanticTerms', 'values');
 const BOUNDED_STRING_PARAMETER_KEYS = keys('version', 'parameterName', 'type', 'required', 'semanticTerms', 'maxLength', 'tokenSyntax', 'prefixes');
+const ENUM_PARAMETER_OPTIONAL_KEYS = keys('dateRange');
 const ENUM_VALUE_KEYS = keys('value', 'aliases');
 const ENUM_VALUE_OPTIONAL_KEYS = keys('comparesWith');
 const BINDING_KEYS = keys('version', 'bindingId', 'bindingVersion', 'active', 'capabilityKey', 'semanticConstraints', 'target', 'mappings');
@@ -44,6 +45,7 @@ const CONSTRAINT_KEYS = keys('version', 'parameterName', 'operator', 'allowedVal
 const TARGET_KEYS = keys('kind', 'toolKey', 'toolVersion');
 const PARAMETER_MAPPING_KEYS = keys('version', 'targetArgument', 'source', 'parameterName');
 const CONSTANT_MAPPING_KEYS = keys('version', 'targetArgument', 'source', 'value');
+const DATE_RANGE_MAPPING_KEYS = keys('version', 'targetArgument', 'source', 'parameterName', 'bound');
 const IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const SEMANTIC_VERSION = /^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 const LOCALE = /^(?:[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*|x(?:-[A-Za-z0-9]{1,8})+)$/;
@@ -81,7 +83,7 @@ export function parseCustomerCapabilityPackV1(input: unknown): CustomerCapabilit
 }
 
 function parseCapability(input: unknown): CapabilityDefinitionV1 {
-  if ((!isExactObject(input, CAPABILITY_KEYS) && !isExactObject(input, CAPABILITY_WITH_FOLLOW_UP_KEYS)) ||
+  if (!isPlainObject(input) || !hasKeys(input, CAPABILITY_KEYS, CAPABILITY_OPTIONAL_KEYS) ||
     input.version !== '1' || typeof input.active !== 'boolean' || input.kind !== 'READ_ONLY_TOOL') invalid();
   const parsed: CapabilityDefinitionV1 = {
     version: '1',
@@ -92,10 +94,17 @@ function parseCapability(input: unknown): CapabilityDefinitionV1 {
     semanticProfiles: objectList(input.semanticProfiles, 1, MAX_SEMANTIC_PROFILES_PER_CAPABILITY, parseSemanticProfile),
     ...(Object.prototype.hasOwnProperty.call(input, 'followUpSemanticEvidence')
       ? { followUpSemanticEvidence: parseFollowUpSemanticEvidence(input.followUpSemanticEvidence) } : {}),
-    parameters: objectList(input.parameters, 0, MAX_PARAMETERS_PER_CAPABILITY, parseParameter)
+    parameters: objectList(input.parameters, 0, MAX_PARAMETERS_PER_CAPABILITY, parseParameter),
+    ...(Object.prototype.hasOwnProperty.call(input, 'requireOneOf')
+      ? { requireOneOf: identifierList(input.requireOneOf, 2, MAX_PARAMETERS_PER_CAPABILITY) } : {})
   };
   assertUnique(parsed.semanticProfiles, (value) => value.locale.toLocaleLowerCase('en-US'));
   assertUnique(parsed.parameters, (value) => value.parameterName);
+  // Each condition must be a declared optional parameter: a required one would make the rule meaningless.
+  if (parsed.requireOneOf) {
+    assertUnique(parsed.requireOneOf, (value) => value);
+    if (!parsed.requireOneOf.every((name) => parsed.parameters.some((parameter) => parameter.parameterName === name && !parameter.required))) invalid();
+  }
   return parsed;
 }
 
@@ -141,16 +150,21 @@ function parseParameter(input: unknown): CapabilityParameterDefinitionV1 {
 }
 
 function parseEnumParameter(input: Record<string, unknown>): EnumCapabilityParameterV1 {
-  if (!hasExactKeys(input, ENUM_PARAMETER_KEYS) || input.version !== '1' || input.type !== 'enum' || typeof input.required !== 'boolean') invalid();
+  if (!hasKeys(input, ENUM_PARAMETER_KEYS, ENUM_PARAMETER_OPTIONAL_KEYS) || input.version !== '1' || input.type !== 'enum' ||
+    typeof input.required !== 'boolean' || (input.dateRange !== undefined && input.dateRange !== true)) invalid();
   const parsed: EnumCapabilityParameterV1 = {
     version: '1',
     parameterName: identifier(input.parameterName),
     type: 'enum',
     required: input.required,
     semanticTerms: stringList(input.semanticTerms, 1, MAX_TERMS_PER_LIST, MAX_TEXT_LENGTH),
-    values: objectList(input.values, 1, MAX_ENUM_VALUES_PER_PARAMETER, parseEnumValue)
+    values: objectList(input.values, 1, MAX_ENUM_VALUES_PER_PARAMETER, parseEnumValue),
+    ...(input.dateRange === true ? { dateRange: true as const } : {})
   };
   assertUnique(parsed.semanticTerms, normalizeSemanticText);
+  // A date range offers calendar periods only, and never a comparison.
+  if (parsed.dateRange && parsed.values.some((value) => value.comparesWith !== undefined ||
+    !(DATE_RANGE_PERIODS as readonly string[]).includes(value.value))) invalid();
   assertUnique(parsed.values, (value) => value.value);
   for (const value of parsed.values) {
     // A comparison is only meaningful between two known periods of the time range parameter.
@@ -247,6 +261,16 @@ function parseMapping(input: unknown): CapabilityBindingMappingV1 {
       parameterName: identifier(input.parameterName)
     };
   }
+  if (hasExactKeys(input, DATE_RANGE_MAPPING_KEYS) && input.source === 'DATE_RANGE') {
+    if (input.bound !== 'start' && input.bound !== 'end') invalid();
+    return {
+      version: '1',
+      targetArgument: identifier(input.targetArgument),
+      source: 'DATE_RANGE',
+      parameterName: identifier(input.parameterName),
+      bound: input.bound
+    };
+  }
   if (hasExactKeys(input, CONSTANT_MAPPING_KEYS) && input.source === 'BOUND_CONSTANT') {
     if (!isScalar(input.value)) invalid();
     return {
@@ -337,6 +361,12 @@ function keys(...values: string[]): ReadonlySet<string> {
 
 function isExactObject(input: unknown, allowed: ReadonlySet<string>): input is Record<string, unknown> {
   return isPlainObject(input) && hasExactKeys(input, allowed);
+}
+
+/** Every required key, optional keys allowed, nothing else. */
+function hasKeys(input: Record<string, unknown>, required: ReadonlySet<string>, optional: ReadonlySet<string>): boolean {
+  return [...required].every((key) => Object.prototype.hasOwnProperty.call(input, key)) &&
+    Object.keys(input).every((key) => required.has(key) || optional.has(key));
 }
 
 function hasExactKeys(input: Record<string, unknown>, allowed: ReadonlySet<string>): boolean {

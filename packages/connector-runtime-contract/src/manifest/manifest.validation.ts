@@ -10,6 +10,7 @@ import type {
   ReadRequestProfileV1,
   FixedJsonBodyV1,
   FixedQueryValuesV1,
+  ListSummaryV1,
   NormalizedRelativePath,
   ResponseValidationProfileV1
 } from './manifest.types';
@@ -49,7 +50,7 @@ function parseOperation(value: unknown): ConnectorOperationManifestEntryV1 | und
   if (!inputSchema) return undefined;
   const request = parseRequest(value.request, inputSchema);
   const response = parseResponse(value.response);
-  const limits = parseLimits(value.limits);
+  const limits = parseLimits(value.limits, response?.listSummary !== undefined);
   const errorMap = parseErrorMap(value.errorMap);
   if (!request || !response || !limits || !errorMap) return undefined;
   return deepFreeze({
@@ -99,26 +100,131 @@ function parseMappings(value: unknown, target: 'query' | 'body', schema: ClosedJ
 }
 
 function parseResponse(value: unknown): ConnectorOperationManifestEntryV1['response'] | undefined {
-  if (!isPlainJsonObject(value) || !hasOnlyKeys(value, ['validationProfile', 'acceptedHttpStatuses', 'acceptedApplicationCodes', 'applicationCodePointer', 'contentType', 'schema', 'extraction', 'structuredOutputSchema']) ||
+  if (!isPlainJsonObject(value) || !hasOnlyKeys(value, ['validationProfile', 'acceptedHttpStatuses', 'acceptedApplicationCodes', 'applicationCodePointer', 'contentType', 'schema', 'extraction', 'structuredOutputSchema', 'listSummary']) ||
       !['acceptedHttpStatuses', 'acceptedApplicationCodes', 'contentType', 'schema', 'extraction'].every((key) => key in value) ||
       value.contentType !== 'application/json' || !isIntegerArray(value.acceptedHttpStatuses, 100, 599) ||
       !isIntegerArray(value.acceptedApplicationCodes, 0, 999_999) ||
       value.validationProfile !== undefined && !isResponseValidationProfile(value.validationProfile) ||
       value.applicationCodePointer !== undefined && (typeof value.applicationCodePointer !== 'string' || !JSON_POINTER.test(value.applicationCodePointer))) return undefined;
-  const schema = parseSchema(value.schema);
+  const summarized = value.listSummary !== undefined;
+  const schema = parseSchema(value.schema, 0, summarized ? CONNECTOR_LIMITS_V1.maximumSummarizedArrayItems : CONNECTOR_LIMITS_V1.maximumArrayItems);
   const structuredOutputSchema = value.structuredOutputSchema === undefined ? undefined : parseSchema(value.structuredOutputSchema);
-  const extraction = parseExtractions(value.extraction, structuredOutputSchema !== undefined);
+  const extraction = parseExtractions(value.extraction, structuredOutputSchema !== undefined || summarized);
+  const listSummary = summarized && schema ? parseListSummary(value.listSummary, schema) : undefined;
   if (!schema || !extraction || value.structuredOutputSchema !== undefined && !structuredOutputSchema ||
       structuredOutputSchema && (value.validationProfile !== 'FULL_CLOSED_SCHEMA_V1' || extraction.length !== 0 ||
         !isSchemaSubset(structuredOutputSchema, schema))) return undefined;
+  if (summarized && (!listSummary || structuredOutputSchema || extraction.length !== 0 ||
+      value.validationProfile !== 'FULL_CLOSED_SCHEMA_V1' || !largeArraysOnlyAt(schema, listSummary.itemsPointer))) return undefined;
   return deepFreeze({
     ...(value.validationProfile === undefined ? {} : { validationProfile: value.validationProfile }),
     acceptedHttpStatuses: value.acceptedHttpStatuses,
     acceptedApplicationCodes: value.acceptedApplicationCodes,
     ...(value.applicationCodePointer === undefined ? {} : { applicationCodePointer: value.applicationCodePointer }),
     contentType: 'application/json', schema, extraction,
-    ...(structuredOutputSchema ? { structuredOutputSchema } : {})
+    ...(structuredOutputSchema ? { structuredOutputSchema } : {}),
+    ...(listSummary ? { listSummary } : {})
   });
+}
+
+const SUMMARY_SCALARS = new Set(['string', 'integer', 'number', 'boolean']);
+
+function parseListSummary(value: unknown, schema: ClosedJsonSchemaV1): ListSummaryV1 | undefined {
+  if (!isPlainJsonObject(value) || !hasOnlyKeys(value, ['itemsPointer', 'maxItems', 'fields', 'groupCounts', 'sortBy', 'totalPointer']) ||
+      typeof value.itemsPointer !== 'string' || !JSON_POINTER.test(value.itemsPointer) ||
+      !validOptionalInteger(value.maxItems, 1, CONNECTOR_LIMITS_V1.maximumSummaryItems) || value.maxItems === undefined) return undefined;
+  const item = listItemSchema(schema, value.itemsPointer);
+  if (!item) return undefined;
+  const scalar = (name: unknown): name is string => typeof name === 'string' &&
+    SUMMARY_SCALARS.has(item.properties.find((property) => property.name === name)?.schema.type ?? '');
+  const names = (list: unknown, minimum: number): list is readonly string[] => Array.isArray(list) && list.length >= minimum &&
+    list.length <= 32 && new Set(list).size === list.length && list.every(scalar);
+  if (!names(value.fields, 1) || value.groupCounts !== undefined && !names(value.groupCounts, 1)) return undefined;
+  if (value.groupCounts !== undefined && value.groupCounts.some((name) =>
+    item.properties.find((property) => property.name === name)!.schema.type === 'number')) return undefined;
+  let sortBy: ListSummaryV1['sortBy'];
+  if (value.sortBy !== undefined) {
+    if (!isExactObject(value.sortBy, ['field', 'order']) || !scalar(value.sortBy.field) ||
+        (value.sortBy.order !== 'asc' && value.sortBy.order !== 'desc')) return undefined;
+    sortBy = { field: value.sortBy.field, order: value.sortBy.order };
+  }
+  if (value.totalPointer !== undefined) {
+    const total = typeof value.totalPointer === 'string' && JSON_POINTER.test(value.totalPointer)
+      ? objectPropertySchema(schema, value.totalPointer) : undefined;
+    if (!total || total.type !== 'integer' || total.nullable === true) return undefined;
+  }
+  return deepFreeze({
+    itemsPointer: value.itemsPointer, maxItems: value.maxItems as number, fields: value.fields,
+    ...(value.groupCounts === undefined ? {} : { groupCounts: value.groupCounts }),
+    ...(sortBy ? { sortBy } : {}),
+    ...(value.totalPointer === undefined ? {} : { totalPointer: value.totalPointer as string })
+  });
+}
+
+type ObjectSchemaV1 = Extract<ClosedJsonSchemaV1, { type: 'object' }>;
+
+/** The schema a pointer reaches through object properties only (never into an array). */
+function objectPropertySchema(schema: ClosedJsonSchemaV1, pointer: string): ClosedJsonSchemaV1 | undefined {
+  let current: ClosedJsonSchemaV1 | undefined = schema;
+  for (const encoded of pointer.split('/').slice(1)) {
+    if (current?.type !== 'object') return undefined;
+    const key = encoded.replace(/~1/g, '/').replace(/~0/g, '~');
+    current = current.properties.find((property) => property.name === key)?.schema;
+  }
+  return current;
+}
+
+/** Item schema of the summarized array: an array of objects reached through object properties only. */
+function listItemSchema(schema: ClosedJsonSchemaV1, itemsPointer: string): ObjectSchemaV1 | undefined {
+  const current = objectPropertySchema(schema, itemsPointer);
+  return current?.type === 'array' && current.items.type === 'object' ? current.items : undefined;
+}
+
+function largeArraysOnlyAt(schema: ClosedJsonSchemaV1, itemsPointer: string, path = ''): boolean {
+  if (schema.type === 'object') {
+    return schema.properties.every((property) =>
+      largeArraysOnlyAt(property.schema, itemsPointer, `${path}/${property.name.replace(/~/g, '~0').replace(/\//g, '~1')}`));
+  }
+  if (schema.type === 'array') {
+    return (schema.maxItems <= CONNECTOR_LIMITS_V1.maximumArrayItems || path === itemsPointer) &&
+      largeArraysOnlyAt(schema.items, itemsPointer, `${path}/0`);
+  }
+  return true;
+}
+
+/** Output field holding the counts per value of a grouped field: `status` → `countsByStatus`. */
+export function groupCountsField(name: string): string {
+  return `countsBy${name.charAt(0).toUpperCase()}${name.slice(1)}`;
+}
+
+/** The closed output shape of a summarized operation: what the Connector returns and the Tool definition describes. */
+export function listSummaryOutputSchema(response: ConnectorOperationManifestEntryV1['response']): ClosedJsonSchemaV1 | undefined {
+  const summary = response.listSummary;
+  const item = summary ? listItemSchema(response.schema, summary.itemsPointer) : undefined;
+  if (!summary || !item) return undefined;
+  const field = (name: string) => item.properties.find((property) => property.name === name)!.schema;
+  const properties: { name: string; schema: ClosedJsonSchemaV1 }[] = [
+    { name: 'totalCount', schema: { type: 'integer', minimum: 0 } },
+    { name: 'truncated', schema: { type: 'boolean' } },
+    { name: 'items', schema: { type: 'array', maxItems: summary.maxItems, items: {
+      type: 'object', additionalProperties: false,
+      properties: summary.fields.map((name) => ({ name, schema: field(name) })),
+      required: summary.fields.filter((name) => item.required.includes(name))
+    } } }
+  ];
+  // One top-level array per grouped field keeps the summary within the Result Policy depth limit.
+  for (const name of summary.groupCounts ?? []) {
+    properties.push({ name: groupCountsField(name), schema: {
+      type: 'array', maxItems: CONNECTOR_LIMITS_V1.maximumSummaryGroups, items: {
+        type: 'object', additionalProperties: false, required: ['value', 'count'],
+        properties: [
+          { name: 'value', schema: { ...field(name), nullable: true } as ClosedJsonSchemaV1 },
+          { name: 'count', schema: { type: 'integer', minimum: 1 } }
+        ]
+      }
+    } });
+  }
+  return deepFreeze({ type: 'object', additionalProperties: false, properties, required: properties.map((property) => property.name) });
 }
 
 function parseExtractions(value: unknown, allowEmpty = false): readonly DeclarativeExtractionV1[] | undefined {
@@ -161,12 +267,12 @@ function isSchemaSubset(output: ClosedJsonSchemaV1, wire: ClosedJsonSchemaV1): b
   return true;
 }
 
-function parseLimits(value: unknown): ConnectorOperationManifestEntryV1['limits'] | undefined {
+function parseLimits(value: unknown, summarized = false): ConnectorOperationManifestEntryV1['limits'] | undefined {
   const keys = ['maxRequestBytes', 'maxResponseBytes', 'maxDepth', 'maxItems', 'maxStringLength', 'timeoutMs'];
   if (!isExactObject(value, keys)) return undefined;
   const bounds: readonly [string, number][] = [
     ['maxRequestBytes', CONNECTOR_LIMITS_V1.invocationRequestBytes], ['maxResponseBytes', CONNECTOR_LIMITS_V1.upstreamResponseBytes],
-    ['maxDepth', CONNECTOR_LIMITS_V1.maximumJsonDepth], ['maxItems', CONNECTOR_LIMITS_V1.maximumArrayItems],
+    ['maxDepth', CONNECTOR_LIMITS_V1.maximumJsonDepth], ['maxItems', summarized ? CONNECTOR_LIMITS_V1.maximumSummarizedArrayItems : CONNECTOR_LIMITS_V1.maximumArrayItems],
     ['maxStringLength', CONNECTOR_LIMITS_V1.maximumStringLength], ['timeoutMs', CONNECTOR_LIMITS_V1.maximumTransportBudgetMs]
   ];
   if (!bounds.every(([key, maximum]) => Number.isInteger(value[key]) && (value[key] as number) >= 1 && (value[key] as number) <= maximum)) return undefined;
@@ -179,7 +285,7 @@ function parseErrorMap(value: unknown): ConnectorOperationManifestEntryV1['error
   return deepFreeze(Object.entries(value).map(([sourceCode, connectorCode]) => ({ sourceCode, connectorCode }))) as ConnectorOperationManifestEntryV1['errorMap'];
 }
 
-function parseSchema(value: unknown, depth = 0): ClosedJsonSchemaV1 | undefined {
+function parseSchema(value: unknown, depth = 0, maxArrayItems: number = CONNECTOR_LIMITS_V1.maximumArrayItems): ClosedJsonSchemaV1 | undefined {
   if (!isPlainJsonObject(value) || depth > CONNECTOR_LIMITS_V1.maximumJsonDepth || typeof value.type !== 'string') return undefined;
   if (value.type === 'object') {
     if (!isExactObject(value, ['type', 'properties', 'required', 'additionalProperties']) || value.additionalProperties !== false ||
@@ -188,7 +294,7 @@ function parseSchema(value: unknown, depth = 0): ClosedJsonSchemaV1 | undefined 
     const properties: { name: string; schema: ClosedJsonSchemaV1 }[] = [];
     for (const [key, schema] of Object.entries(value.properties)) {
       if (!isIdentifier(key) || ['__proto__', 'prototype', 'constructor'].includes(key)) return undefined;
-      const parsed = parseSchema(schema, depth + 1);
+      const parsed = parseSchema(schema, depth + 1, maxArrayItems);
       if (!parsed) return undefined;
       properties.push({ name: key, schema: parsed });
     }
@@ -209,8 +315,8 @@ function parseSchema(value: unknown, depth = 0): ClosedJsonSchemaV1 | undefined 
   if (value.type === 'boolean') return hasOnlyKeys(value, ['type', 'nullable']) && validOptionalNullable(value.nullable) ? deepFreeze(value) as unknown as ClosedJsonSchemaV1 : undefined;
   if (value.type === 'array') {
     if (!isExactObject(value, ['type', 'items', 'maxItems']) || !Number.isInteger(value.maxItems) || (value.maxItems as number) < 1 ||
-        (value.maxItems as number) > CONNECTOR_LIMITS_V1.maximumArrayItems) return undefined;
-    const items = parseSchema(value.items, depth + 1);
+        (value.maxItems as number) > maxArrayItems) return undefined;
+    const items = parseSchema(value.items, depth + 1, maxArrayItems);
     return items ? deepFreeze({ type: 'array', items, maxItems: value.maxItems as number }) : undefined;
   }
   return undefined;

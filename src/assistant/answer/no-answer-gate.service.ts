@@ -3,7 +3,7 @@ import { AnswerDecisionStatus, ExecutionDecision, NoAnswerReason, RiskLevel } fr
 import { AssistantReadonlyRuntimeResult } from '../runtime/runtime.types';
 import { AssistantPlanningResult } from '../planning/assistant-planning.types';
 import { EvidenceConflictResult } from './evidence-conflict-detector.service';
-import { GUIDANCE_REASONS } from './assistant-guidance';
+import { GUIDANCE_REASONS, toolFailureAnswer } from './assistant-guidance';
 
 export type AssistantSafeGateDecision =
   | {
@@ -86,8 +86,8 @@ export class NoAnswerGateService {
         kind: 'no_answer',
         status: AnswerDecisionStatus.no_answer,
         noAnswerReason: NoAnswerReason.tool_failure,
-        answer: '目前無法取得工具結果，因此不能產生確定答案。請稍後再試或改用其他查詢條件。',
-        delta: '目前無法取得工具結果',
+        answer: toolFailureAnswer(input.runtimeResult.connectorErrorCode).text,
+        delta: toolFailureAnswer(input.runtimeResult.connectorErrorCode).delta,
         errorCode: input.runtimeResult.connectorErrorCode,
         toolFailureReason: input.runtimeResult.connectorErrorCode
       };

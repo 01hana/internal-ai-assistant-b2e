@@ -81,12 +81,19 @@
 
 ## Phase B1 — 核心擴充
 
-- [ ] T016 D8：`connector-sdk` manifest `listSummary` 與 Connector Runtime 實作；`upstream_response_too_large`；合成客戶測試（筆數、分組、排序、截斷、超過上限）。
-- [ ] T017 D11：確認 manifest 的 query 對應與 response pointer；需要時補上參數改名與回傳外層解包。
-- [ ] T018 D9：Capability 參數 `date_range`、binding `fromDateRange`、Asia/Taipei 週一起算；LLM 指示與驗證。測試涵蓋跨週、跨月、跨年。
-- [ ] T019 D10：`requireOneOf` 與 `MISSING_REQUIRED_FILTER` 訊息。
-- [ ] T020 `assistant validate` 與 JSON Schema 支援上述欄位；`examples/customer-company-x` 加一支列表 Tool。
-- [ ] T021 **Gate B1**：全套測試；合成客戶的列表 Tool 經 Gateway 端到端回答；全 repo 檢查。
+- [x] T016 D8：`connector-sdk` manifest `listSummary` 與 Connector Runtime 實作；`upstream_response_too_large`；合成客戶測試（筆數、分組、排序、截斷、超過上限）。
+  - 2026-12-10：contract `listSummary`、`listSummaryOutputSchema`、`CONNECTOR_RESPONSE_TOO_LARGE`；Runtime `list-summary.ts`；Core 對 TOO_LARGE 回「請縮小範圍」。統計改為頂層 `countsBy<欄位>`（Result Policy 深度上限 4）。測試：`apps/customer-connector-runtime/test/upstream/list-summary.spec.ts`。
+- [x] T017 D11：確認 manifest 的 query 對應與 response pointer；需要時補上參數改名與回傳外層解包。
+  - 2026-12-10：不需新增欄位，見 design D11。
+- [x] T018 D9：Capability 參數 `date_range`、binding `fromDateRange`、Asia/Taipei 週一起算；LLM 指示與驗證。測試涵蓋跨週、跨月、跨年。
+  - 2026-12-10：enum `dateRange: true` 加 binding `DATE_RANGE`（與原設計不同，理由見 design D9）；`dateRangeBounds`；LLM 隱藏並由伺服器填入日期。測試：`capability-date-range-filters.spec.ts`（跨週、跨月、跨年、閏年、台北日期）、LLM 選擇四個案例。
+- [x] T019 D10：`requireOneOf` 與 `MISSING_REQUIRED_FILTER` 訊息。
+  - 2026-12-10：binding 解析回 `MISSING_REQUIRED_FILTER`，規則式與 LLM 共用；澄清問題列出條件名稱。
+- [x] T020 `assistant validate` 與 JSON Schema 支援上述欄位；`examples/customer-company-x` 加一支列表 Tool。
+  - 2026-12-10：Pack 與 manifest 由 Core／contract parser 驗證（新欄位自動支援）；新增 `TOOL_OUTPUT_NOT_IN_SUMMARY`。company-x 新增 `company-x.inventory.reorders`；清單項目 `itemFields`（值的中文與格式）；生成提示清單每筆一行。CLI 39 pass。
+- [x] T021 **Gate B1**：全套測試；合成客戶的列表 Tool 經 Gateway 端到端回答；全 repo 檢查。
+  - 2026-12-10 `FEATURE018_GATE_B1=PASS`：Mac 全套測試、typecheck、lint 通過；`example-customer-vertical` 經 Gateway 端到端：期間列表回答 12 張、無條件時澄清且不呼叫上游、600 筆回「請縮小範圍」。修正：清單欄位依 `required` 順序顯示（jsonb 會重排 key）；`action-draft-concurrency` 先 listen 避免並行請求競爭。全 repo 檢查只有既有的歷史驗收文件與字詞誤判。
+  - 2026-12-10 補充：`listSummary.totalPointer`，上游分頁時總數大於收到筆數即拒答（不自動抓多頁，見 design D8）。company-x 範例加上 `total`。
 
 ## Phase B2 — 第一個客戶的列表類 Tool
 

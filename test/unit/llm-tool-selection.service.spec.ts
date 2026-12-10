@@ -6,6 +6,7 @@ import { DefaultTokenizerAdapter } from '../../src/query-understanding/default-t
 import type { ToolResultPolicyResolution } from '../../src/tools/tool-registry.types';
 import { RiskLevel, ToolOperation } from '../../src/generated/prisma/enums';
 import { periodDashboardMetrics, periodDashboardPeriods, periodDashboardTool } from '../support/synthetic-period-dashboard.fixture';
+import { dateRangeBounds } from '../../src/capabilities/capability-parameter-values';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -392,6 +393,66 @@ describe('LLM Tool Selection with an existing scoped C01 catalog', () => {
       outcome: 'NEEDS_CLARIFICATION', reasonCode: 'LLM_UNSUPPORTED_RECORD' });
     expect(append.mock.calls[0][0].metadata).toMatchObject({ reason: 'UNSUPPORTED_RECORD', namesRecord: true,
       selectionFailureStage: 'RECORD_IDENTIFIER', selectionFailureReason: 'TOOL_TAKES_NO_RECORD_IDENTIFIER' });
+  });
+
+  describe('a list Tool with a date range and required conditions (Feature 018 D9, D10)', () => {
+    async function listSetup(model: Record<string, unknown>) {
+      const c01 = await createFeature011DirectHarness([pack]);
+      const base = (await c01.tools.resolveExactExecutableTool('work-orders.monthly-new-count', '1.0.0')).tool!;
+      const synthetic = await createFeature011DirectHarness(['test/fixtures/capability-packs/synthetic-records-list.v1.json'], {
+        additionalTools: { 'synthetic.records.list': { customerId: 'customer-a', tool: {
+          ...base, id: 'synthetic-records', key: 'synthetic.records.list', name: 'synthetic.records.list',
+          description: 'Approved synthetic record list',
+          inputSchema: { type: 'object', additionalProperties: false, required: [], properties: {
+            dueFrom: { type: 'string', minLength: 10, maxLength: 10 }, dueTo: { type: 'string', minLength: 10, maxLength: 10 },
+            recordNo: { type: 'string', maxLength: 32 } } },
+          outputSchema: { type: 'object', required: [], properties: { totalCount: { type: 'integer' },
+            items: { type: 'array', items: { type: 'object', properties: { recordNo: { type: 'string' } } } } } }
+        } } }
+      });
+      const generateAnswer = jest.fn(async (_prompt: { messages: { content: string }[] }) => ({
+        content: JSON.stringify({ decision: 'select', subjectScope: 'current', toolKey: 'synthetic.records.list', toolVersion: '1.0.0',
+          parameters: {}, arguments: {}, ...model }),
+        finishReason: 'stop', metadata: { provider: 'stub', model: 'stub', fallbackUsed: false } }));
+      const append = jest.fn(async (_event: { metadata: Record<string, unknown> }) => undefined);
+      const selector = new LlmToolSelectionService(synthetic.registry,
+        { ...synthetic.tools, isExecutableReadOnly: () => true } as never, synthetic.binding,
+        { generateAnswer } as never, { append } as never);
+      const erp = { ...host, customerId: 'customer-a', integrationId: 'integration-erp', hostApp: 'erp', permissionScopes: [] };
+      return { select: (text: string) => selector.select(input(text, erp)), generateAnswer, append };
+    }
+
+    it('offers only the period to the model and fills the dates itself', async () => {
+      const { select, generateAnswer } = await listSetup({ parameters: { dueDate: 'next_week' } });
+      const expected = dateRangeBounds('next_week', new Date())!;
+      expect(await select('下週到期的單有哪些？')).toMatchObject({ outcome: 'RESOLVED', parameters: { dueDate: 'next_week' },
+        toolCandidate: { key: 'synthetic.records.list', arguments: { dueFrom: expected.start, dueTo: expected.end } } });
+      const offered = JSON.parse(generateAnswer.mock.calls[0][0].messages[0].content).tools[0];
+      expect(Object.keys(offered.inputSchema.properties)).toEqual(['recordNo']);
+      expect(offered.canonicalParameters[0]).toMatchObject({ name: 'dueDate', dateRange: true });
+    });
+
+    it('rejects dates the model wrote itself', async () => {
+      const { select, append } = await listSetup({ parameters: { dueDate: 'next_week' }, arguments: { dueFrom: '2026-01-01' } });
+      expect(await select('下週到期的單有哪些？')).toMatchObject({ reasonCode: 'LLM_SELECTION_FAILED' });
+      expect(append.mock.calls[0][0].metadata).toMatchObject({ selectionFailureStage: 'INPUT_SCHEMA' });
+    });
+
+    it('never answers one period with another, and refuses a period the Tool does not offer', async () => {
+      const mismatch = await listSetup({ parameters: { dueDate: 'this_week' } });
+      expect(await mismatch.select('下週到期的單有哪些？')).toMatchObject({ outcome: 'NEEDS_CLARIFICATION' });
+      expect(mismatch.append.mock.calls[0][0].metadata).toMatchObject({ selectionFailureStage: 'TIME_RANGE' });
+      const unsupported = await listSetup({ parameters: { dueDate: 'next_week' } });
+      expect(await unsupported.select('下個月到期的單有哪些？')).toMatchObject({ reasonCode: 'LLM_UNSUPPORTED_PERIOD' });
+      expect(unsupported.generateAnswer).not.toHaveBeenCalled();
+    });
+
+    it('asks for a condition instead of listing everything', async () => {
+      const { select, append } = await listSetup({});
+      expect(await select('列出所有單據')).toMatchObject({ outcome: 'NEEDS_CLARIFICATION', reasonCode: 'MISSING_REQUIRED_FILTER',
+        missingParameters: ['dueDate', 'recordNo'] });
+      expect(append.mock.calls[0][0].metadata).toMatchObject({ reason: 'MISSING_REQUIRED_FILTER' });
+    });
   });
 
   it('does not ask the model when no offered Tool takes a record identifier', async () => {

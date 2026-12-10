@@ -1,6 +1,7 @@
 import type { ConnectorErrorCode } from '@ideaxpress/connector-runtime-contract';
 import type { PreparedManifestOperation } from '../manifest/operation-manifest.registry';
-import type { ClosedJsonSchemaV1 } from '@ideaxpress/connector-runtime-contract';
+import { listSummaryOutputSchema, type ClosedJsonSchemaV1 } from '@ideaxpress/connector-runtime-contract';
+import { summarizeList } from './list-summary';
 import { validateClosedJsonSchema } from '../manifest/closed-json-schema.validator';
 
 export type ExtractionResult = Readonly<{ ok: true; value: Readonly<Record<string, unknown>> }> |
@@ -8,6 +9,12 @@ export type ExtractionResult = Readonly<{ ok: true; value: Readonly<Record<strin
 
 export class ManifestResponseExtractor {
   extract(raw: unknown, operation: PreparedManifestOperation, invocationArguments: Readonly<Record<string, unknown>>): ExtractionResult {
+    if (operation.response.listSummary) {
+      const schema = listSummaryOutputSchema(operation.response);
+      const value = summarizeList(raw, operation.response);
+      return schema && value && validateClosedJsonSchema(schema, value)
+        ? Object.freeze({ ok: true, value: deepFreeze(value as Record<string, unknown>) }) : failure();
+    }
     if (operation.response.structuredOutputSchema) {
       const value = projectStructured(raw, operation.response.structuredOutputSchema);
       return value && typeof value === 'object' && !Array.isArray(value) &&

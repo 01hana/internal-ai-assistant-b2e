@@ -18,9 +18,12 @@ export const GUIDANCE_REASONS: Readonly<Record<string, string>> = Object.freeze(
   CLARIFY_CAPABILITY: '請補充要查詢的資料或條件。'
 });
 
-/** Clarifications about the page selection itself: the capability list would not help there. */
+/**
+ * Clarifications the capability list would not help with: the page selection itself, and a question that already
+ * names the conditions to add (Feature 018 D10).
+ */
 export const PAGE_CLARIFICATION_REASONS: ReadonlySet<string> = new Set([
-  'missing_page_context', 'multiple_candidates', 'ambiguous_reference', 'entity_conflict'
+  'missing_page_context', 'multiple_candidates', 'ambiguous_reference', 'entity_conflict', 'MISSING_REQUIRED_FILTER'
 ]);
 
 const AVAILABLE_HEADING = '目前可以查詢：';
@@ -32,4 +35,13 @@ export function guidanceText(reason: string, available: readonly AvailableCapabi
   const lines = available.map((capability) =>
     `・${capability.label}${capability.periods.length > 0 ? `（${capability.periods.join('、')}）` : ''}`);
   return `${reason}\n\n${AVAILABLE_HEADING}\n${lines.join('\n')}`;
+}
+
+/** Error codes a Tool failure may carry through to the answer; every other failure stays generic. */
+export const NARROWABLE_TOOL_FAILURE = 'CONNECTOR_RESPONSE_TOO_LARGE';
+
+export function toolFailureAnswer(errorCode: string | undefined): Readonly<{ text: string; delta: string }> {
+  return errorCode === NARROWABLE_TOOL_FAILURE
+    ? { text: '符合條件的資料太多，無法一次查詢。請縮小範圍，例如加上日期、狀態或單號。', delta: '符合條件的資料太多' }
+    : { text: '目前無法取得工具結果，因此不能產生確定答案。請稍後再試或改用其他查詢條件。', delta: '目前無法取得工具結果' };
 }

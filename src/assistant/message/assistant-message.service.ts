@@ -45,7 +45,7 @@ import { QueryScopeValidationService } from '../../query-scope/query-scope-valid
 import type { QueryScopeDecision } from '../../query-scope/query-scope.types';
 import { extractExplicitPriorEvidenceRecall } from '../../capabilities/follow-up-semantic-evidence';
 import { LlmToolSelectionService } from '../../query-understanding/llm-tool-selection.service';
-import { GUIDANCE_REASONS, guidanceText, PAGE_CLARIFICATION_REASONS } from '../answer/assistant-guidance';
+import { GUIDANCE_REASONS, guidanceText, PAGE_CLARIFICATION_REASONS, toolFailureAnswer } from '../answer/assistant-guidance';
 
 @Injectable()
 export class AssistantMessageService {
@@ -1338,7 +1338,7 @@ export class AssistantMessageService {
           noAnswerReason: toolExecution?.toolLifecycle === 'blocked' ? NoAnswerReason.permission_denied : NoAnswerReason.tool_failure,
           answer: toolExecution?.toolLifecycle === 'blocked'
             ? { text: '目前權限不足，無法取得足夠 evidence 來回答這個問題。', delta: '目前權限不足，無法取得足夠 evidence' }
-            : { text: '目前無法取得工具結果，因此不能產生確定答案。請稍後再試或改用其他查詢條件。', delta: '目前無法取得工具結果' },
+            : toolFailureAnswer(toolExecution?.errorCode),
           metadata: toJsonInput({ ...toSafeBundleMetadata(bundle), ...(toolExecution?.errorCode ? { errorCode: toolExecution.errorCode } : {}) }),
           grounding: { covered: false, evidenceRefIds: [] }
         })

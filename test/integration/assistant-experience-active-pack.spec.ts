@@ -3,7 +3,7 @@ import { parseAssistantExperiencePayload } from '../../src/assistant-experience/
 import { AssistantExperienceService } from '../../src/assistant-experience/assistant-experience.service';
 import { AvailableCapabilityService } from '../../src/capabilities/available-capability.service';
 import type { HostIntegrationContext } from '../../src/host-integration/host-integration.types';
-import type { RegisteredToolDefinition } from '../../src/tools/tool-registry.types';
+import { exampleAdditionalTools } from '../support/example-customer.fixture';
 import { createFeature011DirectHarness } from '../support/feature011-direct.fixture';
 
 /**
@@ -15,7 +15,6 @@ const REPO = 'examples/customer-company-x';
 const INVENTORY_READ = 'menu:COMPANY_X_INVENTORY:read';
 const CAPABILITY = 'inventory.low-stock';
 
-type ToolFile = Omit<RegisteredToolDefinition, 'id' | 'key' | 'active' | 'requiredPermissionScopes'> & { requiredPermissions: string[] };
 const readJson = <T>(path: string): T => JSON.parse(readFileSync(`${REPO}/${path}`, 'utf8')) as T;
 
 const host: HostIntegrationContext = Object.freeze({ customerId: 'company-x', integrationId: 'company-x-erp-assistant',
@@ -23,10 +22,8 @@ const host: HostIntegrationContext = Object.freeze({ customerId: 'company-x', in
   permissionScopes: Object.freeze([INVENTORY_READ]), requestId: 'req-company-x-experience' });
 
 async function createService() {
-  const { requiredPermissions, ...tool } = readJson<ToolFile>('tools/company-x.inventory.low-stock/1.0.0.json');
-  const additionalTools = { [tool.name]: { customerId: 'company-x',
-    tool: { ...tool, id: `fixture-${tool.name}`, key: tool.name, active: true, requiredPermissionScopes: requiredPermissions } } };
-  const harness = await createFeature011DirectHarness([`${REPO}/capability-packs/company-x-erp-inventory/1.0.0.json`], { additionalTools });
+  const harness = await createFeature011DirectHarness([`${REPO}/capability-packs/company-x-erp-inventory/1.0.0.json`],
+    { additionalTools: exampleAdditionalTools() });
   const parsed = parseAssistantExperiencePayload(readJson('assistant-experience/1.0.0.json'));
   if (!parsed.ok) throw new Error('company-x experience configuration invalid');
   const findActive = async (customerId: string, integrationId: string) =>

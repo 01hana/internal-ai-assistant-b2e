@@ -1,5 +1,6 @@
 import { basename, dirname, posix, resolve } from 'node:path';
 import { OperationManifestRegistry } from '../../../apps/customer-connector-runtime/src/manifest/operation-manifest.registry';
+import { listSummaryOutputSchema, type ClosedJsonSchemaV1 } from '@ideaxpress/connector-runtime-contract';
 import { validateExperienceAgainstCatalogs } from '../../../src/assistant-experience/assistant-experience.rules';
 import { resolveCapabilityBinding } from '../../../src/capabilities/capability-binding.rules';
 import { buildScopedCatalogs } from '../../../src/capabilities/capability-catalog.build';
@@ -101,6 +102,11 @@ function checkConnector({ file, value }: Loaded<DeployProfileJson>, bundle: Bund
     }
     manifest.value.operations.forEach((operation, position) => {
       declared.add(toolId(operation.operationKey, operation.contractVersion));
+      const tool = bundle.tools.find(({ value: item }) => item.name === operation.operationKey && item.version === operation.contractVersion);
+      const extra = tool && operation.response.listSummary ? fieldsOutsideSummary(tool.value.outputSchema, listSummaryOutputSchema(operation.response)) : [];
+      if (tool && extra.length > 0) {
+        diagnostics.add(tool.file, '/outputSchema', 'TOOL_OUTPUT_NOT_IN_SUMMARY', `${extra.join('、')} 不在 ${manifest.file} 的 listSummary 輸出中`);
+      }
       if (!credentialProfiles.has(operation.credentialProfileRef)) {
         diagnostics.add(manifest.file, pointer('operations', position, 'credentialProfileRef'), 'CREDENTIAL_PROFILE_UNKNOWN', `${file} 沒有這個 credential profile`);
       }
@@ -171,4 +177,19 @@ async function checkExperience(root: string, profile: Loaded<DeployProfileJson>,
 
 function scopeKey(scope: Readonly<{ customerId: string; integrationId: string; hostApp: string }>): string {
   return `${scope.customerId}\0${scope.integrationId}\0${scope.hostApp}`;
+}
+
+/** Output fields the Tool definition declares that a summarized operation never returns (Feature 018 D8). */
+function fieldsOutsideSummary(outputSchema: unknown, summary: ClosedJsonSchemaV1 | undefined, path = ''): string[] {
+  if (!summary || !isRecord(outputSchema)) return [];
+  if (summary.type === 'array') return fieldsOutsideSummary(outputSchema.items, summary.items, path);
+  if (summary.type !== 'object' || !isRecord(outputSchema.properties)) return [];
+  return Object.entries(outputSchema.properties).flatMap(([name, schema]) => {
+    const field = summary.properties.find((property) => property.name === name);
+    return field ? fieldsOutsideSummary(schema, field.schema, `${path}${name}.`) : [`${path}${name}`];
+  });
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
 }

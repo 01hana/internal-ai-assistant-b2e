@@ -4,6 +4,7 @@ import { AuditWriterService } from '../audit/audit-writer.service';
 import { AvailableCapabilityService } from '../capabilities/available-capability.service';
 import { CapabilityCatalogRegistry } from '../capabilities/capability-catalog.registry';
 import { CapabilityBindingResolverService } from '../capabilities/capability-binding-resolver.service';
+import { dateRangeArguments, serverFilledArguments } from '../capabilities/capability-binding.rules';
 import { validateCapabilityCanonicalValue } from '../capabilities/capability-parameter-resolver.service';
 import type { CapabilityParameterDefinitionV1, CapabilityResolutionResultV1, CanonicalParameterValueV1, ScopedCapabilityCatalogV1 } from '../capabilities/capability-pack.types';
 import { Prisma } from '../generated/prisma/client';
@@ -85,7 +86,8 @@ export class LlmToolSelectionService {
       for (const field of summary) {
         if (field.path.split('.').length === 2 && field.description) entry.contents.add(field.description);
       }
-      for (const parameter of capability.parameters.filter((definition) => definition.type === 'enum')) {
+      const period = periodParameter(capability.parameters);
+      for (const parameter of period ? [period] : []) {
         const constraint = binding.semanticConstraints.find((rule) => rule.parameterName === parameter.parameterName);
         for (const value of parameter.values) {
           if (!constraint || constraint.allowedValues.includes(value.value)) entry.periods.add(value.aliases[0] ?? value.value);
@@ -109,16 +111,35 @@ export class LlmToolSelectionService {
       offered.push({ capabilityKey: capability.capabilityKey, toolKey: tool.key,
         toolVersion: tool.version, bindingId: binding.bindingId,
         description: `${capability.safeLabel}. ${tool.description}`,
-        inputSchema: publicInputSchema(tool.inputSchema),
+        inputSchema: publicInputSchema(tool.inputSchema, serverFilledArguments(binding)),
         ...(outputSummary ? { outputSummary } : {}),
         canonicalParameters: capability.parameters.map((parameter) => parameter.type === 'enum'
           ? { name: parameter.parameterName, type: 'enum', required: parameter.required,
+              ...(parameter.dateRange ? { dateRange: true } : {}),
               values: parameter.values.map((value) => ({ value: value.value, terms: value.aliases })) }
           : { name: parameter.parameterName, type: 'bounded_string', required: parameter.required,
               maxLength: parameter.maxLength, prefixes: parameter.prefixes }) });
       offeredAuthorities.set(`${tool.key}@${tool.version}`, tool);
     }
     return { catalog, offered, offeredAuthorities };
+  }
+
+  /**
+   * Feature 018 D9: the dates the binding fills for the chosen period. Undefined (rejected) when the model supplied any
+   * of those arguments itself.
+   */
+  private serverArguments(catalog: ScopedCapabilityCatalogV1, bindingId: string,
+    choice: { parameters: Record<string, CanonicalParameterValueV1>; arguments: Record<string, unknown> }):
+    Readonly<Record<string, string>> | undefined {
+    const binding = catalog.bindings.find((entry) => entry.bindingId === bindingId && entry.active);
+    if (!binding) return undefined;
+    const filled = serverFilledArguments(binding);
+    if (Object.keys(choice.arguments).some((name) => filled.has(name))) return undefined;
+    try {
+      return dateRangeArguments(binding, choice.parameters);
+    } catch {
+      return undefined;
+    }
   }
 
   async select(input: SelectionInput): Promise<CapabilityResolutionResultV1> {
@@ -138,6 +159,7 @@ export class LlmToolSelectionService {
     let modelOutputKeys: readonly string[] | undefined;
     let subjectNamed = false;
     let result: CapabilityResolutionResultV1 = noMatch('LLM_NO_ALLOWED_TOOL');
+    let serverArguments: Readonly<Record<string, string>> | undefined;
     try {
       const { catalog, offered, offeredAuthorities } = await this.resolveOffered(input.host);
       if (catalog) {
@@ -147,7 +169,7 @@ export class LlmToolSelectionService {
         // Feature 018 D3/D4: when every offered capability is period-bound and none provides the named period (or the
         // named comparison), no Tool can answer it; the model is not asked to pick the nearest one.
         const unsupportedPeriod = explicitTimeRanges.length > 0 && periodCapabilities.length > 0 &&
-          periodCapabilities.every((capability) => capability && timeRangeParameter(capability.parameters)) &&
+          periodCapabilities.every((capability) => capability && periodParameter(capability.parameters)) &&
           !periodCapabilities.some((capability) => capability && supportsTimeRanges(capability.parameters, explicitTimeRanges));
         // A question about one specific record (an order or document number) cannot be answered by Tools that take
         // no record identifier: they would answer with company-wide statistics instead.
@@ -179,6 +201,7 @@ export class LlmToolSelectionService {
                 'With subjectScope also return subjectText: the exact words of the question that name whose data it asks for, copied verbatim, or "" when it names no one.',
                 'Return only a JSON object. For a match: {"decision":"select","subjectScope":"current","subjectText":"","toolKey":"...","toolVersion":"...","parameters":{},"arguments":{}}. If subjectScope is "other" or "unclear", return {"decision":"out_of_scope","subjectScope":"other"} or {"decision":"out_of_scope","subjectScope":"unclear"} instead, even when a tool covers the topic.',
                 'For select, parameters MUST include every canonicalParameters item marked required, using one of its declared canonical values. These are separate from arguments, which MUST match the selected tool inputSchema; an empty arguments schema does not make canonical parameters optional.',
+                'A canonical parameter marked dateRange takes only one of its period values when the question names that period; the server computes the dates, so never put dates in arguments.',
                 'Do not select a tool whose output is only related to the question without answering it, for example totals when the question asks which items; return {"decision":"none"}. A shorter name or a synonym of a metric in the tool output is the same metric.',
                 'For a missing required identifier, return {"decision":"clarify","toolKey":"...","toolVersion":"..."} using an offered tool. For unrelated or unsupported requests return {"decision":"none"}.',
                 'If the question only asks what you can do, query or help with, and requests no data, return {"decision":"capability_discovery"}.',
@@ -266,16 +289,20 @@ export class LlmToolSelectionService {
                   reason = 'TOOL_OR_PARAMETER_REJECTED';
                   selectionFailureStage = 'PARAMETER_SOURCE';
                   selectionFailureReason = 'UNTRUSTED_PARAMETER_VALUE';
-                } else if (!this.tools.validateNamedOperation(
-                  offeredAuthorities.get(`${choice.toolKey}@${choice.toolVersion}`)!, { arguments: choice.arguments }).valid) {
+                } else if (!(serverArguments = this.serverArguments(catalog, offer.bindingId, choice)) ||
+                  !this.tools.validateNamedOperation(offeredAuthorities.get(`${choice.toolKey}@${choice.toolVersion}`)!,
+                    { arguments: { ...choice.arguments, ...serverArguments } }).valid) {
                   reason = 'BINDING_OR_SCHEMA_REJECTED';
                   selectionFailureStage = 'INPUT_SCHEMA';
                   selectionFailureReason = 'INVALID_ARGUMENTS';
                 } else {
                   const bound = await this.bindings.resolve(catalog, capability.capabilityKey, choice.parameters);
-                  if (bound.outcome === 'RESOLVED' && bound.bindingRef.bindingId === offer.bindingId &&
+                  if (bound.outcome === 'NEEDS_CLARIFICATION' && bound.reasonCode === 'MISSING_REQUIRED_FILTER') {
+                    result = bound;
+                    reason = 'MISSING_REQUIRED_FILTER';
+                  } else if (bound.outcome === 'RESOLVED' && bound.bindingRef.bindingId === offer.bindingId &&
                     bound.toolCandidate.key === choice.toolKey && bound.toolCandidate.version === choice.toolVersion &&
-                    isDeepStrictEqual(bound.toolCandidate.arguments, choice.arguments)) {
+                    isDeepStrictEqual(bound.toolCandidate.arguments, { ...choice.arguments, ...serverArguments })) {
                     result = bound;
                     selectedTool = { key: choice.toolKey, version: choice.toolVersion };
                     reason = 'SELECTED';
@@ -303,7 +330,7 @@ export class LlmToolSelectionService {
       selectionFailureStage = reason === 'MODEL_TIMEOUT' ? 'MODEL_CALL' : 'SELECTION_RUNTIME';
       selectionFailureReason = reason === 'MODEL_TIMEOUT' ? 'TIMEOUT' : 'UNEXPECTED_ERROR';
     }
-    if (result.outcome !== 'RESOLVED' && result.reasonCode !== 'PARAMETER_ISSUES') {
+    if (result.outcome !== 'RESOLVED' && result.reasonCode !== 'PARAMETER_ISSUES' && result.reasonCode !== 'MISSING_REQUIRED_FILTER') {
       result = noMatch(reason === 'NO_ALLOWED_TOOL' ? 'LLM_NO_ALLOWED_TOOL'
         : reason === 'MODEL_NO_MATCH' ? 'LLM_NO_MATCH'
         : reason === 'UNSUPPORTED_RECORD' ? 'LLM_UNSUPPORTED_RECORD'
@@ -336,9 +363,12 @@ export class LlmToolSelectionService {
   }
 }
 
-function publicInputSchema(schema: Record<string, unknown>): unknown {
-  return { type: schema.type, properties: schema.properties, required: schema.required,
-    additionalProperties: schema.additionalProperties };
+/** The Tool input schema the model sees, without the arguments the server fills itself. */
+function publicInputSchema(schema: Record<string, unknown>, serverFilled: ReadonlySet<string>): unknown {
+  const properties = plainObject(schema.properties)
+    ? Object.fromEntries(Object.entries(schema.properties).filter(([name]) => !serverFilled.has(name))) : schema.properties;
+  const required = Array.isArray(schema.required) ? schema.required.filter((name) => !serverFilled.has(String(name))) : schema.required;
+  return { type: schema.type, properties, required, additionalProperties: schema.additionalProperties };
 }
 
 type SubjectScope = 'current' | 'other' | 'unclear';
@@ -472,9 +502,12 @@ function exactParameters(parameters: readonly CapabilityParameterDefinitionV1[],
   });
 }
 
-function timeRangeParameter(parameters: readonly CapabilityParameterDefinitionV1[]) {
-  const parameter = parameters.find((item) => item.parameterName === 'timeRange');
-  return parameter?.type === 'enum' ? parameter : undefined;
+/** The parameter that carries the period: `timeRange`, or else a date range parameter (Feature 018 D9). */
+function periodParameter(parameters: readonly CapabilityParameterDefinitionV1[]) {
+  const timeRange = parameters.find((item) => item.parameterName === 'timeRange');
+  if (timeRange?.type === 'enum') return timeRange;
+  const dateRange = parameters.find((item) => item.type === 'enum' && item.dateRange);
+  return dateRange?.type === 'enum' ? dateRange : undefined;
 }
 
 /**
@@ -482,7 +515,7 @@ function timeRangeParameter(parameters: readonly CapabilityParameterDefinitionV1
  * output already compares it with the other (`comparesWith`, Feature 018 D4). More periods are never answerable.
  */
 function answeringPeriod(parameters: readonly CapabilityParameterDefinitionV1[], explicitRanges: readonly string[]): string | undefined {
-  const timeRange = timeRangeParameter(parameters);
+  const timeRange = periodParameter(parameters);
   if (!timeRange) return undefined;
   if (explicitRanges.length === 1) return timeRange.values.some((value) => value.value === explicitRanges[0]) ? explicitRanges[0] : undefined;
   if (explicitRanges.length !== 2) return undefined;
@@ -496,8 +529,9 @@ function supportsTimeRanges(parameters: readonly CapabilityParameterDefinitionV1
 
 function explicitTimeRangeMatches(parameters: readonly CapabilityParameterDefinitionV1[],
   values: Record<string, CanonicalParameterValueV1>, explicitRanges: readonly string[]): boolean {
-  if (!timeRangeParameter(parameters) || explicitRanges.length === 0) return true;
-  return values.timeRange === answeringPeriod(parameters, explicitRanges);
+  const period = periodParameter(parameters);
+  if (!period || explicitRanges.length === 0) return true;
+  return values[period.parameterName] === answeringPeriod(parameters, explicitRanges);
 }
 
 function plainObject(value: unknown): value is Record<string, unknown> {

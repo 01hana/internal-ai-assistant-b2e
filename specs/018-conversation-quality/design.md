@@ -100,39 +100,38 @@
 
 ## D8 列表摘要（Phase B，FR-009）
 
-- Connector manifest 的 read operation 新增選填 `listSummary`：
+- Connector manifest 的 read operation `response` 新增選填 `listSummary`：
   ```json
   { "itemsPointer": "/data", "maxItems": 20, "fields": ["recordNo", "status", "dueDate"],
     "groupCounts": ["status"], "sortBy": { "field": "dueDate", "order": "asc" } }
   ```
-- Connector Runtime 在上游回應通過 `bounded-json-response` 的位元組檢查後、`response-extractor` 前執行摘要，輸出 `{ totalCount, groupCounts, items, truncated }`；manifest 的 output schema 描述的是摘要後的形狀。
-- 上游回應的位元組上限沿用 operation 的 `limits`（上限由 SDK 常數控制）；超過時 fail closed，錯誤碼 `upstream_response_too_large`，Core 依 D6 回覆「請縮小範圍」。
-- `maxItems` 上限 20；`fields` 必須存在於上游 item schema；`groupCounts` 只能用 enum 或布林欄位。
-- 放在 `connector-sdk`，屬於新增功能（minor 版本）。
+- 需要 `FULL_CLOSED_SCHEMA_V1`、`extraction` 為空、不與 `structuredOutputSchema` 併用。Connector Runtime 在上游回應通過完整 schema 驗證後摘要，輸出 `{ totalCount, truncated, items, countsBy<欄位> }`（`listSummaryOutputSchema` 由 manifest 推導）。統計放在頂層 `countsBy<欄位>`，因為 Tool Result Policy 的深度上限是 4。
+- 清單所在陣列與 `limits.maxItems` 可到 1,000（其他陣列仍是 100）；位元組上限沿用 256 KiB。超過時 fail closed，新錯誤碼 `CONNECTOR_RESPONSE_TOO_LARGE`（Core 回覆「請縮小範圍」）。
+- 上游分頁（2026-12-10 補充）：Connector 每次只送一個請求，不自動抓多頁。選填 `totalPointer` 指向上游回傳的總筆數（整數、不可為 null、不能在清單內）；總數大於收到的筆數時回 `CONNECTOR_RESPONSE_TOO_LARGE`，小於時回 `CONNECTOR_RESPONSE_INVALID`。自動抓多頁等有客戶需要時再設計。
+- `maxItems` 上限 20；`fields`、`groupCounts`、`sortBy.field` 必須是項目 schema 的純量欄位；ClosedJsonSchemaV1 沒有 enum，所以 `groupCounts` 改為限制最多 20 種值（超過時 fail closed），且不能用小數欄位。
+- 清單項目欄位的 `x-value-labels`、`x-format` 也套用到回答（`itemFields`）；生成提示中清單每筆一行。
+- `assistant validate` 檢查 Tool 定義的輸出欄位都在摘要中（`TOOL_OUTPUT_NOT_IN_SUMMARY`）。
+- 放在 `connector-runtime-contract` 與 Connector Runtime，屬於新增功能（minor 版本）。
 
 ## D9 日期區間參數（Phase B，FR-010）
 
-- Capability 參數新增類型 `date_range`：
-  ```json
-  { "parameterName": "dueDate", "type": "date_range", "required": false,
-    "periods": ["today", "tomorrow", "this_week", "next_week", "yesterday"],
-    "argumentNames": { "start": "dueDateStart", "end": "dueDateEnd" } }
-  ```
-- LLM 只能填期間代碼；伺服器以 Asia/Taipei、一週從週一開始計算日期（`YYYY-MM-DD`），填入 Tool 的 `argumentNames`。期間代碼必須與問題中辨識出的期間一致（沿用 D3 的檢查）。
-- Binding 的 argument 對應規則新增 `fromDateRange`，由 `capability-binding.rules.ts` 處理。
+- 實作時改為 enum 參數加上 `dateRange: true`（而非新的參數型別）：值是日曆期間代碼（`DATE_RANGE_PERIODS`），沿用 enum 的別名，規則式比對、Quick Reply 與「目前可以查詢」的期間名稱不需另外處理。
+- 日期由 binding 的新對應 `DATE_RANGE`（`parameterName`、`bound: start | end`）填入 Tool 參數，取代原設計的 `argumentNames`：Tool 參數的對應本來就由 binding 負責。
+- 伺服器以 Asia/Taipei、一週從週一開始計算完整期間的日期（`YYYY-MM-DD`，`dateRangeBounds`）。不支援 `recent_days`、`last_three_months` 這類沒有明確邊界的期間。
+- LLM 選 Tool 時，模型看不到 `DATE_RANGE` 填入的參數，也不能填；伺服器補上日期後再驗證 input schema 與 binding。期間檢查（D3）同樣適用於 `dateRange` 參數。
 
 ## D10 必要條件（Phase B，FR-011）
 
-- Capability 新增選填 `requireOneOf: ["recordNo", "dueDate", ...]`（參數名稱清單）。
-- LLM 選擇後，伺服器檢查至少有一個參數有值；沒有時回 `MISSING_REQUIRED_FILTER`（澄清），D6 的訊息列出這些參數的中文說明（取自 Capability 參數的 `semanticTerms` 第一個）。
+- Capability 新增選填 `requireOneOf`（至少兩個已宣告的選填參數）。
+- 檢查放在 binding 解析（LLM 選 Tool 與規則式比對共用）：都沒有值時回 `MISSING_REQUIRED_FILTER`（澄清），問題列出這些參數 `semanticTerms` 的第一個；不附「目前可以查詢」清單，因為問題已說明要補充什麼。
 
 ## D11 Manifest 的查詢參數對應（Phase B）
 
-- 常見的上游 API 參數命名與 Tool 參數不同（例如大駝峰），回傳也常包一層 `{ code, message, data }`。Phase B1 先確認現有 manifest 的 query 對應與 response pointer 能否處理；不能時補上「參數改名」與「回傳外層解包」，同樣以選填欄位加入 manifest。
+- 確認結果：不需新增欄位。參數改名已由 `argumentMappings[].name` 支援；列表的回傳外層由 `listSummary.itemsPointer` 解包；單筆物件以 `structuredOutputSchema` 保留外層（例如 `Data.欄位`）。
 - 第一個客戶的列表類 Tool 設計記錄在客戶 repo，核心只以合成客戶驗證。
 
 ## D12 相容性與版本
 
-- 新增欄位全部為選填：Capability Pack `comparesWith`、`requireOneOf`、`date_range`、`subjectParameter`；Tool 定義 `x-label` 等；manifest `listSummary` 與 D11 的參數對應。舊檔案不需修改（SC-005）。
+- 新增欄位全部為選填：Capability Pack `comparesWith`、`requireOneOf`、`dateRange`、binding `DATE_RANGE`；Tool 定義 `x-label` 等；manifest `listSummary` 與 D11 的參數對應。舊檔案不需修改（SC-005）。
 - LLM 選 Tool 的回覆格式新增 `subjectScope`（內部格式，不是公開合約）。
 - 產品版本：018 完成後發布 `1.0.0-rc.2`，供客戶的部署環境驗證；正式版 `1.0.0` 仍延後。

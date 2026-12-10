@@ -1,0 +1,165 @@
+{
+  "name": "company-x.inventory.reorders",
+  "version": "1.0.0",
+  "description": "（合成資料）列出預計到貨日在指定期間內，或指定單號的補貨單。",
+  "resource": "inventory",
+  "operation": "read",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [],
+    "properties": {
+      "arrivalFrom": {
+        "type": "string",
+        "minLength": 10,
+        "maxLength": 10,
+        "description": "預計到貨日（起）"
+      },
+      "arrivalTo": {
+        "type": "string",
+        "minLength": 10,
+        "maxLength": 10,
+        "description": "預計到貨日（迄）"
+      },
+      "orderNo": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 32,
+        "description": "補貨單號"
+      }
+    }
+  },
+  "outputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "totalCount",
+      "truncated",
+      "items",
+      "countsByStatus"
+    ],
+    "properties": {
+      "totalCount": {
+        "type": "integer",
+        "minimum": 0,
+        "x-label": "符合條件的補貨單",
+        "x-unit": "張"
+      },
+      "truncated": {
+        "type": "boolean",
+        "x-label": "只列出前 10 張"
+      },
+      "items": {
+        "type": "array",
+        "maxItems": 10,
+        "x-label": "補貨單（依預計到貨日排序）",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "orderNo",
+            "sku",
+            "status",
+            "arrivalDate"
+          ],
+          "properties": {
+            "orderNo": {
+              "type": "string",
+              "x-label": "補貨單號"
+            },
+            "sku": {
+              "type": "string",
+              "x-label": "品號"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "shipped",
+                "received"
+              ],
+              "x-label": "狀態",
+              "x-value-labels": {
+                "pending": "待出貨",
+                "shipped": "已出貨",
+                "received": "已到貨"
+              }
+            },
+            "arrivalDate": {
+              "type": "string",
+              "x-label": "預計到貨日",
+              "x-format": "date"
+            }
+          }
+        }
+      },
+      "countsByStatus": {
+        "type": "array",
+        "maxItems": 20,
+        "x-label": "各狀態張數",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "value",
+            "count"
+          ],
+          "properties": {
+            "value": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "pending",
+                "shipped",
+                "received",
+                null
+              ],
+              "x-label": "狀態",
+              "x-value-labels": {
+                "pending": "待出貨",
+                "shipped": "已出貨",
+                "received": "已到貨"
+              }
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 1,
+              "x-label": "張數"
+            }
+          }
+        }
+      }
+    },
+    "x-assistant-result-policy": {
+      "version": "1",
+      "allowedFieldPaths": [
+        "totalCount",
+        "truncated",
+        "items",
+        "countsByStatus"
+      ],
+      "deniedFieldPaths": [],
+      "permissionMasks": [],
+      "limits": {
+        "maxDepth": 4,
+        "maxItems": 30,
+        "maxStringLength": 128,
+        "maxTotalBytes": 6144
+      },
+      "evidenceSafeProvenanceFields": [
+        "totalCount"
+      ]
+    }
+  },
+  "requiredPermissions": [
+    "menu:COMPANY_X_INVENTORY:read"
+  ],
+  "riskLevel": "low",
+  "hasSideEffect": false,
+  "requiresConfirmation": false,
+  "requiresApproval": false,
+  "connectorKey": "company-x-inventory",
+  "timeoutMs": 3000
+}

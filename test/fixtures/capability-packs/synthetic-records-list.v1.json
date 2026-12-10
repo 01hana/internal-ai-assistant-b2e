@@ -1,0 +1,35 @@
+{
+  "version": "1",
+  "packId": "synthetic-records-list",
+  "packVersion": "1.0.0",
+  "customerId": "customer-a",
+  "integrationId": "integration-erp",
+  "hostApps": ["erp"],
+  "active": true,
+  "capabilities": [
+    {
+      "version": "1", "capabilityKey": "records.list", "active": true,
+      "kind": "READ_ONLY_TOOL", "safeLabel": "合成單據清單",
+      "semanticProfiles": [{ "version": "1", "locale": "zh-TW", "aliases": ["合成單據"], "examples": ["下週到期的單有哪些"],
+        "resourceTerms": ["單據"], "intentTerms": ["列出"], "metricTerms": ["到期"],
+        "requiredSignalGroups": ["resource"] }],
+      "parameters": [
+        { "version": "1", "parameterName": "dueDate", "type": "enum", "required": false, "semanticTerms": ["到期日"], "dateRange": true,
+          "values": [{ "value": "this_week", "aliases": ["本週", "這週"] }, { "value": "next_week", "aliases": ["下週"] }] },
+        { "version": "1", "parameterName": "recordNo", "type": "bounded_string", "required": false, "semanticTerms": ["單號"],
+          "maxLength": 32, "tokenSyntax": "SAFE_IDENTIFIER", "prefixes": ["R-"] }
+      ],
+      "requireOneOf": ["dueDate", "recordNo"]
+    }
+  ],
+  "bindings": [
+    { "version": "1", "bindingId": "records.list", "bindingVersion": "1.0.0", "active": true,
+      "capabilityKey": "records.list", "semanticConstraints": [],
+      "target": { "kind": "TOOL", "toolKey": "synthetic.records.list", "toolVersion": "1.0.0" },
+      "mappings": [
+        { "version": "1", "targetArgument": "dueFrom", "source": "DATE_RANGE", "parameterName": "dueDate", "bound": "start" },
+        { "version": "1", "targetArgument": "dueTo", "source": "DATE_RANGE", "parameterName": "dueDate", "bound": "end" },
+        { "version": "1", "targetArgument": "recordNo", "source": "CANONICAL_PARAMETER", "parameterName": "recordNo" }
+      ] }
+  ]
+}

@@ -48,3 +48,52 @@ Tool 定義的內容一經 provisioning 就不可修改；加上顯示名稱等�
 
 - 想讓使用者以單號查詢時，Capability 需要可接收識別碼的參數（`bounded_string`）；沒有時，指名單號的問題一律拒答。
 - 想讓使用者問「哪些、列出、明細」時，Tool 的輸出需要包含陣列；只有總數的 Tool 不會用來回答清單問題。
+
+完整範例見 `examples/customer-company-x` 的 `company-x.inventory.reorders`（補貨單清單）。
+
+### Connector：列表摘要（`listSummary`）
+
+上游清單在 Connector 內摘要，Core 只收到摘要。在 manifest operation 的 `response` 加上：
+
+```json
+"listSummary": { "itemsPointer": "/data", "maxItems": 10, "fields": ["orderNo", "status", "arrivalDate"],
+  "groupCounts": ["status"], "sortBy": { "field": "arrivalDate", "order": "asc" } }
+```
+
+| 欄位 | 說明 |
+| --- | --- |
+| `itemsPointer` | 上游回應中清單的位置（JSON pointer），同時處理 `{ code, data }` 這類外層 |
+| `maxItems` | 回傳前幾筆，1–20 |
+| `fields` | 每筆保留的欄位；其他欄位（例如備註）不會離開 Connector |
+| `groupCounts` | 選填，依欄位統計筆數（字串、整數或布林欄位，最多 20 種值，超過時查詢失敗） |
+| `sortBy` | 選填，排序欄位與方向；空值排最後 |
+| `totalPointer` | 選填，上游回傳的總筆數欄位（整數，不能在清單內）。上游有分頁時一定要設定，見下方說明 |
+
+規則：
+
+- `validationProfile` 必須是 `FULL_CLOSED_SCHEMA_V1`，`extraction` 為空陣列，不能同時使用 `structuredOutputSchema`。
+- 回應 `schema` 中清單的 `maxItems` 與 `limits.maxItems` 可到 1,000（其他陣列仍是 100）；回應大小上限仍是 256 KiB。
+- 上游超過任一上限時，Connector 回 `CONNECTOR_RESPONSE_TOO_LARGE`，AI 助理請使用者縮小範圍，不會只用部分資料回答。
+- Connector 回傳的形狀固定為 `totalCount`、`truncated`、`items`，以及每個統計欄位一個 `countsBy<欄位>`（例如 `countsByStatus: [{ "value": "shipped", "count": 9 }]`）。
+- 上游分頁：Connector 每次查詢只送一個請求，不會自動抓下一頁。上游有分頁時，請以 `fixedQuery` 把頁面大小設到上限，並設定 `totalPointer`：上游總數大於收到的筆數時，Connector 回 `CONNECTOR_RESPONSE_TOO_LARGE`，不會把一頁資料當成全部。沒有設定 `totalPointer` 時，Connector 無法分辨收到的是不是完整清單。
+- 參數改名：`argumentMappings[].name` 是上游的參數名稱，可以與 Tool 參數不同（例如 `arrivalFrom` → `arrival_from`）。
+
+### Tool 定義：列表的輸出
+
+Tool 的 `outputSchema` 描述上面的摘要形狀；`assistant validate` 會指出摘要中沒有的欄位（`TOOL_OUTPUT_NOT_IN_SUMMARY`）。清單項目的欄位可以寫 `x-label`、`x-value-labels`、`x-format`，回答時每筆一行顯示。項目欄位依 `items.required` 的順序顯示，未列入的欄位排在後面（Tool 定義存入資料庫後物件的 key 順序不會保留）。Result Policy 的 `allowedFieldPaths` 列出整個清單（例如 `items`、`countsByStatus`），`limits.maxDepth` 至少 4，`limits.maxItems` 要能容納清單與統計的總筆數。
+
+### Capability Pack：日期區間與必要條件
+
+```json
+{ "version": "1", "parameterName": "arrival", "type": "enum", "required": false, "semanticTerms": ["預計到貨日"], "dateRange": true,
+  "values": [{ "value": "this_week", "aliases": ["本週", "這週"] }, { "value": "next_week", "aliases": ["下週"] }] }
+```
+
+- `dateRange: true` 的參數只能使用日曆期間：`today`、`yesterday`、`tomorrow`、`this_week`、`last_week`、`next_week`、`this_month`、`last_month`、`next_month`。週從週一開始，週與月都是完整期間（不是「到今天為止」），以台北時間計算。
+- 模型與規則式比對只選期間；binding 以 `DATE_RANGE` 對應把期間換成日期（`YYYY-MM-DD`），Tool 參數必須是可容納 10 字元的字串：
+
+  ```json
+  { "version": "1", "targetArgument": "arrivalFrom", "source": "DATE_RANGE", "parameterName": "arrival", "bound": "start" }
+  ```
+
+- Capability 的 `requireOneOf`（至少兩個選填參數）要求至少提供其中一個條件；都沒有時，AI 助理列出這些條件請使用者補充，條件名稱取自各參數 `semanticTerms` 的第一個。清單類 Capability 建議都加上，避免查詢全部資料。

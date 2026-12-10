@@ -4,9 +4,10 @@ import type { PreparedManifestOperation } from '../manifest/operation-manifest.r
 import { resolveJsonPointerCorridor, schemaAtJsonPointer, valueAtJsonPointer } from '../manifest/json-pointer';
 import { UpstreamResponseCancelledError, type UpstreamWireResponse } from './safe-upstream-http-client';
 import type { UpstreamDiagnosticContext } from './safe-upstream-http-client';
+import { summarizedRows, upstreamHasMoreRows } from './list-summary';
 
 export type BoundedResponseResult = Readonly<{ ok: true; value: Readonly<Record<string, unknown>> }> |
-  Readonly<{ ok: false; code: Extract<ConnectorErrorCode, 'CONNECTOR_DESTINATION_REJECTED' | 'CONNECTOR_UPSTREAM_AUTH_FAILED' | 'CONNECTOR_UPSTREAM_FAILED' | 'CONNECTOR_RESPONSE_INVALID' | 'CONNECTOR_TIMEOUT'> }>;
+  Readonly<{ ok: false; code: Extract<ConnectorErrorCode, 'CONNECTOR_DESTINATION_REJECTED' | 'CONNECTOR_UPSTREAM_AUTH_FAILED' | 'CONNECTOR_UPSTREAM_FAILED' | 'CONNECTOR_RESPONSE_INVALID' | 'CONNECTOR_RESPONSE_TOO_LARGE' | 'CONNECTOR_TIMEOUT'> }>;
 
 export class BoundedJsonResponse {
   async read(
@@ -20,7 +21,7 @@ export class BoundedJsonResponse {
       httpStatusCategory: httpStatusCategory(response.statusCode),
       contentTypeCategory: contentTypeCategory(singleHeader(response.headers['content-type']))
     };
-    const schemaFailed = (code: BoundedResponseResult extends infer _ ? 'CONNECTOR_DESTINATION_REJECTED' | 'CONNECTOR_UPSTREAM_AUTH_FAILED' | 'CONNECTOR_UPSTREAM_FAILED' | 'CONNECTOR_RESPONSE_INVALID' | 'CONNECTOR_TIMEOUT' : never,
+    const schemaFailed = (code: BoundedResponseResult extends infer _ ? 'CONNECTOR_DESTINATION_REJECTED' | 'CONNECTOR_UPSTREAM_AUTH_FAILED' | 'CONNECTOR_UPSTREAM_FAILED' | 'CONNECTOR_RESPONSE_INVALID' | 'CONNECTOR_RESPONSE_TOO_LARGE' | 'CONNECTOR_TIMEOUT' : never,
       metadata: Record<string, unknown> = {}): BoundedResponseResult => {
       diagnostic?.diagnostics.emit('UPSTREAM_RESPONSE_SCHEMA_FAILED', 'FAILED', {
         ...baseMetadata, ...metadata, failureCategory: code
@@ -40,12 +41,19 @@ export class BoundedJsonResponse {
       for await (const item of response.body) {
         if (signal.aborted) { response.destroy?.(); return failure('CONNECTOR_TIMEOUT'); }
         const chunk = Buffer.from(item); total += chunk.byteLength;
-        if (total > cap) { response.destroy?.(); return schemaFailed('CONNECTOR_RESPONSE_INVALID', { responseByteLength: total }); }
+        if (total > cap) {
+          response.destroy?.();
+          return schemaFailed(tooLargeCode(operation), { responseByteLength: total });
+        }
         chunks.push(chunk);
       }
       if (signal.aborted) { response.destroy?.(); return failure('CONNECTOR_TIMEOUT'); }
       const text = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, total));
       const value: unknown = JSON.parse(text);
+      const rows = summarizedRows(value, operation.response);
+      if (rows && (rows.length > summarizedRowLimit(operation) || upstreamHasMoreRows(value, operation.response, rows.length))) {
+        return schemaFailed('CONNECTOR_RESPONSE_TOO_LARGE', { responseByteLength: total, jsonParsingPassed: true });
+      }
       if (!boundedShape(value, operation.limits.maxDepth, operation.limits.maxItems, operation.limits.maxStringLength)) {
         return schemaFailed('CONNECTOR_RESPONSE_INVALID', { responseByteLength: total, jsonParsingPassed: true });
       }
@@ -94,6 +102,14 @@ export class BoundedJsonResponse {
   }
 }
 
+/** Summarized operations report an oversized upstream answer distinctly, so the Assistant can ask for a narrower query. */
+function tooLargeCode(operation: PreparedManifestOperation): 'CONNECTOR_RESPONSE_INVALID' | 'CONNECTOR_RESPONSE_TOO_LARGE' {
+  return operation.response.listSummary ? 'CONNECTOR_RESPONSE_TOO_LARGE' : 'CONNECTOR_RESPONSE_INVALID';
+}
+function summarizedRowLimit(operation: PreparedManifestOperation): number {
+  const schema = schemaAtJsonPointer(operation.response.schema, operation.response.listSummary!.itemsPointer);
+  return Math.min(operation.limits.maxItems, schema?.type === 'array' ? schema.maxItems : 0);
+}
 function boundedShape(value: unknown, maxDepth: number, maxItems: number, maxString: number, depth = 0): boolean {
   if (depth > maxDepth) return false;
   if (typeof value === 'string') return value.length <= maxString;
@@ -202,5 +218,5 @@ function declaredResponsePointersValid(value: unknown, operation: PreparedManife
     return corridor !== undefined && validateClosedJsonSchema(corridor.schema, corridor.value);
   });
 }
-function failure(code: BoundedResponseResult extends infer _ ? 'CONNECTOR_DESTINATION_REJECTED' | 'CONNECTOR_UPSTREAM_AUTH_FAILED' | 'CONNECTOR_UPSTREAM_FAILED' | 'CONNECTOR_RESPONSE_INVALID' | 'CONNECTOR_TIMEOUT' : never): BoundedResponseResult { return Object.freeze({ ok: false, code }); }
+function failure(code: BoundedResponseResult extends infer _ ? 'CONNECTOR_DESTINATION_REJECTED' | 'CONNECTOR_UPSTREAM_AUTH_FAILED' | 'CONNECTOR_UPSTREAM_FAILED' | 'CONNECTOR_RESPONSE_INVALID' | 'CONNECTOR_RESPONSE_TOO_LARGE' | 'CONNECTOR_TIMEOUT' : never): BoundedResponseResult { return Object.freeze({ ok: false, code }); }
 function deepFreeze<T>(value: T): T { if (value && typeof value === 'object' && !Object.isFrozen(value)) { Object.freeze(value); for (const child of Object.values(value as object)) deepFreeze(child); } return value; }

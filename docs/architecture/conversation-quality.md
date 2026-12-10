@@ -25,14 +25,18 @@ Feature 018 讓 AI 助理只回答 Tool 真正能回答的問題，並用客戶�
 | 清單 | 問題問「哪些、哪幾、列出、清單、明細」，Tool 輸出沒有任何陣列 | `LLM_UNSUPPORTED_LIST` | 拒答 |
 | 沒有合適的 Tool | 模型回 `none` | `LLM_NO_MATCH` | 拒答 |
 | 選擇失敗 | 模型回覆格式錯誤、逾時，或選擇未通過檢查 | `LLM_SELECTION_FAILED` | 請換個說法 |
+| 缺少條件 | Capability 宣告 `requireOneOf`，問題沒有提供其中任何一個 | `MISSING_REQUIRED_FILTER` | 澄清：列出可提供的條件 |
+| 資料太多 | 列表 Tool 的上游回應超過筆數或大小上限，或上游總數（`totalPointer`）大於收到的筆數（Connector 回 `CONNECTOR_RESPONSE_TOO_LARGE`） | `tool_failure` | 拒答：請縮小範圍 |
 
 - 期間：`time-range.parser.ts` 能辨識今天、昨天、明天、本週、上週、下週、本月、上個月、下個月、近三個月、這幾天，以及「這週」「周」「禮拜」「星期」等說法。辨識出期間不代表有 Tool 提供它。
+- 日期區間：`dateRange` 參數的期間也適用上面的期間規則。模型只選期間，看不到也不能填日期參數；日期由伺服器依 binding 的 `DATE_RANGE` 對應計算。
 - 追問：沒有任何上一輪時，「…呢？」不視為追問；只有「那個呢？」這類單純指稱仍要求澄清。
 - `LLM_NO_MATCH`、`LLM_UNSUPPORTED_RECORD`、`LLM_UNSUPPORTED_LIST` 會列入「未支援問題」審閱（Feature 013 US5），作為新增 Tool 的依據。
 
 ## 回答用語
 
 - Tool 結果投影時（`adapter-result-projector.service.ts`），依 Tool 定義的 `x-label`、`x-value-labels`、`x-format` 產生每個欄位的顯示資訊（`src/tools/tool-field-display.ts`）。
+- 列表：清單在 Connector 內摘要（總筆數、依欄位統計、前 N 筆與保留欄位），Core 只收到摘要；生成提示中清單每筆一行，項目欄位使用各自的名稱、值的中文與格式。
 - 生成提示以每欄一行「名稱：值 單位（期間）」提供證據，不再給模型 JSON 欄位名稱；ISO 時間轉為台北時間，null 顯示「未提供」。兩個欄位名稱相同時附上欄位路徑。
 - 回答串流時，伺服器把仍出現的欄位名稱、代碼與 ISO 時間換成中文與台北時間；可能還沒寫完的英文字或數字會等到下一個字元再送出，已送出的文字不會被改寫。
 - 生成情境的 Tool 證據上限為 8 KiB（整體 16 KiB）。
@@ -50,6 +54,8 @@ Feature 018 讓 AI 助理只回答 Tool 真正能回答的問題，並用客戶�
 ## 已知限制
 
 - 一題只呼叫一支 Tool；需要先查清單再查明細的問題不支援。
+- Connector 不會自動抓上游的下一頁；分頁的上游只能以 `totalPointer` 確認資料完整，不完整時拒答。
+- 列表的日期條件只支援日曆期間；「最近 3 天」「12 月 1 日到 5 日」這類任意區間不支援。
 - 依登入者身分解讀同一句話（例如「我們還沒處理的」對不同角色指不同狀態）不支援。
 - 以往來對象（例如廠商名稱）作為查詢條件不支援，這類問題會被視為其他對象而拒答。
 - 目前使用的 GPT-5 系列模型不支援 `temperature`；一致性依靠上述確定性規則。

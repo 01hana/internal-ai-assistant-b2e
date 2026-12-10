@@ -14,6 +14,10 @@
       {
         "key": "company-x.inventory.low-stock",
         "version": "1.0.0"
+      },
+      {
+        "key": "company-x.inventory.reorders",
+        "version": "1.0.0"
       }
     ],
     "centralServiceProfileKey": "central-company-x-v1",

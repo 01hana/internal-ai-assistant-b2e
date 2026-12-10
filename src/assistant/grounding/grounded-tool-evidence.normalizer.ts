@@ -75,7 +75,7 @@ export class GroundedToolEvidenceNormalizer {
   }
 }
 
-const METADATA_KEYS: readonly string[] = ['description', 'unit', 'period', 'labels', 'format', 'valueLabels', 'itemLabels'];
+const METADATA_KEYS: readonly string[] = ['description', 'unit', 'period', 'labels', 'format', 'valueLabels', 'itemLabels', 'itemFields', 'itemOrder'];
 
 function safeMetadataText(value: unknown, maximum: number): boolean {
   return typeof value === 'string' && value.length > 0 && value.length <= maximum && ![...value].some((character) => character.charCodeAt(0) < 32);
@@ -108,8 +108,22 @@ function validateFieldMetadata(value: unknown, paths: readonly string[]): Ground
     const itemLabels = item.itemLabels;
     if (itemLabels !== undefined && (!isPlainObject(itemLabels) || Object.keys(itemLabels).length > 64 ||
       Object.values(itemLabels).some((text) => !safeMetadataText(text, MAX_FIELD_LABEL_LENGTH)))) throw rejected('TOOL_METADATA_INVALID');
+    const itemFields = item.itemFields;
+    if (itemFields !== undefined && (!isPlainObject(itemFields) || Object.keys(itemFields).length > 64 ||
+      Object.values(itemFields).some((field) => !isPlainObject(field) ||
+        Object.keys(field).some((key) => key !== 'format' && key !== 'valueLabels') ||
+        (field.format !== undefined && !(TOOL_FIELD_FORMATS as readonly unknown[]).includes(field.format)) ||
+        (field.valueLabels !== undefined && (!isPlainObject(field.valueLabels) || Object.keys(field.valueLabels).length > MAX_VALUE_LABELS ||
+          Object.values(field.valueLabels).some((text) => !safeMetadataText(text, MAX_VALUE_LABEL_LENGTH))))))) {
+      throw rejected('TOOL_METADATA_INVALID');
+    }
+    const itemOrder = item.itemOrder;
+    if (itemOrder !== undefined && (!Array.isArray(itemOrder) || itemOrder.length > 64 ||
+      itemOrder.some((name) => typeof name !== 'string' || !/^[A-Za-z][A-Za-z0-9_]{0,127}$/.test(name)))) throw rejected('TOOL_METADATA_INVALID');
     result[path] = { ...safe, ...(labels ? { labels: [...labels] as string[] } : {}),
+      ...(itemOrder ? { itemOrder: [...itemOrder] as string[] } : {}),
       ...(itemLabels ? { itemLabels: { ...itemLabels } as Record<string, string> } : {}),
+      ...(itemFields ? { itemFields: deepFreeze(JSON.parse(JSON.stringify(itemFields))) as ToolFieldMetadata['itemFields'] } : {}),
       ...(format ? { format: format as ToolFieldMetadata['format'] } : {}),
       ...(valueLabels ? { valueLabels: { ...valueLabels } as Record<string, string> } : {}) };
   }

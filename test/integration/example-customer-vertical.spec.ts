@@ -22,6 +22,7 @@ import { createIntegration as createExampleIntegration } from '../../examples/cu
 import { seedCoreData } from '../../scripts/seed';
 import { ProductizedBusinessConnectorTransportService } from '../../src/connectors/productized-business/productized-business-connector.module';
 import { createPrismaClient } from '../../src/prisma/prisma-client.factory';
+import { dateRangeBounds } from '../../src/capabilities/capability-parameter-values';
 import {
   exampleAdapterBinding, exampleConnectorDeployment, exampleContext, exampleManifestPaths, examplePackPaths, exampleProfile,
   provisionExampleCustomer
@@ -58,6 +59,14 @@ describe('company-x customer repo example vertical slice', () => {
         authorization: typeof incoming.headers.authorization === 'string' ? incoming.headers.authorization : undefined
       }));
       response.writeHead(200, { 'content-type': 'application/json', 'content-encoding': 'identity' });
+      if (url.pathname.endsWith('/inventory/reorders')) {
+        // Feature 018 D8: 12 rows for a period; more rows than the manifest accepts for one order number.
+        const count = url.searchParams.get('order_no') === 'RO-9999' ? 600 : 12;
+        response.end(JSON.stringify({ code: 0, total: count, data: Array.from({ length: count }, (_, index) => ({
+          orderNo: `RO-${1000 + index}`, sku: `SKU-${index}`, status: index < 9 ? 'shipped' : 'pending',
+          arrivalDate: url.searchParams.get('arrival_to') ?? '2026-12-31', quantity: index, supplierNote: 'internal-note' })) }));
+        return;
+      }
       response.end(JSON.stringify({ code: 0, lowStockItems: url.searchParams.get('warehouse') === 'south' ? 4 : 7 }));
     });
     await listen(upstream);
@@ -185,8 +194,12 @@ describe('company-x customer repo example vertical slice', () => {
     jest.spyOn(gateway.backend.get(LlmExecutionService, { strict: false }), 'streamAnswer').mockImplementation(async function* (input) {
       const facts = input.messages.find((message) => message.role === 'tool')?.content ?? '';
       // Feature 018 D5: the fact arrives by its label from the example Tool definition.
+      const reorders = /符合條件的補貨單：(\d+)/.exec(facts)?.[1];
+      const firstOrder = /1\. 補貨單號 (RO-\d+)，品號 [^，]+，狀態 (\S+?)，/.exec(facts);
       const count = /低於安全庫存的品項數：(\d+)/.exec(facts)?.[1] ?? 'unknown';
-      yield { type: 'text_delta', text: `核准證據顯示低於安全庫存的品項有 ${count} 項。` };
+      yield { type: 'text_delta', text: reorders
+        ? `符合條件的補貨單有 ${reorders} 張，第一張是 ${firstOrder?.[1]}（${firstOrder?.[2]}）。`
+        : `核准證據顯示低於安全庫存的品項有 ${count} 項。` };
       yield { type: 'completed', finishReason: 'stop', metadata: { provider: 'test', model: 'example-fixture', fallbackUsed: false } };
     });
 
@@ -253,6 +266,39 @@ describe('company-x customer repo example vertical slice', () => {
         method: 'GET', url: '/company-x-api/inventory/low-stock?warehouse=south', apiKey: nativeAccessToken, authorization: undefined
       });
       expect(southEvents.at(-1)?.data?.data.answer).toContain('4');
+
+      // Feature 018 D8–D10: a list question with a period, one without any condition, and one too large to summarize.
+      const nextWeek = dateRangeBounds('next_week', new Date())!;
+      const listSession = await request(gateway.gateway.getHttpServer())
+        .post('/api/v1/assistant/sessions')
+        .set('authorization', `Bearer ${accessToken}`)
+        .set('x-request-id', 'req-example-list-session')
+        .send({ pageContext: { module: 'inventory' } });
+      const listSessionId = listSession.body.data.sessionId as string;
+      const list = await ask(listSessionId, 'req-example-list', '下週會到貨的補貨單有哪些？', accessToken, connectorContextRef);
+      expect(list.status).toBe(200);
+      const listEvents = parseSseResponse(list.text);
+      expect(listEvents.map(({ event }) => event)).toEqual([
+        'tool_call_started', 'tool_call_completed', 'evidence_attached', 'answer_delta', 'final'
+      ]);
+      expect(upstreamRequests.at(-1)).toEqual({ method: 'GET', apiKey: nativeAccessToken, authorization: undefined,
+        url: `/company-x-api/inventory/reorders?arrival_from=${nextWeek.start}&arrival_to=${nextWeek.end}` });
+      expect(listEvents.at(-1)?.data?.data).toEqual(expect.objectContaining({ answerDecision: 'answered' }));
+      expect(listEvents.at(-1)?.data?.data.answer).toContain('符合條件的補貨單有 12 張，第一張是 RO-1000（已出貨）');
+      expect(list.text).not.toContain('internal-note');
+
+      const requestsBefore = upstreamRequests.length;
+      const unfiltered = await ask(listSessionId, 'req-example-list-unfiltered', '補貨單有哪些？', accessToken, connectorContextRef);
+      expect(unfiltered.status).toBe(200);
+      expect(unfiltered.text).toContain('請至少提供下列其中一項查詢條件：預計到貨日、補貨單號。');
+      expect(upstreamRequests.length).toBe(requestsBefore);
+
+      const tooLarge = await ask(listSessionId, 'req-example-list-too-large', 'RO-9999 補貨單到哪了？', accessToken, connectorContextRef);
+      expect(tooLarge.status).toBe(200);
+      const tooLargeEvents = parseSseResponse(tooLarge.text);
+      expect(tooLargeEvents.map(({ event }) => event)).toEqual(['tool_call_started', 'tool_call_failed', 'answer_delta', 'final']);
+      expect(tooLargeEvents.at(-1)?.data?.data).toEqual(expect.objectContaining({ answerDecision: 'no_answer', noAnswerReason: 'tool_failure' }));
+      expect(tooLargeEvents.at(-1)?.data?.data.answer).toContain('請縮小範圍');
 
       runtimeReadiness.setReady('upstream', false);
       upstreamRequests.splice(0, upstreamRequests.length);

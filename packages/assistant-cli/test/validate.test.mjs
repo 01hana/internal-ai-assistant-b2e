@@ -18,6 +18,7 @@ const COMPANY_X = join(REPO, 'examples/customer-company-x');
 const COMPANY_Y = join(REPO, 'test/fixtures/synthetic-customers/company-y');
 const MAIN = join(PACKAGE, 'dist/packages/assistant-cli/src/main.js');
 const TOOL = 'tools/company-x.inventory.low-stock/1.0.0.json';
+const LIST_TOOL = 'tools/company-x.inventory.reorders/1.0.0.json';
 const PACK = 'capability-packs/company-x-erp-inventory/1.0.0.json';
 const EXPERIENCE = 'assistant-experience/1.0.0.json';
 const MANIFEST = 'connector/manifests/company-x-inventory.manifest.json';
@@ -56,7 +57,7 @@ describe('assistant validate: valid repos', () => {
     const report = await validateProject(COMPANY_X);
     assert.deepEqual(report.diagnostics, []);
     assert.equal(report.ok, true);
-    assert.equal(report.files.tools, 1);
+    assert.equal(report.files.tools, 2);
     assert.equal(report.files.connectorManifests, 1);
   });
 
@@ -134,7 +135,15 @@ describe('assistant validate: environment cross-checks', () => {
     ['query-scope for a binding the Active Packs do not have', (d) => edit(d, SCOPE, (v) => { v.applyTo[0].bindingId = 'inventory.other'; }),
       { file: SCOPE, pointer: '/applyTo/0', code: 'QUERY_SCOPE_BINDING_UNKNOWN' }],
     ['the same query-scope listed twice', (d) => edit(d, PROFILE, (v) => { v.core.queryScopePolicies.push({ ...v.core.queryScopePolicies[0], file: 'second.json' }); }),
-      { file: SCOPE, pointer: '/applyTo/0', code: 'QUERY_SCOPE_ACTIVATION_DUPLICATE' }]
+      { file: SCOPE, pointer: '/applyTo/0', code: 'QUERY_SCOPE_ACTIVATION_DUPLICATE' }],
+    ['list Tool output field the summary never returns', (d) => edit(d, LIST_TOOL, (v) => {
+      v.outputSchema.properties.items.items.properties.quantity = { type: 'integer' };
+    }), { file: LIST_TOOL, pointer: '/outputSchema', code: 'TOOL_OUTPUT_NOT_IN_SUMMARY' }],
+    ['list summary over the row limit', (d) => edit(d, MANIFEST, (v) => { v.operations[1].response.listSummary.maxItems = 21; }),
+      { file: MANIFEST, pointer: '', code: 'MANIFEST_INVALID' }],
+    ['date range parameter with a period that is not calendar based', (d) => edit(d, PACK, (v) => {
+      v.capabilities[1].parameters[0].values.push({ value: 'recent_days', aliases: ['這幾天'] });
+    }), { file: PACK, pointer: '', code: 'CAPABILITY_PACK_INVALID' }]
   ];
   for (const [name, change, expected] of cases) it(name, () => expectFinding(change, expected));
 });

@@ -27,7 +27,7 @@ One row is one scoped, repository-observed semantic path. A `MIGRATED` row requi
 
 ## Non-executable and non-authority observations
 
-- `last_month` is parsed and then handled as an unsupported/clarification route when no candidate exists (`time-range.parser.ts`, pipeline, planning; `feature010-followup-routing.spec.ts`). No Tool-backed migration is claimed from this negative route. Feature 018 adds `last_month` to the recognized period codes (`capability-parameter-values.ts`), used to refuse an unprovided period and as a Capability Pack comparison target (`comparesWith`); these are period codes, not a legacy semantic branch.
+- `last_month` is parsed and then handled as an unsupported/clarification route when no candidate exists (`time-range.parser.ts`, pipeline, planning; `feature010-followup-routing.spec.ts`). No Tool-backed migration is claimed from this negative route. Feature 018 adds `last_month` to the recognized period codes (`capability-parameter-values.ts`), used to refuse an unprovided period and as a Capability Pack comparison target (`comparesWith`); and to the calendar periods of a date range parameter, whose dates the server computes (`DATE_RANGE_PERIODS`, `dateRangeBounds`); these are period codes, not a legacy semantic branch.
 - `missing_order_identifier` is a legacy blocking clarification in `clarification-need.generator.ts`; it is not a migrated capability, and P02's missing-parameter acceptance is still needed.
 - Policy-denied, missing-schema, inactive, write-risk and permission failures are downstream authorization/safety behavior, not evidence that their semantic paths are unsupported. Tool metadata in persistence/unit fixtures is non-request-time unless the same behavior appears in a request-path test.
 - The repository cannot prove absence of additional deployed ToolDefinitions or CustomerToolPolicies. A production DB inventory or explicit human scope decision is required before claiming `UNMIGRATED_SUPPORTED_TOOL_SEMANTIC_PATHS=0`.
@@ -50,7 +50,7 @@ The architecture guard treats each line below as a stable `relative path + named
 | Relative path | Anchor counts |
 | --- | --- |
 | `scripts/seed.ts` | `metadata=4,bindings=1` |
-| `src/capabilities/capability-parameter-values.ts` | `branches=1` |
+| `src/capabilities/capability-parameter-values.ts` | `branches=3` |
 | `src/query-understanding/clarification-need.generator.ts` | `branches=1` |
 | `src/query-understanding/default-tokenizer.adapter.ts` | `vocabulary=6,identifiers=2` |
 | `src/query-understanding/domain-lexicon.ts` | `vocabulary=7,branches=1` |
@@ -73,6 +73,7 @@ The architecture guard treats each line below as a stable `relative path + named
 | `test/support/us1-test-app.helper.ts` | `metadata=2,bindings=1` |
 | `test/unit/assistant-context-state.spec.ts` | `branches=2` |
 | `test/unit/assistant-readonly-runtime.service.spec.ts` | `metadata=3` |
+| `test/unit/capability-date-range-filters.spec.ts` | `branches=2` |
 | `test/unit/capability-follow-up-frame.spec.ts` | `branches=1` |
 | `test/unit/capability-pack.parser.spec.ts` | `branches=4` |
 | `test/unit/chinese-tokenizer.spec.ts` | `vocabulary=2` |

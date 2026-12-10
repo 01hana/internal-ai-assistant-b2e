@@ -15,7 +15,10 @@ const schema = {
       LastUpdated: { type: 'string', description: '最後更新時間', 'x-format': 'datetime' },
       Rate: { type: 'number', 'x-format': 'ratio' },
       Items: { type: 'array', description: '工單', items: { type: 'object', properties: {
-        OrderNo: { type: 'string', 'x-label': '工單號' }, Weight: { type: 'number' } } } }
+        OrderNo: { type: 'string', 'x-label': '工單號' }, Weight: { type: 'number' } } } },
+      Rows: { type: 'array', items: { type: 'object', required: ['Status'], properties: {
+        Status: { type: 'string', enum: ['open', 'late'], 'x-label': '狀態', 'x-value-labels': { open: '處理中', late: '已逾期' } },
+        Due: { type: 'string', 'x-format': 'date' } } } }
     } }
   }
 };
@@ -27,7 +30,22 @@ describe('Tool field display metadata', () => {
       valueLabels: { up: '上升', down: '下降', neutral: '持平' } });
     expect(toolFieldDisplay(schema, 'Data.LastUpdated')).toEqual({ labels: ['', '最後更新時間'], format: 'datetime' });
     expect(toolFieldDisplay(schema, 'Data.Rate')).toEqual({ format: 'ratio' });
-    expect(toolFieldDisplay(schema, 'Data.Items')).toEqual({ labels: ['', '工單'], itemLabels: { OrderNo: '工單號' } });
+    expect(toolFieldDisplay(schema, 'Data.Items')).toEqual({ labels: ['', '工單'], itemLabels: { OrderNo: '工單號' }, itemOrder: ['OrderNo', 'Weight'] });
+    expect(toolFieldDisplay(schema, 'Data.Rows')).toEqual({ itemLabels: { Status: '狀態' }, itemOrder: ['Status', 'Due'],
+      itemFields: { Status: { valueLabels: { open: '處理中', late: '已逾期' } }, Due: { format: 'date' } } });
+  });
+
+  it('applies the value labels and format of each list item field (Feature 018 D8)', () => {
+    const rows = toolFieldDisplay(schema, 'Data.Rows');
+    expect(fieldDisplayValue({ Status: 'late', Due: '2026-12-14' }, rows)).toBe('狀態 已逾期，Due 2026/12/14');
+    // Stored definitions and facts lose key order: `required` decides, then the remaining fields.
+    expect(fieldDisplayValue({ Due: '2026-12-14', Status: 'late' }, rows)).toBe('狀態 已逾期，Due 2026/12/14');
+    const stored = { type: 'array', items: { type: 'object', required: ['orderNo', 'sku', 'status'],
+      properties: { sku: { type: 'string' }, status: { type: 'string' }, orderNo: { type: 'string' }, note: { type: 'string' } } } };
+    expect(toolFieldDisplay({ type: 'object', properties: { list: stored } }, 'list').itemOrder).toEqual(['orderNo', 'sku', 'status', 'note']);
+    expect(fieldDisplayValue(true, undefined)).toBe('是');
+    expect(fieldDisplayValue(false, undefined)).toBe('否');
+    expect(internalTermReplacements({ 'Data.Rows': rows }).get('late')).toBe('已逾期');
   });
 
   it('shows labels, value labels, Asia/Taipei times, ratios, missing values and list items', () => {

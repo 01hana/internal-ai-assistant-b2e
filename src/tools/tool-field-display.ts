@@ -17,6 +17,18 @@ export interface ToolFieldMetadata {
   readonly valueLabels?: Readonly<Record<string, string>>;
   /** For a list of objects: the label of each item field, from its `x-label` or `description`. */
   readonly itemLabels?: Readonly<Record<string, string>>;
+  /** For a list of objects: the format and value labels of each item field that declares them. */
+  readonly itemFields?: Readonly<Record<string, ToolItemFieldDisplay>>;
+  /**
+   * For a list of objects: the order to show item fields in — the item's `required` list first, then the rest. Object
+   * keys do not keep their order once a Tool definition is stored (Postgres jsonb sorts them); arrays do.
+   */
+  readonly itemOrder?: readonly string[];
+}
+
+export interface ToolItemFieldDisplay {
+  readonly format?: ToolFieldFormat;
+  readonly valueLabels?: Readonly<Record<string, string>>;
 }
 
 export const MAX_FIELD_LABEL_LENGTH = 48;
@@ -65,7 +77,8 @@ export function toolFieldDisplayProblems(schema: unknown, pointer = ''): ToolFie
 }
 
 /** Display metadata of one leaf field path; undefined parts are left out. Throws on invalid display keywords. */
-export function toolFieldDisplay(schema: unknown, fieldPath: string): Pick<ToolFieldMetadata, 'labels' | 'format' | 'valueLabels' | 'itemLabels'> {
+export function toolFieldDisplay(schema: unknown, fieldPath: string):
+  Pick<ToolFieldMetadata, 'labels' | 'format' | 'valueLabels' | 'itemLabels' | 'itemFields' | 'itemOrder'> {
   const labels: string[] = [];
   let current = schema;
   for (const segment of fieldPath.split('.')) {
@@ -83,12 +96,27 @@ export function toolFieldDisplay(schema: unknown, fieldPath: string): Pick<ToolF
     const label = isRecord(child) ? child['x-label'] ?? child.description : undefined;
     return displayText(label, MAX_FIELD_LABEL_LENGTH) ? [[name, label as string]] : [];
   }));
+  const itemFields = Object.fromEntries(Object.entries(itemProperties ?? {}).flatMap(([name, child]) => {
+    if (!isRecord(child) || (child['x-format'] === undefined && !isRecord(child['x-value-labels']))) return [];
+    return [[name, Object.freeze({
+      ...(child['x-format'] !== undefined ? { format: child['x-format'] as ToolFieldFormat } : {}),
+      ...(isRecord(child['x-value-labels']) ? { valueLabels: Object.freeze({ ...child['x-value-labels'] as Record<string, string> }) } : {})
+    })]];
+  }));
   return {
     ...(Object.keys(itemLabels).length > 0 ? { itemLabels: Object.freeze(itemLabels) } : {}),
+    ...(Object.keys(itemFields).length > 0 ? { itemFields: Object.freeze(itemFields) } : {}),
+    ...(itemProperties && Object.keys(itemProperties).length > 1 ? { itemOrder: Object.freeze(itemOrder(leaf.items as Record<string, unknown>)) } : {}),
     ...(labels.some(Boolean) ? { labels: Object.freeze(labels) } : {}),
     ...(leaf['x-format'] !== undefined ? { format: leaf['x-format'] as ToolFieldFormat } : {}),
     ...(isRecord(leaf['x-value-labels']) ? { valueLabels: Object.freeze({ ...leaf['x-value-labels'] as Record<string, string> }) } : {})
   };
+}
+
+function itemOrder(items: Record<string, unknown>): string[] {
+  const names = Object.keys(items.properties as Record<string, unknown>);
+  const required = Array.isArray(items.required) ? items.required.filter((name): name is string => names.includes(name as string)) : [];
+  return [...new Set([...required, ...names])];
 }
 
 /** The label shown for a field: its labelled segments joined, or the field path when none is labelled. */
@@ -113,11 +141,14 @@ export function fieldDisplayValue(value: unknown, metadata: ToolFieldMetadata | 
     if (formatted) return formatted;
   }
   if (typeof value === 'number') return String(round(value));
+  if (typeof value === 'boolean') return value ? '是' : '否';
   if (value === null || value === undefined) return '未提供';
   if (isRecord(value)) {
     // One item of a list: each field by its item label (or name), in the item's order.
-    return Object.entries(value).map(([name, nested]) =>
-      `${metadata?.itemLabels?.[name] ?? name} ${fieldDisplayValue(nested, undefined)}`).join('，');
+    const order = metadata?.itemOrder ?? [];
+    const rank = (name: string) => (order.includes(name) ? order.indexOf(name) : order.length);
+    return Object.entries(value).sort(([left], [right]) => rank(left) - rank(right)).map(([name, nested]) =>
+      `${metadata?.itemLabels?.[name] ?? name} ${fieldDisplayValue(nested, metadata?.itemFields?.[name])}`).join('，');
   }
   return typeof value === 'string' ? value : JSON.stringify(value);
 }
@@ -157,6 +188,9 @@ export function internalTermReplacements(fields: Readonly<Record<string, ToolFie
     });
     for (const [value, text] of Object.entries(metadata.valueLabels ?? {})) if (!terms.has(value)) terms.set(value, text);
     for (const [name, text] of Object.entries(metadata.itemLabels ?? {})) if (!terms.has(name)) terms.set(name, text);
+    for (const item of Object.values(metadata.itemFields ?? {})) {
+      for (const [value, text] of Object.entries(item.valueLabels ?? {})) if (!terms.has(value)) terms.set(value, text);
+    }
   }
   return terms;
 }

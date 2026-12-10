@@ -38,7 +38,12 @@ function displayFacts(item: GroundedGenerationContextV1['toolEvidence'][number])
     const metadata = item.fieldMetadata?.[path];
     const unit = metadata?.unit && metadata.format !== 'ratio' ? ` ${metadata.unit}` : '';
     const period = metadata?.period ? `（${metadata.period}）` : '';
-    const shown = Array.isArray(value) ? value.map((entry) => fieldDisplayValue(entry, metadata)).join('、') : fieldDisplayValue(value, metadata);
+    // A list of records shows one numbered line per item; a list of values stays on one line.
+    const shown = !Array.isArray(value) ? fieldDisplayValue(value, metadata)
+      : value.length === 0 ? '（無）'
+      : value.every((entry) => entry && typeof entry === 'object' && !Array.isArray(entry))
+        ? `\n${value.map((entry, index) => `  ${index + 1}. ${fieldDisplayValue(entry, metadata)}`).join('\n')}`
+        : value.map((entry) => fieldDisplayValue(entry, metadata)).join('、');
     return `- ${repeated.has(label) && label !== path ? `${label}（${path}）` : label}：${shown}${unit}${period}`;
   }).join('\n');
 }
