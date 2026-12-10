@@ -27,6 +27,7 @@
 | DeploymentBinding 中客戶專屬的值 | `deploy/<environment>/deploy-profile.json` |
 | AssistantExperienceConfig | `assistant-experience/<version>.json` |
 | 公司範圍規則 | `query-scope/`；在 deploy profile 的 `core.queryScopePolicies` 列出要啟用的檔案，本機與部署環境才會載入 |
+| 對話設定（期間比較、欄位顯示名稱、Tool 升版） | 見[對話設定指南](./conversation-config.md) |
 | 來源清單、語意目錄、Human Review、驗收紀錄 | `docs/` |
 
 ## 第一個唯讀能力的最小產物集合

@@ -235,7 +235,8 @@ export class RuleBasedQueryUnderstandingPipeline implements QueryUnderstandingPi
       ? this.followUpResolver.resolveCapability({ currentFrame: provisionalFrame,
         priorFrames: [priorCapabilityFrame!], catalog })
       : undefined;
-    const llmSelectionEnabled = process.env.ASSISTANT_LLM_TOOL_SELECTION_ENABLED === 'true';
+    // Feature 018 D7: LLM Tool selection is the default; only an explicit 'false' selects the rule-based matcher.
+    const llmSelectionEnabled = process.env.ASSISTANT_LLM_TOOL_SELECTION_ENABLED !== 'false';
     const llmCanResolveFollowUp = llmSelectionEnabled && verifiedPriorQuestions.length > 0 &&
       followUpResolution?.reasonCode !== 'CONTRADICTORY_CURRENT_FRAME';
     const mustClarifyFollowUp = !declaredCapability && !llmCanResolveFollowUp &&

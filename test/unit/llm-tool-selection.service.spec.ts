@@ -574,12 +574,14 @@ describe('LLM Tool Selection with an existing scoped C01 catalog', () => {
   it.each([
     ['production', 'true', true],
     ['production', 'false', false],
-    ['development', 'false', false]
-  ])('uses the explicit selection flag in %s when set to %s', async (environment, enabled, shouldSelect) => {
+    ['development', 'false', false],
+    ['production', undefined, true]
+  ])('uses the selection flag in %s when set to %s (unset selects by default, Feature 018 D7)', async (environment, enabled, shouldSelect) => {
     const priorEnvironment = process.env.NODE_ENV;
     const priorFlag = process.env.ASSISTANT_LLM_TOOL_SELECTION_ENABLED;
     process.env.NODE_ENV = environment;
-    process.env.ASSISTANT_LLM_TOOL_SELECTION_ENABLED = enabled;
+    if (enabled === undefined) delete process.env.ASSISTANT_LLM_TOOL_SELECTION_ENABLED;
+    else process.env.ASSISTANT_LLM_TOOL_SELECTION_ENABLED = enabled;
     try {
       const { service, generateAnswer } = await setup();
       const pipeline = new RuleBasedQueryUnderstandingPipeline(new DefaultTokenizerAdapter(),

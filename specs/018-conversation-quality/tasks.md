@@ -72,9 +72,12 @@
 
 ## Phase A3 — 一致性與收尾
 
-- [ ] T013 D7：`ASSISTANT_LLM_TOOL_SELECTION_ENABLED` 預設 `true`、`.env.example`；更新依賴舊預設值的測試。（`temperature` 不實作，見 design D7。）
-- [ ] T014 `docs/`：對話規則（對象範圍、期間、比較、訊息格式）與客戶設定新欄位的說明；更新客戶串接文件。
-- [ ] T015 **Gate A3**（使用者於 Mac）：全套測試、typecheck、lint；全 repo 檢查；`--repeat 3` 符合 SC-001、SC-002。
+- [x] T013 D7：`ASSISTANT_LLM_TOOL_SELECTION_ENABLED` 預設 `true`、`.env.example`；更新依賴舊預設值的測試。（`temperature` 不實作，見 design D7。）
+  - 2026-12-09：pipeline 改為 `!== 'false'`、env.validation 預設 `'true'`；測試 setup 仍預設 `'false'`（隔離模型呼叫），flag 測試新增未設定 → 開啟。VM：contract 243 pass、unit 四個 shard 全數 pass。
+- [x] T014 `docs/`：對話規則（對象範圍、期間、比較、訊息格式）與客戶設定新欄位的說明；更新客戶串接文件。
+  - 2026-12-09：新增 `docs/architecture/conversation-quality.md`、`docs/customer-onboarding/conversation-config.md`；onboarding-guide、customer-artifact-map、assistant-conversation-experience 加上連結。範例不含客戶內容。
+- [x] T015 **Gate A3**（使用者於 Mac）：全套測試、typecheck、lint；全 repo 檢查；`--repeat 3` 符合 SC-001、SC-002。
+  - 2026-12-09 `FEATURE018_GATE_A3=PASS`：Mac 全套測試 252 suites pass（34 skipped）、typecheck、lint 通過；全 repo 檢查只有既有的歷史驗收文件與「新模組」字詞誤判。eval `--repeat 3`：23 pass、0 fail、14 knownGap，37/37 一致，與 Gate A2 baseline 逐題相同（SC-001、SC-002）。客戶 repo：`assistant validate`（以本分支 CLI）通過、config 測試 3 pass、Connector 測試 13 pass（SC-004）。
 
 ## Phase B1 — 核心擴充
 
