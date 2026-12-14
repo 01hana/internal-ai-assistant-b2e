@@ -106,10 +106,12 @@
     "groupCounts": ["status"], "sortBy": { "field": "dueDate", "order": "asc" } }
   ```
 - 需要 `FULL_CLOSED_SCHEMA_V1`、`extraction` 為空、不與 `structuredOutputSchema` 併用。Connector Runtime 在上游回應通過完整 schema 驗證後摘要，輸出 `{ totalCount, truncated, items, countsBy<欄位> }`（`listSummaryOutputSchema` 由 manifest 推導）。統計放在頂層 `countsBy<欄位>`，因為 Tool Result Policy 的深度上限是 4。
-- 清單所在陣列與 `limits.maxItems` 可到 1,000（其他陣列仍是 100）；位元組上限沿用 256 KiB。超過時 fail closed，新錯誤碼 `CONNECTOR_RESPONSE_TOO_LARGE`（Core 回覆「請縮小範圍」）。
+- 摘要型 operation 的陣列與 `limits.maxItems` 可到 1,000（B2 起放寬為所有陣列：其他清單不會離開 Connector；一個回應有多個清單時，為每個清單各寫一個 operation）；位元組上限放寬為 1 MiB（`summarizedUpstreamResponseBytes`，B2 依第一個客戶的資料量決定；沒有 `listSummary` 的 operation 仍是 256 KiB）。超過時 fail closed，新錯誤碼 `CONNECTOR_RESPONSE_TOO_LARGE`（Core 回覆「請縮小範圍」）。
 - 上游分頁（2026-12-10 補充）：Connector 每次只送一個請求，不自動抓多頁。選填 `totalPointer` 指向上游回傳的總筆數（整數、不可為 null、不能在清單內）；總數大於收到的筆數時回 `CONNECTOR_RESPONSE_TOO_LARGE`，小於時回 `CONNECTOR_RESPONSE_INVALID`。自動抓多頁等有客戶需要時再設計。
 - `maxItems` 上限 20；`fields`、`groupCounts`、`sortBy.field` 必須是項目 schema 的純量欄位；ClosedJsonSchemaV1 沒有 enum，所以 `groupCounts` 改為限制最多 20 種值（超過時 fail closed），且不能用小數欄位。
 - 清單項目欄位的 `x-value-labels`、`x-format` 也套用到回答（`itemFields`）；生成提示中清單每筆一行。
+- LLM 選 Tool 的提示上限由 12 KiB 調為 32 KiB（`MAX_PROMPT_BYTES`）：第一個客戶的 10 支 Tool 約 18 KiB，超過時在呼叫模型前就失敗（`INPUT_LIMIT`），所有題目都會回「無法判斷要查詢哪一項資料」。
+- 生成情境的安全檢查（`ConversationSourceGuard`）累計陣列元素與物件欄位，對話文字的上限是 100；Tool 證據改用 400（B2：10 筆 × 12 欄位就是 130）。Tool 證據的大小仍由 Result Policy 與 8 KiB 的證據上限控制，深度、欄位數、禁止的欄位名稱等檢查不變。實際能列幾筆取決於 8 KiB：第一個客戶的工單清單（12 個欄位）列 8 筆。
 - `assistant validate` 檢查 Tool 定義的輸出欄位都在摘要中（`TOOL_OUTPUT_NOT_IN_SUMMARY`）。
 - 放在 `connector-runtime-contract` 與 Connector Runtime，屬於新增功能（minor 版本）。
 
@@ -117,8 +119,16 @@
 
 - 實作時改為 enum 參數加上 `dateRange: true`（而非新的參數型別）：值是日曆期間代碼（`DATE_RANGE_PERIODS`），沿用 enum 的別名，規則式比對、Quick Reply 與「目前可以查詢」的期間名稱不需另外處理。
 - 日期由 binding 的新對應 `DATE_RANGE`（`parameterName`、`bound: start | end`）填入 Tool 參數，取代原設計的 `argumentNames`：Tool 參數的對應本來就由 binding 負責。
-- 伺服器以 Asia/Taipei、一週從週一開始計算完整期間的日期（`YYYY-MM-DD`，`dateRangeBounds`）。不支援 `recent_days`、`last_three_months` 這類沒有明確邊界的期間。
+- 伺服器以 Asia/Taipei、一週從週一開始計算完整期間的日期（`YYYY-MM-DD`，`dateRangeBounds`）。`DATE_RANGE` 可選 `format: datetime`，送出當天的第一秒與最後一秒（`+08:00`，迄日不帶毫秒以免 SQL Server 進位到隔天）；B2 發現第一個客戶的後端把 `YYYY-MM-DD` 當成 UTC 午夜而少算第一天。
+- 一個 Capability 可以有多個 `dateRange` 參數；期間檢查只要求其中一個參數提供該期間。不支援 `recent_days`、`last_three_months` 這類沒有明確邊界的期間。
 - LLM 選 Tool 時，模型看不到 `DATE_RANGE` 填入的參數，也不能填；伺服器補上日期後再驗證 input schema 與 binding。期間檢查（D3）同樣適用於 `dateRange` 參數。
+- B2 eval 後的調整（LLM 選 Tool）：
+  - binding 的所有 Tool 參數都由伺服器填寫；模型把識別值寫在 Tool 參數（binding 由標準參數對應的欄位）時，視為該標準參數，仍須通過宣告值與「出現在問題中」的檢查。
+  - 問「有哪些」時，只提供會回傳清單的 Tool 給模型。
+  - 問題指定日曆期間（今天以外）而選到的 Capability 沒有期間參數時，回 `UNSUPPORTED_PERIOD`，不以目前狀態的清單（例如逾期清單）回答；「這幾天」這類模糊期間仍由模型判斷。
+  - 主體判斷：去掉候選 Capability 識別參數的 `semanticTerms` 與編號後沒有其他文字時，不視為其他主體（「單號 R-1001」不是其他公司）。
+  - 提示補充：依某個日期或事件（例如建立）統計的 Tool，不回答問另一個日期或事件（例如出貨、交貨）的問題。
+- 問題寫了單號時（「R-1001 這張單…」），「這張」指那張單，不要求在頁面上選取。
 
 ## D10 必要條件（Phase B，FR-011）
 
@@ -127,7 +137,8 @@
 
 ## D11 Manifest 的查詢參數對應（Phase B）
 
-- 確認結果：不需新增欄位。參數改名已由 `argumentMappings[].name` 支援；列表的回傳外層由 `listSummary.itemsPointer` 解包；單筆物件以 `structuredOutputSchema` 保留外層（例如 `Data.欄位`）。
+- 確認結果：參數改名已由 `argumentMappings[].name` 支援；列表的回傳外層由 `listSummary.itemsPointer` 解包。
+- B2 新增選填 `response.structuredOutputPointer`：單筆物件的輸出從這個位置開始（只經過物件屬性），拿掉上游外層。原因是保留外層時 `Data.清單[i].欄位` 是第 5 層，超過 Result Policy 的深度上限 4，投影失敗。`structuredOutputSchema` 必須是指向位置 schema 的子集；沒有 `structuredOutputSchema` 時不能使用。
 - 第一個客戶的列表類 Tool 設計記錄在客戶 repo，核心只以合成客戶驗證。
 
 ## D12 相容性與版本

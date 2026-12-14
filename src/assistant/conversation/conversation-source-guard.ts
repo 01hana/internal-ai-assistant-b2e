@@ -21,8 +21,12 @@ const PROHIBITED_VALUE = /^(?:Bearer\s+\S+|Basic\s+\S+|eyJ[A-Za-z0-9_-]+\.[A-Za-
 
 @Injectable()
 export class ConversationSourceGuard {
-  guard(value: unknown): ConversationSourceGuardResult {
-    const inspected = inspect(value, 0, new WeakSet<object>(), { items: 0 });
+  /**
+   * `maxItems` bounds the array elements and object keys of the whole value together. Server-projected Tool evidence
+   * passes a larger budget: its size is already bounded by the Tool Result Policy and the generation byte limits.
+   */
+  guard(value: unknown, options: Readonly<{ maxItems?: number }> = {}): ConversationSourceGuardResult {
+    const inspected = inspect(value, 0, new WeakSet<object>(), { items: 0, maxItems: options.maxItems ?? MAX_CONTEXT_ARRAY_ITEMS });
     if (!inspected.accepted) return inspected;
     const bytes = byteLength(inspected.value);
     if (bytes === undefined) return { accepted: false, reasonCode: 'CONTEXT_MALFORMED_VALUE' };
@@ -37,7 +41,7 @@ function inspect(
   value: unknown,
   depth: number,
   ancestors: WeakSet<object>,
-  state: { items: number }
+  state: { items: number; readonly maxItems: number }
 ): ConversationSourceGuardResult {
   if (depth > MAX_CONTEXT_SOURCE_DEPTH) {
     return { accepted: false, reasonCode: 'CONTEXT_DEPTH_EXCEEDED' };
@@ -61,7 +65,7 @@ function inspect(
   }
   if (ancestors.has(value)) return { accepted: false, reasonCode: 'CONTEXT_CYCLIC_VALUE' };
   if (Array.isArray(value)) {
-    if (value.length > MAX_CONTEXT_ARRAY_ITEMS || state.items + value.length > MAX_CONTEXT_ARRAY_ITEMS) {
+    if (value.length > MAX_CONTEXT_ARRAY_ITEMS || state.items + value.length > state.maxItems) {
       return { accepted: false, reasonCode: 'CONTEXT_ITEM_LIMIT_EXCEEDED' };
     }
     ancestors.add(value);
@@ -83,7 +87,7 @@ function inspect(
   }
 
   const keys = Object.keys(value).sort();
-  if (keys.length > MAX_CONTEXT_OBJECT_KEYS || state.items + keys.length > MAX_CONTEXT_ARRAY_ITEMS) {
+  if (keys.length > MAX_CONTEXT_OBJECT_KEYS || state.items + keys.length > state.maxItems) {
     return {
       accepted: false,
       reasonCode: keys.length > MAX_CONTEXT_OBJECT_KEYS

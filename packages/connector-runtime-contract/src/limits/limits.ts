@@ -8,6 +8,7 @@ export const CONNECTOR_LIMITS_V1 = Object.freeze({
   maximumArrayItems: 100,
   /** List summaries: upstream rows a summarized array may hold, rows returned, distinct values per group. */
   maximumSummarizedArrayItems: 1_000,
+  summarizedUpstreamResponseBytes: 1_048_576,
   maximumSummaryItems: 20,
   maximumSummaryGroups: 20,
   maximumObjectKeys: 64,

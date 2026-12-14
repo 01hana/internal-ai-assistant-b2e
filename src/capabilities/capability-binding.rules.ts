@@ -1,4 +1,4 @@
-import { dateRangeBounds, validateCapabilityCanonicalValue } from './capability-parameter-values';
+import { dateRangeBounds, formatDateBound, validateCapabilityCanonicalValue } from './capability-parameter-values';
 import type {
   CanonicalParameterValueV1,
   CapabilityBindingV1,
@@ -109,14 +109,14 @@ export function dateRangeArguments(
     if (mapping.source !== 'DATE_RANGE' || !Object.prototype.hasOwnProperty.call(parameters, mapping.parameterName)) continue;
     const bounds = dateRangeBounds(String(parameters[mapping.parameterName]), now);
     if (!bounds) invalid();
-    args[mapping.targetArgument] = bounds[mapping.bound];
+    args[mapping.targetArgument] = formatDateBound(bounds[mapping.bound], mapping.bound, mapping.format);
   }
   return Object.freeze(args);
 }
 
-/** Tool arguments the server fills itself; the model never supplies them. */
+/** Tool arguments the binding writes (from canonical parameters, constants or periods); the model never needs them. */
 export function serverFilledArguments(binding: CapabilityBindingV1): ReadonlySet<string> {
-  return new Set(binding.mappings.filter((mapping) => mapping.source === 'DATE_RANGE').map((mapping) => mapping.targetArgument));
+  return new Set(binding.mappings.map((mapping) => mapping.targetArgument));
 }
 
 /** Metadata-only selection for a deny-only scope check; never materializes a Tool candidate. */
@@ -214,7 +214,7 @@ function validateToolContract(capability: CapabilityDefinitionV1, binding: Capab
     if (mapping.source === 'BOUND_CONSTANT') {
       if (!matchesField(field, mapping.value)) invalid();
     } else if (mapping.source === 'DATE_RANGE') {
-      if (!matchesField(field, '2026-01-01')) invalid();
+      if (!matchesField(field, formatDateBound('2026-01-01', mapping.bound, mapping.format))) invalid();
     } else {
       const definition = definitions.get(mapping.parameterName);
       if (!definition || !mappedTypeCompatible(definition, field)) invalid();

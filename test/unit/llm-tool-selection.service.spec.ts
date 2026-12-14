@@ -1,4 +1,4 @@
-import { LlmToolSelectionService, toolOutputHasList } from '../../src/query-understanding/llm-tool-selection.service';
+import { LlmToolSelectionService, MAX_PROMPT_BYTES, toolOutputHasList } from '../../src/query-understanding/llm-tool-selection.service';
 import { createExperienceHarness, EXPERIENCE_HOST } from '../support/assistant-experience.fixture';
 import { createFeature011DirectHarness } from '../support/feature011-direct.fixture';
 import { RuleBasedQueryUnderstandingPipeline } from '../../src/query-understanding/rule-based-query-understanding.pipeline';
@@ -405,7 +405,7 @@ describe('LLM Tool Selection with an existing scoped C01 catalog', () => {
           description: 'Approved synthetic record list',
           inputSchema: { type: 'object', additionalProperties: false, required: [], properties: {
             dueFrom: { type: 'string', minLength: 10, maxLength: 10 }, dueTo: { type: 'string', minLength: 10, maxLength: 10 },
-            recordNo: { type: 'string', maxLength: 32 } } },
+            shipOn: { type: 'string', minLength: 10, maxLength: 10 }, recordNo: { type: 'string', maxLength: 32 } } },
           outputSchema: { type: 'object', required: [], properties: { totalCount: { type: 'integer' },
             items: { type: 'array', items: { type: 'object', properties: { recordNo: { type: 'string' } } } } } }
         } } }
@@ -428,8 +428,48 @@ describe('LLM Tool Selection with an existing scoped C01 catalog', () => {
       expect(await select('下週到期的單有哪些？')).toMatchObject({ outcome: 'RESOLVED', parameters: { dueDate: 'next_week' },
         toolCandidate: { key: 'synthetic.records.list', arguments: { dueFrom: expected.start, dueTo: expected.end } } });
       const offered = JSON.parse(generateAnswer.mock.calls[0][0].messages[0].content).tools[0];
-      expect(Object.keys(offered.inputSchema.properties)).toEqual(['recordNo']);
+      // Every argument comes from the binding: the model fills canonical parameters only.
+      expect(Object.keys(offered.inputSchema.properties)).toEqual([]);
+      expect(offered.canonicalParameters.filter((parameter: { dateRange?: boolean }) => parameter.dateRange)).toHaveLength(2);
       expect(offered.canonicalParameters[0]).toMatchObject({ name: 'dueDate', dateRange: true });
+    });
+
+    it('accepts a named period carried by any of several date ranges, and refuses one none of them offers', async () => {
+      const shipped = await listSetup({ parameters: { shipDate: 'yesterday' } });
+      const yesterday = dateRangeBounds('yesterday', new Date())!;
+      expect(await shipped.select('昨天出貨的單有哪些？')).toMatchObject({ outcome: 'RESOLVED',
+        toolCandidate: { arguments: { shipOn: yesterday.start } } });
+      const due = await listSetup({ parameters: { dueDate: 'next_week' } });
+      expect(await due.select('下週到期的單有哪些？')).toMatchObject({ outcome: 'RESOLVED' });
+      const neither = await listSetup({ parameters: { dueDate: 'next_week' } });
+      expect(await neither.select('上個月的單有哪些？')).toMatchObject({ reasonCode: 'LLM_UNSUPPORTED_PERIOD' });
+      expect(neither.generateAnswer).not.toHaveBeenCalled();
+    });
+
+    it('writes the identifier argument from the canonical parameter, and accepts the same value written by the model', async () => {
+      for (const args of [{}, { recordNo: 'R-1001' }]) {
+        const { select } = await listSetup({ parameters: { recordNo: 'R-1001' }, arguments: args });
+        expect(await select('R-1001 這張單的狀態？')).toMatchObject({ outcome: 'RESOLVED',
+          toolCandidate: { arguments: { recordNo: 'R-1001' } } });
+      }
+      const other = await listSetup({ parameters: { recordNo: 'R-1001' }, arguments: { recordNo: 'R-9999' } });
+      expect(await other.select('R-1001 這張單的狀態？')).toMatchObject({ reasonCode: 'LLM_SELECTION_FAILED' });
+    });
+
+    it('reads an identifier the model wrote as an argument as its canonical parameter, still checked against the question', async () => {
+      const { select } = await listSetup({ parameters: {}, arguments: { recordNo: 'R-1001' } });
+      expect(await select('R-1001 這張單的狀態？')).toMatchObject({ outcome: 'RESOLVED', parameters: { recordNo: 'R-1001' },
+        toolCandidate: { arguments: { recordNo: 'R-1001' } } });
+      const invented = await listSetup({ parameters: {}, arguments: { recordNo: 'R-9999' } });
+      expect(await invented.select('R-1001 這張單的狀態？')).toMatchObject({ reasonCode: 'LLM_SELECTION_FAILED' });
+      expect(invented.append.mock.calls[0][0].metadata).toMatchObject({ selectionFailureStage: 'PARAMETER_SOURCE' });
+    });
+
+    it('does not treat a record number and its name as another subject', async () => {
+      const { select } = await listSetup({ parameters: { recordNo: 'R-1001' }, subjectText: '單號 R-1001' });
+      expect(await select('單號 R-1001 的狀態？')).toMatchObject({ outcome: 'RESOLVED' });
+      const other = await listSetup({ parameters: { recordNo: 'R-1001' }, subjectText: '乙公司' });
+      expect(await other.select('乙公司的單號 R-1001 的狀態？')).toMatchObject({ reasonCode: 'LLM_UNCLEAR_SUBJECT' });
     });
 
     it('rejects dates the model wrote itself', async () => {
@@ -450,9 +490,17 @@ describe('LLM Tool Selection with an existing scoped C01 catalog', () => {
     it('asks for a condition instead of listing everything', async () => {
       const { select, append } = await listSetup({});
       expect(await select('列出所有單據')).toMatchObject({ outcome: 'NEEDS_CLARIFICATION', reasonCode: 'MISSING_REQUIRED_FILTER',
-        missingParameters: ['dueDate', 'recordNo'] });
+        missingParameters: ['dueDate', 'shipDate', 'recordNo'] });
       expect(append.mock.calls[0][0].metadata).toMatchObject({ reason: 'MISSING_REQUIRED_FILTER' });
     });
+  });
+
+  it('never sends the model a selection prompt over the byte limit', async () => {
+    const { service, append, generateAnswer } = await setup();
+    expect(await service.select(input('本月新增幾張工單？'.repeat(Math.ceil(MAX_PROMPT_BYTES / 20))))).toMatchObject({
+      reasonCode: 'LLM_SELECTION_FAILED' });
+    expect(generateAnswer).not.toHaveBeenCalled();
+    expect(append.mock.calls[0][0].metadata).toMatchObject({ reason: 'INPUT_LIMIT', selectionFailureStage: 'PROMPT_BUDGET' });
   });
 
   it('does not ask the model when no offered Tool takes a record identifier', async () => {
@@ -463,6 +511,27 @@ describe('LLM Tool Selection with an existing scoped C01 catalog', () => {
     expect(generateAnswer).not.toHaveBeenCalled();
     expect(append.mock.calls.map((call) => call[0].metadata)).toEqual(Array(3).fill(expect.objectContaining({
       modelCalled: false, reason: 'UNSUPPORTED_RECORD', namesRecord: true })));
+  });
+
+  it('offers only list Tools for a list question, and never answers another calendar period with a current-state Tool', async () => {
+    const c01 = await createFeature011DirectHarness([pack]);
+    const base = (await c01.tools.resolveExactExecutableTool('work-orders.monthly-new-count', '1.0.0')).tool!;
+    const synthetic = await createFeature011DirectHarness(['test/fixtures/capability-packs/synthetic-dashboard.v1.json'], {
+      additionalTools: { 'synthetic.dashboard.snapshot': { customerId: 'customer-a', tool: { ...base, id: 'synthetic-dashboard',
+        key: 'synthetic.dashboard.snapshot', name: 'synthetic.dashboard.snapshot', description: 'Approved synthetic dashboard rows',
+        outputSchema: { type: 'object', required: [], properties: { rows: { type: 'array', items: { type: 'object', properties: {} } } } } } } }
+    });
+    const generateAnswer = jest.fn(async (_prompt: { messages: { content: string }[] }) => ({ content: JSON.stringify({ decision: 'select',
+      subjectScope: 'current', toolKey: 'synthetic.dashboard.snapshot', toolVersion: '1.0.0', parameters: {}, arguments: {} }),
+      finishReason: 'stop', metadata: { provider: 'stub', model: 'stub', fallbackUsed: false } }));
+    const append = jest.fn(async (_event: { metadata: Record<string, unknown> }) => undefined);
+    const selector = new LlmToolSelectionService(synthetic.registry, { ...synthetic.tools, isExecutableReadOnly: () => true } as never,
+      synthetic.binding, { generateAnswer } as never, { append } as never);
+    const erp = { ...host, customerId: 'customer-a', integrationId: 'integration-erp', hostApp: 'erp', permissionScopes: ['orders:read'] };
+    expect(await selector.select(input('今天有哪些項目？', erp))).toMatchObject({ outcome: 'RESOLVED' });
+    const offered = JSON.parse(generateAnswer.mock.calls[0][0].messages[0].content).tools;
+    expect(offered.map((tool: { toolKey: string }) => tool.toolKey)).toEqual(['synthetic.dashboard.snapshot']);
+    expect(await selector.select(input('本週有哪些項目？', erp))).toMatchObject({ reasonCode: 'LLM_UNSUPPORTED_PERIOD' });
   });
 
   it('does not ask the model for a list when every offered Tool returns only totals', async () => {

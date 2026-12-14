@@ -100,7 +100,7 @@ function parseMappings(value: unknown, target: 'query' | 'body', schema: ClosedJ
 }
 
 function parseResponse(value: unknown): ConnectorOperationManifestEntryV1['response'] | undefined {
-  if (!isPlainJsonObject(value) || !hasOnlyKeys(value, ['validationProfile', 'acceptedHttpStatuses', 'acceptedApplicationCodes', 'applicationCodePointer', 'contentType', 'schema', 'extraction', 'structuredOutputSchema', 'listSummary']) ||
+  if (!isPlainJsonObject(value) || !hasOnlyKeys(value, ['validationProfile', 'acceptedHttpStatuses', 'acceptedApplicationCodes', 'applicationCodePointer', 'contentType', 'schema', 'extraction', 'structuredOutputSchema', 'structuredOutputPointer', 'listSummary']) ||
       !['acceptedHttpStatuses', 'acceptedApplicationCodes', 'contentType', 'schema', 'extraction'].every((key) => key in value) ||
       value.contentType !== 'application/json' || !isIntegerArray(value.acceptedHttpStatuses, 100, 599) ||
       !isIntegerArray(value.acceptedApplicationCodes, 0, 999_999) ||
@@ -111,11 +111,16 @@ function parseResponse(value: unknown): ConnectorOperationManifestEntryV1['respo
   const structuredOutputSchema = value.structuredOutputSchema === undefined ? undefined : parseSchema(value.structuredOutputSchema);
   const extraction = parseExtractions(value.extraction, structuredOutputSchema !== undefined || summarized);
   const listSummary = summarized && schema ? parseListSummary(value.listSummary, schema) : undefined;
+  // The structured output starts at the response root, or at structuredOutputPointer (through object properties only).
+  const structuredStart = !schema || value.structuredOutputPointer === undefined ? schema
+    : typeof value.structuredOutputPointer === 'string' && JSON_POINTER.test(value.structuredOutputPointer)
+      ? objectPropertySchema(schema, value.structuredOutputPointer) : undefined;
   if (!schema || !extraction || value.structuredOutputSchema !== undefined && !structuredOutputSchema ||
+      value.structuredOutputPointer !== undefined && (!structuredOutputSchema || !structuredStart) ||
       structuredOutputSchema && (value.validationProfile !== 'FULL_CLOSED_SCHEMA_V1' || extraction.length !== 0 ||
-        !isSchemaSubset(structuredOutputSchema, schema))) return undefined;
+        !isSchemaSubset(structuredOutputSchema, structuredStart!))) return undefined;
   if (summarized && (!listSummary || structuredOutputSchema || extraction.length !== 0 ||
-      value.validationProfile !== 'FULL_CLOSED_SCHEMA_V1' || !largeArraysOnlyAt(schema, listSummary.itemsPointer))) return undefined;
+      value.validationProfile !== 'FULL_CLOSED_SCHEMA_V1')) return undefined;
   return deepFreeze({
     ...(value.validationProfile === undefined ? {} : { validationProfile: value.validationProfile }),
     acceptedHttpStatuses: value.acceptedHttpStatuses,
@@ -123,6 +128,7 @@ function parseResponse(value: unknown): ConnectorOperationManifestEntryV1['respo
     ...(value.applicationCodePointer === undefined ? {} : { applicationCodePointer: value.applicationCodePointer }),
     contentType: 'application/json', schema, extraction,
     ...(structuredOutputSchema ? { structuredOutputSchema } : {}),
+    ...(value.structuredOutputPointer !== undefined ? { structuredOutputPointer: value.structuredOutputPointer as string } : {}),
     ...(listSummary ? { listSummary } : {})
   });
 }
@@ -178,18 +184,6 @@ function objectPropertySchema(schema: ClosedJsonSchemaV1, pointer: string): Clos
 function listItemSchema(schema: ClosedJsonSchemaV1, itemsPointer: string): ObjectSchemaV1 | undefined {
   const current = objectPropertySchema(schema, itemsPointer);
   return current?.type === 'array' && current.items.type === 'object' ? current.items : undefined;
-}
-
-function largeArraysOnlyAt(schema: ClosedJsonSchemaV1, itemsPointer: string, path = ''): boolean {
-  if (schema.type === 'object') {
-    return schema.properties.every((property) =>
-      largeArraysOnlyAt(property.schema, itemsPointer, `${path}/${property.name.replace(/~/g, '~0').replace(/\//g, '~1')}`));
-  }
-  if (schema.type === 'array') {
-    return (schema.maxItems <= CONNECTOR_LIMITS_V1.maximumArrayItems || path === itemsPointer) &&
-      largeArraysOnlyAt(schema.items, itemsPointer, `${path}/0`);
-  }
-  return true;
 }
 
 /** Output field holding the counts per value of a grouped field: `status` → `countsByStatus`. */
@@ -271,7 +265,8 @@ function parseLimits(value: unknown, summarized = false): ConnectorOperationMani
   const keys = ['maxRequestBytes', 'maxResponseBytes', 'maxDepth', 'maxItems', 'maxStringLength', 'timeoutMs'];
   if (!isExactObject(value, keys)) return undefined;
   const bounds: readonly [string, number][] = [
-    ['maxRequestBytes', CONNECTOR_LIMITS_V1.invocationRequestBytes], ['maxResponseBytes', CONNECTOR_LIMITS_V1.upstreamResponseBytes],
+    ['maxRequestBytes', CONNECTOR_LIMITS_V1.invocationRequestBytes],
+    ['maxResponseBytes', summarized ? CONNECTOR_LIMITS_V1.summarizedUpstreamResponseBytes : CONNECTOR_LIMITS_V1.upstreamResponseBytes],
     ['maxDepth', CONNECTOR_LIMITS_V1.maximumJsonDepth], ['maxItems', summarized ? CONNECTOR_LIMITS_V1.maximumSummarizedArrayItems : CONNECTOR_LIMITS_V1.maximumArrayItems],
     ['maxStringLength', CONNECTOR_LIMITS_V1.maximumStringLength], ['timeoutMs', CONNECTOR_LIMITS_V1.maximumTransportBudgetMs]
   ];

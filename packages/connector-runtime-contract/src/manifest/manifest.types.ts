@@ -94,6 +94,11 @@ export interface ConnectorOperationManifestEntryV1 {
     extraction: readonly DeclarativeExtractionV1[];
     /** Opt-in closed subset of the validated response; never selected by the caller. */
     structuredOutputSchema?: ClosedJsonSchemaV1;
+    /**
+     * Where the structured output starts (default: the whole response), for example `/Data` to leave out an upstream
+     * envelope: Tool Result Policies allow four levels, and an envelope uses one of them.
+     */
+    structuredOutputPointer?: string;
     /** Opt-in list summary; the output shape is `listSummaryOutputSchema(response)`. */
     listSummary?: ListSummaryV1;
   }>;

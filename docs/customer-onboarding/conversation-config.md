@@ -72,10 +72,11 @@ Tool 定義的內容一經 provisioning 就不可修改；加上顯示名稱等�
 規則：
 
 - `validationProfile` 必須是 `FULL_CLOSED_SCHEMA_V1`，`extraction` 為空陣列，不能同時使用 `structuredOutputSchema`。
-- 回應 `schema` 中清單的 `maxItems` 與 `limits.maxItems` 可到 1,000（其他陣列仍是 100）；回應大小上限仍是 256 KiB。
+- 回應 `schema` 中陣列的 `maxItems` 與 `limits.maxItems` 可到 1,000，`limits.maxResponseBytes` 可到 1 MiB（沒有 `listSummary` 的 operation 仍是 100 筆、256 KiB）。同一個回應有多個清單時，可以為每個清單各寫一個 operation（同一個 `path`），各自摘要。
 - 上游超過任一上限時，Connector 回 `CONNECTOR_RESPONSE_TOO_LARGE`，AI 助理請使用者縮小範圍，不會只用部分資料回答。
 - Connector 回傳的形狀固定為 `totalCount`、`truncated`、`items`，以及每個統計欄位一個 `countsBy<欄位>`（例如 `countsByStatus: [{ "value": "shipped", "count": 9 }]`）。
 - 上游分頁：Connector 每次查詢只送一個請求，不會自動抓下一頁。上游有分頁時，請以 `fixedQuery` 把頁面大小設到上限，並設定 `totalPointer`：上游總數大於收到的筆數時，Connector 回 `CONNECTOR_RESPONSE_TOO_LARGE`，不會把一頁資料當成全部。沒有設定 `totalPointer` 時，Connector 無法分辨收到的是不是完整清單。
+- 上游外層：單筆物件（沒有 `listSummary`）的 `response` 可以設定 `structuredOutputPointer`（例如 `"/Data"`），輸出從該位置開始，`structuredOutputSchema` 寫外層以內的部分，Tool 的輸出欄位也不帶外層。Result Policy 的深度上限是 4，`Data.清單[i].欄位` 這種形狀需要拿掉外層。改變已部署 Tool 的輸出時要升 Tool 版本。
 - 參數改名：`argumentMappings[].name` 是上游的參數名稱，可以與 Tool 參數不同（例如 `arrivalFrom` → `arrival_from`）。
 
 ### Tool 定義：列表的輸出
@@ -95,5 +96,8 @@ Tool 的 `outputSchema` 描述上面的摘要形狀；`assistant validate` 會�
   ```json
   { "version": "1", "targetArgument": "arrivalFrom", "source": "DATE_RANGE", "parameterName": "arrival", "bound": "start" }
   ```
+
+- 上游把 `YYYY-MM-DD` 當成 UTC 午夜時（台灣的系統常見，會少算或多算一天），在對應加上 `"format": "datetime"`：起日送 `YYYY-MM-DDT00:00:00+08:00`、迄日送 `YYYY-MM-DDT23:59:59+08:00`，Tool 參數要能容納 25 字元。上線前請以實際資料核對：同一期間的上游筆數應與資料中該期間的筆數相同。
+- 一個 Capability 可以有多個 `dateRange` 參數（例如出貨日與交貨日），各自宣告可用的期間；問題提到的期間只要其中一個參數提供即可回答。
 
 - Capability 的 `requireOneOf`（至少兩個選填參數）要求至少提供其中一個條件；都沒有時，AI 助理列出這些條件請使用者補充，條件名稱取自各參數 `semanticTerms` 的第一個。清單類 Capability 建議都加上，避免查詢全部資料。

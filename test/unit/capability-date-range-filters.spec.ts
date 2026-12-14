@@ -91,7 +91,8 @@ describe('Capability Pack date range and requireOneOf fields', () => {
     ['a single condition', packInput({ requireOneOf: ['dueDate'] })],
     ['an undeclared condition', packInput({ requireOneOf: ['dueDate', 'missing'] })],
     ['a required condition', packInput({ parameters: [dueDate({ required: true }), recordNo()] })],
-    ['a bound other than start or end', packInput({}, [{ version: '1', targetArgument: 'dueFrom', source: 'DATE_RANGE', parameterName: 'dueDate', bound: 'middle' }])]
+    ['a bound other than start or end', packInput({}, [{ version: '1', targetArgument: 'dueFrom', source: 'DATE_RANGE', parameterName: 'dueDate', bound: 'middle' }])],
+    ['an unknown date format', packInput({}, [{ version: '1', targetArgument: 'dueFrom', source: 'DATE_RANGE', parameterName: 'dueDate', bound: 'start', format: 'epoch' }])]
   ])('rejects %s', (_name, input) => {
     expect(() => parseCustomerCapabilityPackV1(input)).toThrow('CAPABILITY_PACK_INVALID');
   });
@@ -128,6 +129,17 @@ describe('date range bindings', () => {
     const result = await resolveCapabilityBinding(scoped(), 'records.list', { dueDate: 'next_week' }, tools() as never, now);
     expect(result).toMatchObject({ outcome: 'RESOLVED', parameters: { dueDate: 'next_week' },
       toolCandidate: { arguments: { dueFrom: '2026-12-14', dueTo: '2026-12-20' } } });
+  });
+
+  it('sends the first and last second of the period in Asia/Taipei for a datetime mapping', async () => {
+    const mappings = dateMappings().map((mapping) => mapping.source === 'DATE_RANGE' ? { ...mapping, format: 'datetime' } : mapping);
+    const wide = { ...tool, inputSchema: { ...tool.inputSchema, properties: { ...(tool.inputSchema.properties as object),
+      dueFrom: { type: 'string', maxLength: 25 }, dueTo: { type: 'string', maxLength: 25 } } } };
+    await expect(resolveCapabilityBinding(scoped(packInput({}, mappings)), 'records.list', { dueDate: 'this_week' },
+      tools(wide as RegisteredToolDefinition) as never, now)).resolves.toMatchObject({ outcome: 'RESOLVED',
+      toolCandidate: { arguments: { dueFrom: '2026-12-07T00:00:00+08:00', dueTo: '2026-12-13T23:59:59+08:00' } } });
+    // A date-only argument cannot hold a timestamp.
+    await expect(validateCapabilityCatalogBindings(scoped(packInput({}, mappings)), tools() as never)).rejects.toThrow('CAPABILITY_BINDING_INVALID');
   });
 
   it('asks for one of the conditions when none has a value', async () => {

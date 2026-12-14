@@ -16,6 +16,7 @@ describe('Shared connector bounds', () => {
       maximumJsonDepth: 8,
       maximumArrayItems: 100,
       maximumSummarizedArrayItems: 1_000,
+      summarizedUpstreamResponseBytes: 1_048_576,
       maximumSummaryItems: 20,
       maximumSummaryGroups: 20,
       maximumObjectKeys: 64,

@@ -142,7 +142,7 @@ export function fieldDisplayValue(value: unknown, metadata: ToolFieldMetadata | 
   }
   if (typeof value === 'number') return String(round(value));
   if (typeof value === 'boolean') return value ? '是' : '否';
-  if (value === null || value === undefined) return '未提供';
+  if (value === null || value === undefined || value === '') return '未提供';
   if (isRecord(value)) {
     // One item of a list: each field by its item label (or name), in the item's order.
     const order = metadata?.itemOrder ?? [];

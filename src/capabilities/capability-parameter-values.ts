@@ -39,6 +39,13 @@ export function dateRangeBounds(period: string, now: Date): Readonly<{ start: st
   return range ? Object.freeze({ start: isoDate(range[0]), end: isoDate(range[1]) }) : undefined;
 }
 
+/** A date bound as the mapping's format: `YYYY-MM-DD`, or the first or last second of that day in Asia/Taipei. */
+export function formatDateBound(date: string, bound: 'start' | 'end', format: 'date' | 'datetime' = 'date'): string {
+  if (format === 'date') return date;
+  // Whole seconds: SQL Server datetime rounds .999 up to the next day.
+  return `${date}T${bound === 'start' ? '00:00:00' : '23:59:59'}+08:00`;
+}
+
 function isoDate(value: Date): string {
   return value.toISOString().slice(0, 10);
 }

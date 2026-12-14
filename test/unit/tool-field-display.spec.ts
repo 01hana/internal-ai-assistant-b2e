@@ -59,6 +59,7 @@ describe('Tool field display metadata', () => {
     expect(fieldDisplayValue(0.8125, { format: 'ratio' })).toBe('81.25%');
     expect(fieldDisplayValue(87.256, undefined)).toBe('87.26');
     expect(fieldDisplayValue(null, undefined)).toBe('未提供');
+    expect(fieldDisplayValue('', { format: 'date' })).toBe('未提供');
     expect(fieldDisplayValue({ OrderNo: 'OS123', Weight: 12 }, { itemLabels: { OrderNo: '工單號' } })).toBe('工單號 OS123，Weight 12');
     expect(formatTimestamp('not a time')).toBeUndefined();
   });

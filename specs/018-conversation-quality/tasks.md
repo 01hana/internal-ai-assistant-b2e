@@ -97,7 +97,10 @@
 
 ## Phase B2 — 第一個客戶的列表類 Tool
 
-- [ ] T022 **Gate B2**（使用者於 Mac）：客戶 repo 的 Tool 完成後（工作項目記錄在客戶 repo），客戶的 `assistant validate` 與 Connector 測試通過；以一般帳號與廠商帳號執行 `--repeat 3`，符合 SC-003。
+- [x] T022 **Gate B2**（使用者於 Mac）：客戶 repo 的 Tool 完成後（工作項目記錄在客戶 repo），客戶的 `assistant validate` 與 Connector 測試通過；以一般帳號與廠商帳號執行 `--repeat 3`，符合 SC-003。
+  - 2026-12-10 核心配合調整：摘要型 operation 的所有陣列可到 1,000 筆、上游可到 1 MiB；`DATE_RANGE` 的 `format: datetime`（客戶後端把 `YYYY-MM-DD` 當 UTC 午夜，少算第一天）；一個 Capability 可有多個日期區間參數；Tool 證據的元素上限 400；空字串顯示「未提供」。客戶 repo 的 Tool 與測試已完成（記錄於客戶 repo），待 Mac 上執行 Gate。
+  - 2026-12-11 eval 後的核心調整：manifest `structuredOutputPointer`（拿掉上游外層，維持 Result Policy 4 層）；LLM 選 Tool 時，模型寫在 Tool 參數的識別值視為標準參數、問「有哪些」只提供清單 Tool、指定日曆期間不交給沒有期間的 Tool、單號不是其他主體、依某個日期統計的 Tool 不回答另一個日期的問題；「這張」配上問題中的單號時不要求選取；清單只列部分時以總數回答。
+  - 2026-12-12 **PASS**（gates/gate-b2.md）：一般帳號 27 通過／5 已知缺口（偶發的 2 題重跑 `--repeat 3` 通過），無清單權限的廠商帳號 4 題、有清單權限的廠商帳號 3 題都通過。
 
 ## Phase C — 發布
 

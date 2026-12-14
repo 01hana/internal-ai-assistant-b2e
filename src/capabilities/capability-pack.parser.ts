@@ -46,6 +46,7 @@ const TARGET_KEYS = keys('kind', 'toolKey', 'toolVersion');
 const PARAMETER_MAPPING_KEYS = keys('version', 'targetArgument', 'source', 'parameterName');
 const CONSTANT_MAPPING_KEYS = keys('version', 'targetArgument', 'source', 'value');
 const DATE_RANGE_MAPPING_KEYS = keys('version', 'targetArgument', 'source', 'parameterName', 'bound');
+const DATE_RANGE_MAPPING_OPTIONAL_KEYS = keys('format');
 const IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const SEMANTIC_VERSION = /^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 const LOCALE = /^(?:[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*|x(?:-[A-Za-z0-9]{1,8})+)$/;
@@ -261,14 +262,16 @@ function parseMapping(input: unknown): CapabilityBindingMappingV1 {
       parameterName: identifier(input.parameterName)
     };
   }
-  if (hasExactKeys(input, DATE_RANGE_MAPPING_KEYS) && input.source === 'DATE_RANGE') {
-    if (input.bound !== 'start' && input.bound !== 'end') invalid();
+  if (hasKeys(input, DATE_RANGE_MAPPING_KEYS, DATE_RANGE_MAPPING_OPTIONAL_KEYS) && input.source === 'DATE_RANGE') {
+    if ((input.bound !== 'start' && input.bound !== 'end') ||
+      (input.format !== undefined && input.format !== 'date' && input.format !== 'datetime')) invalid();
     return {
       version: '1',
       targetArgument: identifier(input.targetArgument),
       source: 'DATE_RANGE',
       parameterName: identifier(input.parameterName),
-      bound: input.bound
+      bound: input.bound,
+      ...(input.format !== undefined ? { format: input.format } : {})
     };
   }
   if (hasExactKeys(input, CONSTANT_MAPPING_KEYS) && input.source === 'BOUND_CONSTANT') {

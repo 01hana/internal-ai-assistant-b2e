@@ -16,7 +16,8 @@ export class ManifestResponseExtractor {
         ? Object.freeze({ ok: true, value: deepFreeze(value as Record<string, unknown>) }) : failure();
     }
     if (operation.response.structuredOutputSchema) {
-      const value = projectStructured(raw, operation.response.structuredOutputSchema);
+      const start = operation.response.structuredOutputPointer ? pointer(raw, operation.response.structuredOutputPointer) : raw;
+      const value = projectStructured(start, operation.response.structuredOutputSchema);
       return value && typeof value === 'object' && !Array.isArray(value) &&
         validateClosedJsonSchema(operation.response.structuredOutputSchema, value)
         ? Object.freeze({ ok: true, value: deepFreeze(value as Record<string, unknown>) }) : failure();

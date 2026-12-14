@@ -12,6 +12,8 @@ const INSTRUCTIONS = [
   // Answers are shown as plain text with line breaks (no Markdown) in every client.
   '回答格式：先用一兩句直接回答問題，再補充細節；段落簡短，段落之間空一行。',
   '列出多個項目或數字時每項一行，以「1.」或「・」開頭；數字附上單位與期間。',
+  // Feature 018 B2: a summarized list shows only its first items; the model must not report their number as the total.
+  '證據有總數而清單只列出部分項目時，總數以證據的總數為準，並說明只列出其中幾筆；不要把列出的筆數當成總數。',
   '只輸出純文字：不要使用 Markdown 標題、粗體、表格或程式碼區塊。',
   // Feature 018 D5: evidence arrives as「名稱：值」lines in the customer's own words.
   '使用證據中的中文名稱與值回答；不要寫出英文欄位名稱、代碼或程式用語。',

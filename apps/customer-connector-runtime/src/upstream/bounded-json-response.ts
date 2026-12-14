@@ -35,7 +35,9 @@ export class BoundedJsonResponse {
     if (!contentType || contentType.split(';', 1)[0]!.trim().toLowerCase() !== 'application/json') { response.destroy?.(); return schemaFailed('CONNECTOR_RESPONSE_INVALID'); }
     if (response.statusCode === 401 || response.statusCode === 403) { response.destroy?.(); return schemaFailed('CONNECTOR_UPSTREAM_AUTH_FAILED'); }
     if (!operation.response.acceptedHttpStatuses.includes(response.statusCode)) { response.destroy?.(); return schemaFailed('CONNECTOR_UPSTREAM_FAILED'); }
-    const cap = Math.min(operation.limits.maxResponseBytes, CONNECTOR_LIMITS_V1.upstreamResponseBytes);
+    // Summarized operations read up to 1 MiB: only the summary leaves the Connector.
+    const cap = Math.min(operation.limits.maxResponseBytes, operation.response.listSummary
+      ? CONNECTOR_LIMITS_V1.summarizedUpstreamResponseBytes : CONNECTOR_LIMITS_V1.upstreamResponseBytes);
     const chunks: Buffer[] = []; let total = 0;
     try {
       for await (const item of response.body) {

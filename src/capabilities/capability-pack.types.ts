@@ -105,13 +105,18 @@ export interface CapabilityBoundConstantMappingV1 {
   readonly value: string | number | boolean;
 }
 
-/** Feature 018 D9: the first (`start`) or last (`end`) day, `YYYY-MM-DD` in Asia/Taipei, of a `dateRange` parameter's period. */
+/**
+ * Feature 018 D9: the first (`start`) or last (`end`) day of a `dateRange` parameter's period in Asia/Taipei. `date`
+ * (default) sends `YYYY-MM-DD`; `datetime` sends `YYYY-MM-DDT00:00:00+08:00` for the start and
+ * `YYYY-MM-DDT23:59:59+08:00` for the end, for upstreams that read a bare date as UTC midnight.
+ */
 export interface CapabilityDateRangeMappingV1 {
   readonly version: '1';
   readonly targetArgument: string;
   readonly source: 'DATE_RANGE';
   readonly parameterName: string;
   readonly bound: 'start' | 'end';
+  readonly format?: 'date' | 'datetime';
 }
 
 export type CapabilityBindingMappingV1 =

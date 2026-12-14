@@ -87,8 +87,14 @@ describe('Feature 018 list summary', () => {
     expect((await reader.read(response({ code: 0, data: within }), prepared())).ok).toBe(true);
     expect(await reader.read(response({ code: 0, data: [...within, within[0]] }), prepared()))
       .toEqual({ ok: false, code: 'CONNECTOR_RESPONSE_TOO_LARGE' });
-    const huge = { statusCode: 200, headers: { 'content-type': 'application/json' }, body: { async *[Symbol.asyncIterator]() { yield Buffer.alloc(262_145, 0x20); } } };
-    expect(await reader.read(huge, prepared())).toEqual({ ok: false, code: 'CONNECTOR_RESPONSE_TOO_LARGE' });
+    // A summarized operation reads up to 1 MiB (a plain one 256 KiB).
+    const padded = (bytes: number) => ({ statusCode: 200, headers: { 'content-type': 'application/json' }, body: { async *[Symbol.asyncIterator]() {
+      const json = Buffer.from(JSON.stringify({ code: 0, data: within }));
+      yield Buffer.concat([json, Buffer.alloc(bytes - json.length, 0x20)]);
+    } } });
+    const wide = prepared(summaryOperation({}, 500, { maxResponseBytes: 1_048_576 }));
+    expect((await reader.read(padded(1_048_576), wide)).ok).toBe(true);
+    expect(await reader.read(padded(1_048_577), wide)).toEqual({ ok: false, code: 'CONNECTOR_RESPONSE_TOO_LARGE' });
   });
 
   it('derives the closed output schema the Tool definition must describe', () => {
@@ -111,6 +117,7 @@ describe('Feature 018 list summary', () => {
     ['a pointer that is not an array of objects', summaryOperation({ itemsPointer: '/code' })],
     ['an upstream row limit over the summary ceiling', summaryOperation({}, 1_001)],
     ['a manifest row limit over the summary ceiling', summaryOperation({}, 500, { maxItems: 1_001 })],
+    ['a response byte limit over the summary ceiling', summaryOperation({}, 500, { maxResponseBytes: 1_048_577 })],
     ['extraction alongside the summary', { ...summaryOperation(), response: { ...(summaryOperation().response as object),
       extraction: [{ sourcePointer: '/code', targetField: 'code', conversion: 'integer' }] } }],
     ['declared pointers validation', { ...summaryOperation(), response: { ...(summaryOperation().response as object), validationProfile: 'DECLARED_POINTERS_V1' } }]
@@ -154,10 +161,47 @@ describe('Feature 018 list summary', () => {
     });
   });
 
-  it('keeps large arrays to the summarized pointer only', () => {
+  // Feature 018 B2: every array of a summarized response may hold up to 1,000 rows; only the summary leaves the Connector.
+  it('accepts other large arrays in a summarized response, but never in a plain one', () => {
     const operation = summaryOperation();
     const response = operation.response as { schema: { properties: Record<string, unknown>; required: string[] } };
-    response.schema.properties.other = { type: 'array', maxItems: 200, items: { type: 'integer' } };
+    response.schema.properties.other = { type: 'array', maxItems: 1_000, items: { type: 'integer' } };
+    expect(parseConnectorOperationManifestV1({ version: '1', connectorKey: 'records', operations: [operation] }).ok).toBe(true);
+    response.schema.properties.other = { type: 'array', maxItems: 1_001, items: { type: 'integer' } };
     expect(parseConnectorOperationManifestV1({ version: '1', connectorKey: 'records', operations: [operation] }).ok).toBe(false);
+    const plain = getOperation({ response: { acceptedHttpStatuses: [200], acceptedApplicationCodes: [200], contentType: 'application/json',
+      schema: { type: 'object', additionalProperties: false, required: ['value'], properties: {
+        value: { type: 'integer' }, other: { type: 'array', maxItems: 200, items: { type: 'integer' } } } },
+      extraction: [{ sourcePointer: '/value', targetField: 'value', conversion: 'integer' }] } });
+    expect(parseConnectorOperationManifestV1({ version: '1', connectorKey: 'records', operations: [plain] }).ok).toBe(false);
+  });
+});
+
+// Feature 018 B2: a structured output may start below an upstream envelope, to stay within four Result Policy levels.
+describe('structuredOutputPointer', () => {
+  const data = { type: 'object', additionalProperties: false, required: ['rows', 'total'], properties: {
+    rows: { type: 'array', maxItems: 20, items: { type: 'object', additionalProperties: false, required: ['status', 'count'],
+      properties: { status: { type: 'string', maxLength: 16 }, count: { type: 'integer' } } } },
+    total: { type: 'integer' } } };
+  const operation = (response: Record<string, unknown>) => getOperation({ operationKey: 'records.distribution', response: {
+    validationProfile: 'FULL_CLOSED_SCHEMA_V1', acceptedHttpStatuses: [200], acceptedApplicationCodes: [0], applicationCodePointer: '/code',
+    contentType: 'application/json', extraction: [],
+    schema: { type: 'object', additionalProperties: false, required: ['code', 'data'], properties: { code: { type: 'integer' }, data } },
+    structuredOutputSchema: data, structuredOutputPointer: '/data', ...response } });
+
+  it('releases the structured output from the pointer, without the envelope', () => {
+    const result = new OperationManifestRegistry([parsedManifest('records', [operation({})])])
+      .prepare('records', 'records.distribution', '1.0.0', boundedArguments({ region: 'TW' }));
+    if (!result.ok) throw new Error('fixture');
+    expect(new ManifestResponseExtractor().extract({ code: 0, data: { rows: [{ status: 'open', count: 3 }], total: 3 } }, result.value, {}))
+      .toEqual({ ok: true, value: { rows: [{ status: 'open', count: 3 }], total: 3 } });
+  });
+
+  it.each([
+    ['a pointer without a structured output', { structuredOutputSchema: undefined }],
+    ['a pointer to a missing field', { structuredOutputPointer: '/missing' }],
+    ['an output that is not part of the pointed schema', { structuredOutputPointer: '/code' }]
+  ])('rejects %s', (_name, change) => {
+    expect(parseConnectorOperationManifestV1({ version: '1', connectorKey: 'records', operations: [operation(change)] }).ok).toBe(false);
   });
 });

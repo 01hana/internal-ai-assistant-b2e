@@ -9,6 +9,8 @@ import type { GroundedGenerationContextV1 } from './grounded-generation.types';
 const KIB = 1024;
 // Tool evidence carries Feature 018 display labels with its facts (a six-metric dashboard is about 5 KiB); the total
 // and the provider prompt limits are unchanged, so a large Tool result still fails closed with large documents.
+/** Feature 018 D8: a list of 10 items with a dozen fields each; bytes stay bounded by LIMITS.tool. */
+const TOOL_EVIDENCE_ITEMS = 400;
 const LIMITS = Object.freeze({ total: 16 * KIB, current: 2 * KIB, prior: 4 * KIB, document: 6 * KIB, tool: 8 * KIB, metadata: KIB });
 const MAX_CONSERVATIVE_INPUT_TOKENS = 16_384;
 const MAX_EXCHANGES = 4;
@@ -126,17 +128,17 @@ function projectTool(guard: ConversationSourceGuard, evidence: GroundedToolEvide
   for (const field of [...evidence.fieldPaths].sort()) {
     const value = valueAtPath(evidence.projectedFacts, field);
     if (value === undefined) invalid();
-    const checked = guard.guard(value);
+    const checked = guard.guard(value, { maxItems: TOOL_EVIDENCE_ITEMS });
     if (!checked.accepted) invalid();
     setAtPath(facts, field, checked.value);
   }
   if (Object.keys(facts).length === 0) invalid();
-  if (!guard.guard(facts).accepted) invalid();
+  if (!guard.guard(facts, { maxItems: TOOL_EVIDENCE_ITEMS }).accepted) invalid();
   const fieldMetadata = evidence.fieldMetadata;
   // Each field's metadata is guarded on its own: Feature 018 display labels would otherwise exceed the guard's item
   // count for a whole dashboard. Every field path must be one of the projected facts; total size is bounded below.
   if (fieldMetadata && (Object.keys(fieldMetadata).some((path) => !evidence.fieldPaths.includes(path)) ||
-    Object.values(fieldMetadata).some((entry) => !guard.guard(entry).accepted))) invalid();
+    Object.values(fieldMetadata).some((entry) => !guard.guard(entry, { maxItems: TOOL_EVIDENCE_ITEMS }).accepted))) invalid();
   return { evidenceRefId: evidence.evidenceRefId, citationId, trustClass: 'SERVER_PROJECTED_TOOL_EVIDENCE' as const,
     facts, ...(fieldMetadata ? { fieldMetadata } : {}) };
 }
