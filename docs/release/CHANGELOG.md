@@ -3,6 +3,42 @@
 產品版本採嚴格 semver，所有 npm 套件與映像共用同一個版本號（相容性規則見 `compatibility.md`）。
 每一版的段落由 `node scripts/release.mjs prepare <version>` 建立。
 
+## 1.0.0-rc.2 — 2026-12-14
+
+對話品質（Feature 018）：清單類查詢、日期區間、必要條件、公司範圍規則，以及選擇 Tool 與回答格式的改善。新增的設定欄位都是選填，`1.0.0-rc.1` 的客戶設定不需修改。
+
+### 新增
+
+- Connector manifest `listSummary`：上游一次回傳整份清單時，在 Connector 內摘要成總筆數、指定欄位的分組筆數與排序後的前幾筆（最多 20 筆），其他欄位不會離開 Connector。可選 `totalPointer` 對照上游的總筆數，避免把分頁的一頁當成全部。摘要型 operation 的上游回應可到 1 MiB、每個陣列 1,000 筆；超過時回 `CONNECTOR_RESPONSE_TOO_LARGE`，助理請使用者縮小範圍。
+- Connector manifest `structuredOutputPointer`：單筆物件的輸出可從上游外層以內開始，讓 Tool 輸出維持在 Result Policy 的 4 層以內。
+- 日期區間：Capability 的 enum 參數加上 `dateRange: true`，binding 以 `DATE_RANGE` 對應填入起訖日（Asia/Taipei、週一起算；`format: datetime` 送出當天的第一秒與最後一秒）。一個 Capability 可以有多個日期區間參數（例如出貨日、交貨日）。
+- Capability `requireOneOf`：查詢至少需要其中一個條件；都沒有時，助理會請使用者補充，並說明可以用哪些條件。
+- Capability `comparesWith`：本期與上期的比較（例如「本週跟上週相比」）。
+- 公司範圍規則（query-scope）由 deploy profile 的 `core.queryScopePolicies` 指定，交付目錄與 `deploy.sh preflight` 一併檢查 `ASSISTANT_QUERY_SCOPE_POLICY_PATHS_JSON`。
+- Tool 輸出欄位的顯示設定（`x-label`、`x-unit`、`x-value-labels`、`x-format`）也套用到清單內每一筆的欄位；回答使用這些中文名稱與值，不會出現英文欄位名稱或代碼。
+
+### 變更
+
+- LLM 選擇 Tool：
+  - Tool 參數一律由伺服器依 binding 寫入；模型把識別值寫在 Tool 參數時，視為對應的標準參數，仍須出現在問題中。
+  - 問「有哪些」時只考慮會回傳清單的 Tool。
+  - 問題指定的日曆期間，不會交給沒有期間參數的 Tool 回答；依某個日期統計的 Tool，也不回答問另一個日期的問題。
+  - 單號、編號不會被當成其他公司；問題中直接出現其他公司名稱時拒答。
+  - 選擇 Tool 的提示上限調為 32 KiB。
+- 回答格式：清單每筆一行；只列出部分時，以總筆數回答並說明只列出其中幾筆；空值顯示「未提供」。
+- 指稱：「目前」只在頁面已選取或對話中已有單筆資料時才指向該筆；問題中寫了單號時，「這張」就指那一筆，不再要求在頁面上選取。
+
+### 開發環境
+
+- `npm run local:start` 不再需要 cloudflared：本機 Gateway 直接讀取這台電腦上的 Identity Bridge JWKS（`GATEWAY_LOCAL_LOOPBACK_JWKS_ENABLED`，只在 `NODE_ENV` 為 development 或 test 時接受，其他環境拒絕啟動）。正式環境仍要求公開 HTTPS 的 JWKS。
+- 本機客戶資料夾由 `dev/connector-local/.env` 的 `LOCAL_CUSTOMER_REPO` 指定；核心 repo 不再包含任何客戶的設定，範例為 `examples/customer-company-x/`。
+
+### 升級注意
+
+- 使用 `listSummary` 或 `structuredOutputPointer` 的客戶 Connector，SDK 需要 `1.0.0-rc.2` 以上（`peerDependencies` 改為 `^1.0.0-rc.2`）。
+- 啟用公司範圍規則或新增 manifest 時，`deploy.sh preflight` 會指出 `core.env`、`connector.env` 需要更新的值；只更新那幾行，不要重新產生整份 env。
+- 已部署的 Tool 定義內容不可修改；輸出或說明有變動時要提升 Tool 版本。
+
 ## 1.0.0-rc.1 — 2026-12-02
 
 ### 新增
