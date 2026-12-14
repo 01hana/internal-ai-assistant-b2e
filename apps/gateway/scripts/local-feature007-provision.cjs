@@ -55,7 +55,7 @@ function parseArguments(args) {
 async function executeLocalFeature007Provisioning(input) {
   try {
     (input.environmentValidator ?? validateLocalEnvironment)(input.environment);
-    validateJwksUri(input.jwksUri);
+    validateJwksUri(input.jwksUri, input.environment);
     const authority = input.authority;
     if (!authority) throw new LocalFeature007ProvisionError();
     const dependencies = input.dependencies;
@@ -153,9 +153,13 @@ function validateLocalEnvironment(environment) {
     || database.pathname !== '/assistant_dev') throw new LocalFeature007ProvisionError();
 }
 
-function validateJwksUri(value) {
+function validateJwksUri(value, environment = process.env) {
   let url;
   try { url = new URL(value); } catch { throw new LocalFeature007ProvisionError(); }
+  // The JWKS on this machine (local:start): only with the Gateway's local loopback flag and NODE_ENV=development.
+  if (environment.GATEWAY_LOCAL_LOOPBACK_JWKS_ENABLED === 'true' && environment.NODE_ENV === 'development' &&
+      url.protocol === 'http:' && url.hostname === '127.0.0.1' && url.port !== '' && url.pathname === JWKS_PATH &&
+      !url.username && !url.password && !url.search && !url.hash) return;
   const hostname = url.hostname.toLowerCase().replace(/\.+$/, '').replace(/^\[|\]$/g, '');
   if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== JWKS_PATH || url.search || url.hash
     || !hostname || hostname === 'localhost' || hostname.endsWith('.localhost') || isIP(hostname)) throw new LocalFeature007ProvisionError();
@@ -180,14 +184,18 @@ function createRuntimeDependencies(databaseUrl) {
   const { ProvisionTrustProfileCommand } = module.require(resolve(dist, 'commands/provision-trust-profile.js'));
   const { createGatewayPrismaClient } = module.require(resolve(dist, 'integration-registry/gateway-prisma-client.factory.js'));
   const { IntegrationBindingRepository } = module.require(resolve(dist, 'integration-registry/integration-binding.repository.js'));
-  const { TrustProfileActivationValidator, ProductionJwksSourceRegistrationPolicy } = module.require(resolve(dist, 'integration-registry/trust-profile-activation.validator.js'));
+  const { TrustProfileActivationValidator } = module.require(resolve(dist, 'integration-registry/trust-profile-activation.validator.js'));
+  const { jwksSourcePolicyFor, localLoopbackJwksEnabled } = module.require(resolve(dist, 'upstream-auth/jwks-source-policy.js'));
   const { TrustProfileRepository } = module.require(resolve(dist, 'integration-registry/trust-profile.repository.js'));
   const { TrustProfileRuntimeReadiness } = module.require(resolve(dist, 'integration-registry/trust-profile-runtime-readiness.service.js'));
   const { HardenedJwksTransport } = module.require(resolve(dist, 'upstream-auth/jwks-transport.adapter.js'));
+  const { LocalLoopbackJwksTransport } = module.require(resolve(dist, 'upstream-auth/local-loopback-jwks.transport.js'));
   const client = createGatewayPrismaClient(databaseUrl);
   const bindingRepository = new IntegrationBindingRepository(client);
   const profileRepository = new TrustProfileRepository(client);
-  const policy = new ProductionJwksSourceRegistrationPolicy();
+  // local:start sets GATEWAY_LOCAL_LOOPBACK_JWKS_ENABLED with NODE_ENV=development: the JWKS on this machine is accepted.
+  const policy = jwksSourcePolicyFor(process.env);
+  const allowLocalLoopback = localLoopbackJwksEnabled(process.env);
   return {
     client,
     bindingRepository,
@@ -199,9 +207,9 @@ function createRuntimeDependencies(databaseUrl) {
       auditWriter: new GatewayIdentityAuditWriter(client),
       invalidation: { invalidate: async () => undefined }
     }),
-    readiness: new TrustProfileRuntimeReadiness(profileRepository),
+    readiness: new TrustProfileRuntimeReadiness(profileRepository, policy),
     policy,
-    transport: new HardenedJwksTransport()
+    transport: allowLocalLoopback ? new LocalLoopbackJwksTransport(new HardenedJwksTransport()) : new HardenedJwksTransport()
   };
 }
 

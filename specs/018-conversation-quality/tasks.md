@@ -104,5 +104,7 @@
 
 ## Phase C — 發布
 
+- 2026-12-14 發布前先修正本機啟動（不屬於 018 的功能，獨立 commit）：Cloudflare 臨時 tunnel 持續回 429，`local:start` 無法啟動。改為本機 Gateway 直接讀取這台電腦上的 JWKS（`GATEWAY_LOCAL_LOOPBACK_JWKS_ENABLED`，只在 NODE_ENV development／test 接受，其他環境拒絕啟動；只接受 `http://127.0.0.1:<port>`），不再需要 cloudflared。正式環境仍要求公開 HTTPS 的 JWKS，`HardenedJwksTransport` 不變。
+
 - [ ] T023 發布 `1.0.0-rc.2`；依客戶的 runbook 升級部署環境（含 query-scope 掛載）。
 - [ ] T024 **Gate C**：以部署環境為 `--target` 執行題組，與本機結果一致；`specs/README.md` 更新狀態。

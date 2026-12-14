@@ -28,7 +28,7 @@ if (state.containers.postgres?.managed) {
   delete state.containers.postgres;
   process.stdout.write('[STOP] PostgreSQL\n');
 }
-delete state.cloudflaredHostname;
+delete state.cloudflaredHostname; // left by a local:start before the local loopback JWKS
 saveState(state);
 process.stdout.write('LOCAL_ASSISTANT_STOPPED=YES\n');
 

@@ -20,6 +20,8 @@ import { GATEWAY_PRISMA_CLIENT, GatewaySigningKeyPersistenceModule } from './sig
 import { GatewaySigningKeyRepository } from './signing/gateway-signing-key.repository';
 import { SigningKeyProvider } from './signing/signing-key-provider';
 import { HardenedJwksTransport } from './upstream-auth/jwks-transport.adapter';
+import { LocalLoopbackJwksTransport } from './upstream-auth/local-loopback-jwks.transport';
+import { LocalLoopbackJwksSourceRegistrationPolicy, ProductionJwksSourceRegistrationPolicy } from './upstream-auth/jwks-source-policy';
 import { MultiProfileUpstreamTokenVerifier } from './upstream-auth/multi-profile-upstream-token-verifier';
 import { ProfileScopedVerifier } from './upstream-auth/profile-scoped-verifier';
 import { RoutingMetadataParser } from './upstream-auth/routing-metadata.parser';
@@ -47,15 +49,18 @@ import { ManagedIdentityExchangeModule } from './managed-identity-exchange/manag
     },
     {
       provide: TrustProfileRuntimeReadiness,
-      inject: [TrustProfileRepository],
-      useFactory: (repository: TrustProfileRepository) => new TrustProfileRuntimeReadiness(repository)
+      inject: [TrustProfileRepository, GatewayConfigService],
+      useFactory: (repository: TrustProfileRepository, config: GatewayConfigService) => new TrustProfileRuntimeReadiness(repository,
+        config.config.localLoopbackJwksEnabled ? new LocalLoopbackJwksSourceRegistrationPolicy() : new ProductionJwksSourceRegistrationPolicy())
     },
     RoutingMetadataParser,
     HardenedJwksTransport,
     {
       provide: ProfileScopedVerifier,
-      inject: [HardenedJwksTransport],
-      useFactory: (transport: HardenedJwksTransport) => new ProfileScopedVerifier({ transport })
+      inject: [HardenedJwksTransport, GatewayConfigService],
+      // Local development only: the JWKS on this machine (see localLoopbackJwksEnabled); otherwise the hardened transport alone.
+      useFactory: (transport: HardenedJwksTransport, config: GatewayConfigService) => new ProfileScopedVerifier({
+        transport: config.config.localLoopbackJwksEnabled ? new LocalLoopbackJwksTransport(transport) : transport })
     },
     {
       provide: UpstreamAuthTelemetry,

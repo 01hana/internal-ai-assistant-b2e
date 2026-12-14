@@ -42,23 +42,14 @@ npm --prefix apps/identity-bridge run local:jwks-proxy
 
 It exposes only `GET http://127.0.0.1:3110/.well-known/jwks.json`, backed by the fixed local Bridge JWKS route. Exchange, health, readiness, arbitrary paths, request bodies, caller headers, and arbitrary upstream URLs are never proxied.
 
-After an operator installs `cloudflared`, start a temporary development tunnel in another terminal:
+The local Gateway reads this proxy directly (`npm run local:start` does all of this). Outside `local:start`, pass the URI explicitly to the local provisioning tool with the development-only loopback flag; the Gateway refuses the flag unless `NODE_ENV` is development or test, and production keeps requiring a public HTTPS JWKS:
 
 ```sh
-cloudflared tunnel --url http://127.0.0.1:3110
-```
-
-Record only the generated hostname, construct `https://<actual-runtime-host>.trycloudflare.com/.well-known/jwks.json`, and pass that URI explicitly to the local provisioning tool. The URI must not enter tracked environment files:
-
-```sh
-export FEATURE007_LOCAL_TUNNEL_HOST='<actual-runtime-host>.trycloudflare.com'
-export FEATURE007_LOCAL_JWKS_URI="https://${FEATURE007_LOCAL_TUNNEL_HOST}/.well-known/jwks.json"
-curl --fail --silent --output /dev/null "$FEATURE007_LOCAL_JWKS_URI"
-
 set -a
 source .env
 set +a
-npm --prefix apps/gateway run local:feature007:provision -- --jwks-uri "$FEATURE007_LOCAL_JWKS_URI"
+NODE_ENV=development GATEWAY_LOCAL_LOOPBACK_JWKS_ENABLED=true \
+  npm --prefix apps/gateway run local:feature007:provision -- --jwks-uri http://127.0.0.1:3110/.well-known/jwks.json
 ```
 
 The tool is development-only, accepts only local `assistant_dev`, verifies the runtime URI with unchanged Feature 004 public-source policy and hardened retrieval before mutation, and provisions/replays only the fixed local Customer, binding, and TrustProfile. A differing existing authority fails closed. This workflow is local evidence only and does not begin T065 or establish staging readiness.

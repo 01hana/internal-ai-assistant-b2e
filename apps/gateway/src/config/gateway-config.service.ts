@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { localLoopbackJwksEnabled } from '../upstream-auth/jwks-source-policy';
 
 export const MAX_GATEWAY_CLOCK_TOLERANCE_SECONDS = 300;
 export const INTERNAL_GATEWAY_TOKEN_TTL_SECONDS = 300;
@@ -16,6 +17,8 @@ export interface GatewayEnvironment {
   signingKeyReference: string;
   allowedOrigins: readonly string[];
   localSigningBootstrapEnabled: boolean;
+  /** Local development only: see localLoopbackJwksEnabled. */
+  localLoopbackJwksEnabled: boolean;
   port: number;
 }
 
@@ -69,6 +72,7 @@ export function validateGatewayEnvironment(input: Record<string, unknown>): Gate
     signingKeyReference: requireSigningKeyReference(input.GATEWAY_SIGNING_KEY_REFERENCE),
     allowedOrigins: requireAllowedOrigins(input.GATEWAY_ALLOWED_ORIGINS),
     localSigningBootstrapEnabled: optionalBoolean(input.GATEWAY_LOCAL_SIGNING_BOOTSTRAP_ENABLED, false),
+    localLoopbackJwksEnabled: optionalLocalLoopbackJwks(input),
     port: requireIntegerInRange(input.GATEWAY_PORT ?? 4000, 1, 65_535)
   };
 }
@@ -104,6 +108,10 @@ function requireAllowedOrigins(value: unknown): readonly string[] {
     }
   });
   return Object.freeze([...new Set(normalized)]);
+}
+
+function optionalLocalLoopbackJwks(input: Record<string, unknown>): boolean {
+  try { return localLoopbackJwksEnabled(input); } catch { throw new GatewayConfigurationError(); }
 }
 
 function optionalBoolean(value: unknown, defaultValue: boolean): boolean {

@@ -9,10 +9,10 @@ import type { JSONWebKeySet } from 'jose';
 export const JWKS_TIMEOUT_MS = 5000;
 export const JWKS_MAX_RESPONSE_BYTES = 256 * 1024;
 export type JwksDocument = JSONWebKeySet;
-type Response = Readonly<{ statusCode: number; headers: Record<string, string | string[] | undefined>; body: AsyncIterable<Uint8Array> }>;
+export type JwksResponse = Readonly<{ statusCode: number; headers: Record<string, string | string[] | undefined>; body: AsyncIterable<Uint8Array> }>;
 export interface JwksTransport { fetch(value: string): Promise<JwksDocument>; }
 type LookupFn = (hostname: string) => Promise<string[]>;
-type RequestFn = (url: URL, lookupFn: LookupFn, signal: AbortSignal) => Promise<Response>;
+type RequestFn = (url: URL, lookupFn: LookupFn, signal: AbortSignal) => Promise<JwksResponse>;
 type Dependencies = Readonly<{ timeoutMs?: number; resolve?: (hostname: string) => Promise<string[]>; request?: RequestFn }>;
 
 export class HardenedJwksTransport implements JwksTransport {
@@ -36,16 +36,21 @@ export class HardenedJwksTransport implements JwksTransport {
       assertPublicDestination(addresses);
       return addresses;
     }, signal);
-    if (response.statusCode !== 200 || !jsonContentType(response.headers['content-type'])) throw new JwksTransportError();
-    const body = await boundedBody(response.body, signal);
-    let parsed: unknown;
-    try { parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body)); } catch { throw new JwksTransportError(); }
-    if (!parsed || typeof parsed !== 'object' || !Array.isArray((parsed as { keys?: unknown }).keys) || !(parsed as { keys: unknown[] }).keys.length || !(parsed as { keys: unknown[] }).keys.every((key) => key && typeof key === 'object' && !Array.isArray(key))) throw new JwksTransportError();
-    return parsed as JwksDocument;
+    return readJwksDocument(response, signal);
   }
 }
 
-async function nodeRequest(url: URL, lookupFn: LookupFn, signal: AbortSignal): Promise<Response> {
+/** The response checks every JWKS source passes: status 200, JSON content type, bounded size, a non-empty key set. */
+export async function readJwksDocument(response: JwksResponse, signal: AbortSignal): Promise<JwksDocument> {
+  if (response.statusCode !== 200 || !jsonContentType(response.headers['content-type'])) throw new JwksTransportError();
+  const body = await boundedBody(response.body, signal);
+  let parsed: unknown;
+  try { parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body)); } catch { throw new JwksTransportError(); }
+  if (!parsed || typeof parsed !== 'object' || !Array.isArray((parsed as { keys?: unknown }).keys) || !(parsed as { keys: unknown[] }).keys.length || !(parsed as { keys: unknown[] }).keys.every((key) => key && typeof key === 'object' && !Array.isArray(key))) throw new JwksTransportError();
+  return parsed as JwksDocument;
+}
+
+async function nodeRequest(url: URL, lookupFn: LookupFn, signal: AbortSignal): Promise<JwksResponse> {
   if (url.protocol !== 'https:') throw new JwksTransportError();
   const request = httpsRequest;
   return new Promise((resolve, reject) => {
