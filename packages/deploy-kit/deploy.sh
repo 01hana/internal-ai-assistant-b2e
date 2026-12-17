@@ -222,6 +222,16 @@ check("connector.env 的 CONNECTOR_MANIFEST_FILES", same_json(connector.get("CON
 check("connector.env 的 CONNECTOR_CREDENTIAL_PROFILES_JSON", same_json(connector.get("CONNECTOR_CREDENTIAL_PROFILES_JSON"), profile["connector"]["credentialProfiles"]))
 for key, value in profile["connector"]["environment"].items():
     check(f"connector.env 的 {key}", connector.get(key) == value, f"{key}={value}")
+# Core calls only the Connector operations listed in its adapter binding; a profile with new operations needs them here.
+operations = [{"key": op["key"], "version": op["version"]} for op in profile["connector"]["operations"]]
+def binding_operations(raw):
+    try:
+        bindings = json.loads(raw)
+        return [{"key": op["key"], "version": op["version"]} for op in bindings[0]["operations"]] if len(bindings) == 1 else None
+    except (TypeError, ValueError, KeyError, IndexError): return None
+check("core.env 的 ASSISTANT_PRODUCTIZED_ADAPTER_BINDINGS_JSON operations",
+      binding_operations(core.get("ASSISTANT_PRODUCTIZED_ADAPTER_BINDINGS_JSON")) == operations,
+      "這一行 JSON 中的 operations 應為 " + json.dumps(operations, separators=(",", ":")) + "（只改 operations，其他欄位不動）")
 packs = [pack["file"] for pack in profile["core"]["capabilityPacks"]]
 scopes = [policy["file"] for policy in profile["core"].get("queryScopePolicies", [])]
 check("core.env 的 ASSISTANT_CAPABILITY_PACK_PATHS_JSON", same_json(core.get("ASSISTANT_CAPABILITY_PACK_PATHS_JSON"),

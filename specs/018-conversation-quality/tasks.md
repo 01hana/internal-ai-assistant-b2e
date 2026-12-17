@@ -1,7 +1,7 @@
 # Tasks: Feature 018 — Conversation Quality
 
 **Spec**: [`spec.md`](./spec.md)　**Design**: [`design.md`](./design.md)　**Plan**: [`plan.md`](./plan.md)
-**Status**: 進行中
+**Status**: 完成（Gate C PASS，`1.0.0-rc.2` 已發布並部署 Demo）
 
 客戶端的對應工作（題組、Tool、Capability Pack、確認事項）記錄在客戶 repo，本檔只列核心的工作與 Gate 結果。
 
@@ -106,6 +106,11 @@
 
 - 2026-12-14 發布前先修正本機啟動（不屬於 018 的功能，獨立 commit）：Cloudflare 臨時 tunnel 持續回 429，`local:start` 無法啟動。改為本機 Gateway 直接讀取這台電腦上的 JWKS（`GATEWAY_LOCAL_LOOPBACK_JWKS_ENABLED`，只在 NODE_ENV development／test 接受，其他環境拒絕啟動；只接受 `http://127.0.0.1:<port>`），不再需要 cloudflared。正式環境仍要求公開 HTTPS 的 JWKS，`HardenedJwksTransport` 不變。
 
-- [ ] T023 發布 `1.0.0-rc.2`；依客戶的 runbook 升級部署環境（含 query-scope 掛載）。
+- [x] T023 發布 `1.0.0-rc.2`；依客戶的 runbook 升級部署環境（含 query-scope 掛載）。
   - 2026-12-14 決定：第一個客戶的 Demo 這次啟用公司範圍規則（query-scope）；業務尚未確認的詞以題組驗證。升級時 preflight 會指出 `CONNECTOR_MANIFEST_FILES`（新增工單 manifest）與 `ASSISTANT_QUERY_SCOPE_POLICY_PATHS_JSON` 兩行要更新；provision 會新增 7 支工單 Tool；回歸題組加入工單問題。部署手冊在 Phase C 時更新。
-- [ ] T024 **Gate C**：以部署環境為 `--target` 執行題組，與本機結果一致；`specs/README.md` 更新狀態。
+  - 發布前驗證（2026-12-14，Mac）：typecheck、lint、build；Core 全套、e2e（修正 `non-functional` 同時請求前未綁定 server 造成的 ECONNRESET）、Gateway、Connector Runtime、connector-runtime-contract、Identity Bridge，以及 local-assistant、deploy-kit、assistant-cli、release 測試與 `verify:example-connector` 全部通過。
+  - 發布：`release.mjs prepare 1.0.0-rc.2` → `chore(release): 1.0.0-rc.2`（CHANGELOG 改寫為給整合工程師的說明）→ `publish --dry-run` → `publish`；tag `v1.0.0-rc.2` 已推送。客戶 repo 改鎖 rc.2，Connector 測試以 registry 上的 SDK／contract 通過，Connector 映像以 rc.2 基底建置。
+  - Demo 升級：preflight 指出兩行 env 後更新、provision 新增 7 支工單 Tool 與 Pack 1.2.0、`deploy.sh upgrade` 完成。升級後工單查詢回 `TOOL_EXECUTION_FAILED`：`core.env` 的 `ASSISTANT_PRODUCTIZED_ADAPTER_BINDINGS_JSON` 只列出首次部署時的 3 個 operation，preflight 沒有檢查。主機上只更新該欄位的 operations 並 `deploy.sh app` 重建 Core 後正常。deploy-kit preflight 已補上這項檢查（下一個版本發布）。
+  - 主機備份：`secrets/` 的私鑰屬 uid 1000，備份部署檔案要用 `sudo tar`（部署手冊同步修正）。
+- [x] T024 **Gate C**：以部署環境為 `--target` 執行題組，與本機結果一致；`specs/README.md` 更新狀態。
+  - 2026-12-14 **PASS**（gates/gate-c.md）：Demo（`1.0.0-rc.2`）一般帳號 `--repeat 3`：29 通過、0 失敗、5 已知缺口，與本機 Gate B2 相同（本機偶發的 q12、r8 在 Demo 三次皆通過）。Demo 沒有廠商測試帳號，廠商的權限驗證以本機 Gate B2 為準。
