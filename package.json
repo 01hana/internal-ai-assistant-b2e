@@ -5,7 +5,7 @@
   "description": "Internal backend AI assistant core service.",
   "license": "UNLICENSED",
   "scripts": {
-    "local:start": "node dev/local-assistant/local-start.mjs",
+    "local:start": "node dev/local-assistant/local-start-logged.mjs",
     "local:stop": "node dev/local-assistant/local-stop.mjs",
     "local:status": "node dev/local-assistant/local-status.mjs",
     "local:doctor": "node dev/local-assistant/local-doctor.mjs",
@@ -14,6 +14,7 @@
     "test:assistant-cli": "npm --prefix packages/assistant-cli run build && node --test packages/assistant-cli/test/*.test.mjs",
     "verify:example-connector": "bash scripts/verify-example-connector.sh",
     "test:release": "node --test scripts/test/*.test.mjs",
+    "pack:local": "node scripts/pack-local.mjs",
     "build": "nest build",
     "build:identity-contract": "npm --prefix packages/internal-identity-contract run build",
     "build:gateway": "npm --prefix apps/gateway run build",
