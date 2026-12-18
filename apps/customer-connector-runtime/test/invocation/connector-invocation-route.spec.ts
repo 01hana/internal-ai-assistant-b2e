@@ -1,7 +1,7 @@
 import request from 'supertest';
 import { createCustomerConnectorRuntimeApplication } from '../../src/main';
 import { validRuntimeEnvironment } from '../fixtures/runtime-environment';
-import { parseConnectorInvocationRequestV1 } from '@internal-ai-assistant/connector-runtime-contract';
+import { parseConnectorInvocationRequestV1 } from '@ideaxpress/connector-runtime-contract';
 import { ConnectorInvocationService } from '../../src/invocation/connector-invocation.service';
 import { OperationManifestRegistry } from '../../src/manifest/operation-manifest.registry';
 import { customerBOperation, parsedManifest } from '../fixtures/phase5-manifests';

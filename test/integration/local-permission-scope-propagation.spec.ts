@@ -16,7 +16,7 @@ import { ToolPermissionPrecheckService } from '../../src/permissions/tool-permis
 import { RiskLevel, ToolOperation } from '../../src/generated/prisma/enums';
 
 const REQUEST_ID = 'req-local-permission-scope-propagation';
-const REQUIRED_SCOPE = 'menu:SCM_DASHBOARD:read';
+const REQUIRED_SCOPE = 'menu:ERP_DASHBOARD:read';
 
 describe('real Gateway to Backend permission-scope propagation', () => {
   it('preserves the canonical dashboard scope through verification, issuance, Backend identity, CustomerScope, and precheck', async () => {
@@ -25,10 +25,10 @@ describe('real Gateway to Backend permission-scope propagation', () => {
     const upstreamIssuer = 'https://local-upstream.test';
     const upstreamAudience = 'local-gateway';
     const upstreamToken = await new SignJWT({
-      integration_id: 'shinmone-scm-assistant-local',
+      integration_id: 'integration-erp',
       sub: 'actor-local',
       org_id: 'organization-local',
-      host_app: 'shinmone-scm',
+      host_app: 'erp',
       roles: [],
       permission_scopes: [REQUIRED_SCOPE]
     })
@@ -47,7 +47,7 @@ describe('real Gateway to Backend permission-scope propagation', () => {
     });
     const profile = {
       id: 'local-profile',
-      integrationId: 'shinmone-scm-assistant-local',
+      integrationId: 'integration-erp',
       expectedIssuer: upstreamIssuer,
       expectedAudience: upstreamAudience,
       jwksUri: 'https://local-upstream.test/jwks',
@@ -72,9 +72,9 @@ describe('real Gateway to Backend permission-scope propagation', () => {
     const productionCanonicalIdentityResolver = new CanonicalIdentityResolver(
       {
         findByIntegrationId: async () => ({
-          integrationId: 'shinmone-scm-assistant-local',
-          customerId: 'customer-shinmone-scm-local',
-          allowedHostApp: 'shinmone-scm',
+          integrationId: 'integration-erp',
+          customerId: 'customer-a',
+          allowedHostApp: 'erp',
           enabled: true
         })
       } as never,

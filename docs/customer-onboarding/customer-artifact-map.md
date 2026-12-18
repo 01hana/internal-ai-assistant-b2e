@@ -1,6 +1,6 @@
 # 可重複使用的客戶能力產物對照表
 
-本文件是從[新模 `work-orders.count` 驗收紀錄](../../customers/shinmone/docs/work-orders-count-acceptance.md)整理出的文件對照表，不是另一套 registry 或執行期 schema。它補充了[接入指南](./onboarding-guide.md)、[流程檢核表](./capability-onboarding-checklist.md)與[發布審查檢核表](./review-checklist.md)。第二個客戶通常只需提供範圍明確的產物及已核准的 provisioning；不需分叉通用 Core。
+本文件是從第一個客戶的驗收經驗整理出的文件對照表，不是另一套 registry 或執行期 schema。它補充了[接入指南](./onboarding-guide.md)、[流程檢核表](./capability-onboarding-checklist.md)與[發布審查檢核表](./review-checklist.md)。第二個客戶通常只需提供範圍明確的產物及已核准的 provisioning；不需分叉通用 Core。
 
 ## 各層責任歸屬
 
@@ -12,7 +12,22 @@
 | 客戶端本地 | 固定的 Connector operation manifest、上游 method／path／query 及回應擷取；integration 註冊、credential provider／profile、上游信任與目的地政策。 | 在客戶端本地責任範圍內部署已審查的 operation 與憑證設定。僅記錄參照，不得記錄機密值。 |
 | 經人工審查的業務權威 | 標籤、物件、含義、日期基準與期間邊界、公司範圍、權限、敏感度／欄位揭露、不支援案例。 | 業務、技術、安全及維運負責人核准尚未釐清的含義與發布邊界；僅從來源擷取資訊不能視為核准。 |
 
-對新模而言，`工單`、`VendorCode`、System Company／Supplier 規則、`/Dashboard/KPIStats` 及 `NewOrders.Current` 都應保留在客戶產物、特定 Tool 中繼資料、測試或接入證據內。不得將它們變成通用產品判斷規則。
+客戶的業務詞彙、公司／供應商規則、上游 API 路徑與回應欄位，都應保留在客戶資料夾的產物、特定 Tool 中繼資料、測試或接入證據內。不得將它們變成通用產品判斷規則。
+
+## 檔案位置
+
+客戶產物放在客戶 repo 的客戶資料夾（結構見 repo 根目錄 `AGENTS.md`，完整範例見 `examples/customer-company-x/`），以 `assistant validate` 檢查格式：
+
+| 產物 | 客戶資料夾中的位置 |
+| --- | --- |
+| ToolDefinition | `tools/<name>/<version>.json` |
+| Customer／Integration／HostApp、CustomerToolPolicy | `provision/<environment>.json`（部署時由 `deploy.sh provision` 寫入資料庫） |
+| Capability Pack（語意、參數、綁定） | `capability-packs/<packId>/<version>.json` |
+| ConnectorManifest 與 Connector 程式 | `connector/`（以 `@ideaxpress/connector-sdk` 撰寫） |
+| DeploymentBinding 中客戶專屬的值 | `deploy/<environment>/deploy-profile.json` |
+| AssistantExperienceConfig | `assistant-experience/<version>.json` |
+| 公司範圍規則 | `query-scope/` |
+| 來源清單、語意目錄、Human Review、驗收紀錄 | `docs/` |
 
 ## 第一個唯讀能力的最小產物集合
 
@@ -30,7 +45,7 @@
 | 包含固定 operation、回應驗證／擷取的 ConnectorManifest | Connector-backed Tool 為 Required | 客戶端本地；執行技術審查及契約測試。 |
 | CredentialConfiguration 參照／profile 及生命週期負責人 | 已驗證的上游為 Required；文件不得含機密 | 客戶端本地；由安全及維運審查。新的 provider 實作為 Conditional。 |
 | DeploymentBinding：精確的 adapter operation、Connector 部署、目的地／可信任情境 | 遠端 Connector 執行為 Required | 中央部署權威加上客戶端本地註冊；由維運審查。 |
-| AssistantExperienceConfig（`customers/<customer>/assistant-experience/<version>.json`）：問候語、Quick Replies、追問 | Optional；未提供時使用 Core 問候語且不提供選項 | 客戶範圍的中央設定；文字與選項須經人工審查（`HUMAN_VERIFIED`），provisioning CLI 會依 Active Pack 驗證宣告的能力。請參閱 [Feature 013 架構](../architecture/assistant-conversation-experience.md)。 |
+| AssistantExperienceConfig（客戶資料夾的 `assistant-experience/<version>.json`）：問候語、Quick Replies、追問 | Optional；未提供時使用 Core 問候語且不提供選項 | 客戶範圍的中央設定；文字與選項須經人工審查（`HUMAN_VERIFIED`），provisioning CLI 會依 Active Pack 驗證宣告的能力。請參閱 [Feature 013 架構](../architecture/assistant-conversation-experience.md)。 |
 | SemanticEvalSet，以及負向／隔離／權限／manifest 測試 | Required | 客戶專屬測試；審查預期結果。 |
 | AcceptanceRecord，包含真實端對端證據及已知限制 | 驗收前為 Required | 經人工審查的結案紀錄；絕不可從執行期成功推斷已部署的 commit。 |
 | Frontend 原始碼、Backend 原始碼、OpenAPI、SDK、文件或訪談 | 條件式來源，不強制成對提供儲存庫 | 針對每項事實使用最有力的可用證據；未釐清的語意交由人工審查。 |

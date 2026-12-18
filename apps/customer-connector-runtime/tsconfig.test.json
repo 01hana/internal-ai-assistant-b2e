@@ -3,7 +3,12 @@
   "compilerOptions": {
     "noEmit": true,
     "rootDir": ".",
-    "types": ["jest", "node"]
+    "types": ["jest", "node"],
+    "paths": {
+      "@ideaxpress/connector-runtime-contract": ["../../packages/connector-runtime-contract/dist/index.d.ts"],
+      "@ideaxpress/connector-sdk": ["src/sdk/index.ts"],
+      "@ideaxpress/connector-sdk/testing": ["src/sdk/testing.ts"]
+    }
   },
-  "include": ["src/**/*.ts", "integrations/**/*.ts", "test/**/*.ts"]
+  "include": ["src/**/*.ts", "test/**/*.ts"]
 }

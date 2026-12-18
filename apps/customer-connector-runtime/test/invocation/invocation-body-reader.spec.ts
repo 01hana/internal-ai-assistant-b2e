@@ -2,7 +2,7 @@ import { Readable } from 'node:stream';
 import { EventEmitter } from 'node:events';
 import { readBoundedInvocationBody } from '../../src/invocation/invocation-body.reader';
 import { ConnectorInvocationController } from '../../src/invocation/connector-invocation.controller';
-import { CONNECTOR_INVOCATION_MAX_REQUEST_BYTES } from '@internal-ai-assistant/connector-runtime-contract';
+import { CONNECTOR_INVOCATION_MAX_REQUEST_BYTES } from '@ideaxpress/connector-runtime-contract';
 import { LocalConnectorDiagnostics, type RuntimeDiagnosticEvent } from '../../src/diagnostics/local-connector-diagnostics';
 
 describe('Phase 6 fail-fast invocation body intake', () => {

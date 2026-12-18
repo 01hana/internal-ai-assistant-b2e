@@ -242,7 +242,7 @@ describe('Feature 008 ToolDefinition result-policy authority', () => {
       operation: 'read',
       connectorKey: 'business',
       timeoutMs: 5000,
-      requiredPermissionScopes: ['menu:SCM_DASHBOARD:read']
+      requiredPermissionScopes: ['menu:ERP_DASHBOARD:read']
     });
     expect(parseToolDiscoveryMetadataV1(resolution.resolved!.tool.inputSchema)).toEqual({
       version: '1',
@@ -266,7 +266,7 @@ describe('Feature 008 ToolDefinition result-policy authority', () => {
       })
     );
     expect(JSON.stringify(resolution.resolved!.tool.inputSchema)).not.toMatch(
-      /customer-a|integration-erp|host.?app|shinmone|Dashboard|credential|token|connectorContextRef|這個月新增幾張工單/i
+      /customer-a|integration-erp|host.?app|Dashboard|credential|token|connectorContextRef|這個月新增幾張工單/i
     );
 
     await expect(registry.resolveToolForCustomer(

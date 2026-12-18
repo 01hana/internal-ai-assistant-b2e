@@ -1,61 +1,36 @@
+// Generates the local Connector Runtime, Backend and Identity Bridge configuration for the local customer repo
+// (dev/local-assistant/local-customer.mjs). Every customer-specific value comes from its deploy profile, with the
+// same mapping as packages/deploy-kit/host-config.sh; keys are local and never leave .local-secrets. The local stack
+// runs one customer at a time, so each run rewrites the three files for that customer.
 import { createPrivateKey, createPublicKey, generateKeyPairSync } from 'node:crypto';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { isIP } from 'node:net';
-import { basename, dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
-import { assertDedicatedShinmoneRuntime, mergeLocalCapabilityPaths, mergeLocalServiceKeys,
-  mergeScopedLocalEntries } from './local-config-merge.mjs';
+import { loadLocalCustomer } from '../local-assistant/local-customer.mjs';
+import { LOCAL_INTEGRATION_DIR, localManifestPaths } from './build-integration.mjs';
 
 const root = resolve(import.meta.dirname, '../..');
 const localRoot = join(root, '.local-secrets/connector-local');
 const centralKeyPath = join(localRoot, 'central/central-service-private.pem');
 const bridgeKeyPath = join(localRoot, 'bridge/bridge-binding-private.pem');
-const c01ManifestNames = [
-  'work-orders.monthly-new-count.manifest.json',
-  'work-orders.today-new-count.manifest.json',
-  'work-orders.weekly-new-count.manifest.json'
-];
-const toolMode = process.argv.length === 3 && process.argv[2] === '--kpistats-demo'
-  ? 'kpistats-demo' : process.argv.length === 2 ? 'c01' : undefined;
-if (!toolMode) throw new Error('Unsupported Shinmone local tool mode.');
-const demoManifestName = 'kpistats-six-metric.demo.manifest.json';
-const manifestNames = toolMode === 'c01' ? c01ManifestNames : [demoManifestName];
-const manifestPaths = manifestNames.map((name) => join(localRoot, 'runtime', name));
-const capabilityPackPath = toolMode === 'c01'
-  ? join(root, 'customers/shinmone/capability-packs/shinmone-scm-local/1.0.0.json')
-  : join(localRoot, 'runtime', 'shinmone-kpistats-demo-active.pack.json');
-const operationKeys = toolMode === 'c01'
-  ? ['work-orders.monthly-new-count', 'work-orders.today-new-count', 'work-orders.weekly-new-count']
-  : ['shinmone.kpistats.snapshot.today', 'shinmone.kpistats.snapshot.weekly', 'shinmone.kpistats.snapshot.monthly'];
+const customer = loadLocalCustomer();
+const profileConnector = customer.connector;
+const manifestPaths = localManifestPaths(customer);
 const overlayEnvironment = readEnvironment(join(root, 'dev/connector-local/.env'));
 const localLanIp = overlayEnvironment.LOCAL_LAN_IP;
 const runtimeFacadePort = overlayEnvironment.LOCAL_CONNECTOR_RUNTIME_HTTPS_PORT;
-const shinmoneFacadePort = overlayEnvironment.LOCAL_SHINMONE_HTTPS_PORT;
-if (isIP(localLanIp) !== 4 || localLanIp.startsWith('127.') || !port(runtimeFacadePort) || !port(shinmoneFacadePort)) {
+const upstreamFacadePort = overlayEnvironment.LOCAL_UPSTREAM_HTTPS_PORT;
+if (isIP(localLanIp) !== 4 || localLanIp.startsWith('127.') || !port(runtimeFacadePort) || !port(upstreamFacadePort)) {
   throw new Error('The ignored connector-local .env must contain a non-loopback IPv4 address and valid facade ports.');
 }
 
-const context = Object.freeze({
-  customerId: 'customer-shinmone-scm-local',
-  integrationId: 'shinmone-scm-assistant-local',
-  hostApp: 'shinmone-scm',
-  connectorInstanceId: 'shinmone-scm-connector-local-1'
-});
-const existingRuntime = readEnvironment(join(localRoot, 'runtime.env'), true);
-const existingBackend = readEnvironment(join(localRoot, 'backend.env'), true);
-assertDedicatedShinmoneRuntime(existingRuntime.CONNECTOR_RUNTIME_CONTEXT_JSON, context);
-if (existingRuntime.CONNECTOR_MANIFEST_FILES) {
-  const existingManifests = JSON.parse(existingRuntime.CONNECTOR_MANIFEST_FILES);
-  if (!Array.isArray(existingManifests) || existingManifests.some((path) =>
-    typeof path !== 'string' || ![...c01ManifestNames, demoManifestName].includes(basename(path)))) {
-    throw new Error('The local Connector Runtime has non-Shinmone manifests; mode switch is blocked.');
-  }
-}
-const connectorKey = 'business';
+const context = customer.context;
+const connectorKey = profileConnector.key;
 const localLanCidr = `${localLanIp}/32`;
 const central = Object.freeze({
-  profileKey: 'central-shinmone-local-v1',
+  profileKey: profileConnector.centralServiceProfileKey,
   typ: 'assistant-connector-service+jwt',
   issuer: 'urn:local-dev:assistant:connector',
   subject: 'local-central-adapter',
@@ -66,48 +41,25 @@ const central = Object.freeze({
 const bridge = Object.freeze({
   profileKey: 'BRIDGE_BINDING_TRANSPORT_V1',
   typ: 'assistant-connector-binding+jwt',
-  issuer: 'urn:local-dev:shinmone-binding',
-  subject: 'local-shinmone-binding-client',
-  audience: 'urn:local-dev:connector-binding:shinmone',
-  keyDomain: 'local-shinmone-binding-signing',
-  kid: 'local-shinmone-binding-20260919',
-  providerKey: 'shinmone-idx-bootstrap-v1'
+  issuer: profileConnector.binding.issuer,
+  subject: 'local-binding-client',
+  audience: profileConnector.binding.audience,
+  keyDomain: profileConnector.binding.keyDomain,
+  kid: 'local-binding-20260919',
+  providerKey: profileConnector.binding.providerKey
 });
-if (existingBackend.ASSISTANT_CONNECTOR_SERVICE_ISSUER &&
-    existingBackend.ASSISTANT_CONNECTOR_SERVICE_ISSUER !== central.issuer) {
-  throw new Error('The shared Backend uses another Connector issuer; Shinmone mode switch is blocked.');
-}
 
 const centralJwk = ensureKey(centralKeyPath, central.kid);
 const bridgeJwk = ensureKey(bridgeKeyPath, bridge.kid);
 if (centralJwk.n === bridgeJwk.n) throw new Error('Local Central and Bridge keys must be distinct.');
-
-for (const [index, manifestPath] of manifestPaths.entries()) {
-  const manifestSource = join(root, 'apps/customer-connector-runtime/integrations/shinmone', manifestNames[index]);
-  mkdirSync(dirname(manifestPath), { recursive: true });
-  if (existsSync(manifestPath)) {
-    if (!readFileSync(manifestPath).equals(readFileSync(manifestSource))) throw new Error('Local manifest copy differs from the checked-in manifest.');
-  } else {
-    copyFileSync(manifestSource, manifestPath);
-  }
-  chmodSync(manifestPath, 0o444);
-}
-if (toolMode === 'kpistats-demo') {
-  const staged = JSON.parse(readFileSync(join(root,
-    'customers/shinmone/capability-packs/shinmone-scm-kpistats-demo/1.0.0.json'), 'utf8'));
-  if (staged.active !== false || staged.customerId !== context.customerId ||
-      staged.integrationId !== context.integrationId ||
-      JSON.stringify(staged.bindings.map((binding) => binding.target.toolKey)) !== JSON.stringify(operationKeys)) {
-    throw new Error('Staged KPIStats Demo pack does not match the local integration.');
-  }
-  writeFileSync(capabilityPackPath, `${JSON.stringify({ ...staged, active: true })}\n`, { mode: 0o600 });
-  chmodSync(capabilityPackPath, 0o600);
+if (manifestPaths.some((path) => !existsSync(path))) {
+  throw new Error('Build the local Connector integration first (node dev/connector-local/build-integration.mjs).');
 }
 
 const runtimeEnvironment = {
   LOCAL_DEVELOPMENT: '1',
-  SHINMONE_LOCAL_TOOL_MODE: toolMode,
   LOCAL_CONNECTOR_DIAGNOSTICS: '1',
+  CONNECTOR_INTEGRATION_DIR: LOCAL_INTEGRATION_DIR,
   CONNECTOR_RUNTIME_PROCESS_ROLE: 'single-replica',
   CONNECTOR_REPLAY_CACHE_MAX_ENTRIES: '64',
   CONNECTOR_BINDING_STORE_MAX_ENTRIES: '4096',
@@ -137,32 +89,27 @@ const runtimeEnvironment = {
     keys: [{ kid: bridge.kid, status: 'active', publicJwk: bridgeJwk }],
     providerKey: bridge.providerKey
   }]),
-  CONNECTOR_CREDENTIAL_PROFILES_JSON: json([{
-    credentialProfileRef: 'shinmone-idx-bearer-v1',
-    credentialProviderKey: bridge.providerKey,
-    applicationStrategyKey: 'shinmone-fixed-bearer-v1',
-    credentialKind: 'bearer-v1'
-  }]),
-  CONNECTOR_UPSTREAMS_JSON: json([{
-    upstreamServiceRef: 'shinmone-scm-api',
-    origin: `https://shinmone-upstream.local.test:${shinmoneFacadePort}`,
-    basePath: '/APIs/SCM',
+  CONNECTOR_CREDENTIAL_PROFILES_JSON: json(profileConnector.credentialProfiles),
+  // Every upstream goes through the local HTTPS facade (dev/connector-local/Caddyfile), which forwards to
+  // LOCAL_UPSTREAM_TARGET when the developer sets one.
+  CONNECTOR_UPSTREAMS_JSON: json(profileConnector.upstreams.map((upstream) => ({
+    upstreamServiceRef: upstream.upstreamServiceRef,
+    origin: `https://customer-upstream.local.test:${upstreamFacadePort}`,
+    basePath: upstream.basePath,
     addressMode: 'allowlisted_networks',
     allowedCidrs: [localLanCidr]
-  }]),
-  CONNECTOR_MANIFEST_FILES: json(manifestPaths)
+  }))),
+  CONNECTOR_MANIFEST_FILES: json(manifestPaths),
+  ...profileConnector.environment
 };
 
 const backendEnvironment = {
-  ASSISTANT_CAPABILITY_PACK_PATHS_JSON: mergeLocalCapabilityPaths(
-    existingBackend.ASSISTANT_CAPABILITY_PACK_PATHS_JSON, capabilityPackPath, context, root),
-  ASSISTANT_PRODUCTIZED_ADAPTER_BINDINGS_JSON: mergeScopedLocalEntries(
-    existingBackend.ASSISTANT_PRODUCTIZED_ADAPTER_BINDINGS_JSON, {
+  ASSISTANT_CAPABILITY_PACK_PATHS_JSON: json(customer.capabilityPackPaths),
+  ASSISTANT_PRODUCTIZED_ADAPTER_BINDINGS_JSON: json([{
     version: '1', active: true, ...context, connectorKey,
-    operations: operationKeys.map((key) => ({ key, version: '1.0.0' }))
-  }, context, 'Adapter bindings'),
-  ASSISTANT_CONNECTOR_DEPLOYMENTS_JSON: mergeScopedLocalEntries(
-    existingBackend.ASSISTANT_CONNECTOR_DEPLOYMENTS_JSON, {
+    operations: profileConnector.operations.map(({ key, version }) => ({ key, version }))
+  }]),
+  ASSISTANT_CONNECTOR_DEPLOYMENTS_JSON: json([{
     version: '1', ...context, connectorKey, active: true,
     invocationUri: `https://connector-runtime.local.test:${runtimeFacadePort}/v1/connector/invocations`,
     serviceAuthProfileKey: central.profileKey,
@@ -170,9 +117,8 @@ const backendEnvironment = {
     maxRequestBytes: 16384,
     maxResponseBytes: 16384,
     maxTransportMs: 4500
-  }, context, 'Connector deployments'),
-  ASSISTANT_CONNECTOR_SERVICE_KEYS_JSON: mergeLocalServiceKeys(
-    existingBackend.ASSISTANT_CONNECTOR_SERVICE_KEYS_JSON, {
+  }]),
+  ASSISTANT_CONNECTOR_SERVICE_KEYS_JSON: json([{
     profileKey: central.profileKey,
     typ: central.typ,
     subject: central.subject,
@@ -183,13 +129,15 @@ const backendEnvironment = {
       publicJwk: centralJwk,
       privateKeyReference: pathToFileURL(centralKeyPath).toString()
     }]
-  }),
+  }]),
   ASSISTANT_CONNECTOR_SERVICE_ISSUER: central.issuer
 };
 
 const bridgeEnvironment = {
   LOCAL_DEVELOPMENT: '1',
   LOCAL_CONNECTOR_DIAGNOSTICS: '1',
+  BRIDGE_INTEGRATION_ID: context.integrationId,
+  BRIDGE_HOST_APP: context.hostApp,
   BRIDGE_CONNECTOR_BINDING_URI: `https://connector-runtime.local.test:${runtimeFacadePort}/v1/internal/connector-bindings`,
   BRIDGE_CONNECTOR_BINDING_DESTINATION_POLICY: json({ mode: 'allowlisted_networks', allowedCidrs: [localLanCidr] }),
   BRIDGE_CONNECTOR_BINDING_CONTEXT_JSON: json({

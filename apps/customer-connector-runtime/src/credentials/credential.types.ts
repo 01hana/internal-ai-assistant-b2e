@@ -1,7 +1,7 @@
 import type {
   ConnectorBindingTrustedContextV1,
   ExecutionScopedCredentialMaterial
-} from '@internal-ai-assistant/connector-runtime-contract';
+} from '@ideaxpress/connector-runtime-contract';
 import type { MappedReadRequest } from '../manifest/request-profile.registry';
 
 declare const appliedCredentialRequestBrand: unique symbol;

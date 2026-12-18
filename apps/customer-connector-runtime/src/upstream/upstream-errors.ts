@@ -1,4 +1,4 @@
-import type { ConnectorErrorCode } from '@internal-ai-assistant/connector-runtime-contract';
+import type { ConnectorErrorCode } from '@ideaxpress/connector-runtime-contract';
 
 export type UpstreamFailureKind = 'uri' | 'dns' | 'tls' | 'redirect' | 'encoding' | 'connection' | 'status' | 'response' | 'timeout' | 'cancelled';
 export type SafeUpstreamFailure = Readonly<{ ok: false; code: Extract<ConnectorErrorCode,

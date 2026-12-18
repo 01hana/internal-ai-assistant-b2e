@@ -7,8 +7,9 @@ import type {
   CapabilityRefV1,
   CapabilityResolutionResultV1
 } from './capability-pack.types';
+import { normalizeCandidate, normalizeSemantic, validateCapabilityCanonicalValue } from './capability-parameter-values';
 
-const SAFE_IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;
+export { validateCapabilityCanonicalValue };
 
 export interface CapabilityParameterResolutionInput {
   readonly capability: CapabilityDefinitionV1;
@@ -74,13 +75,6 @@ export class CapabilityParameterResolverService {
   }
 }
 
-export function validateCapabilityCanonicalValue(
-  definition: CapabilityParameterDefinitionV1,
-  value: unknown
-): CanonicalParameterValueV1 | undefined {
-  return normalizeCandidate(definition, value);
-}
-
 function collectCandidates(
   definition: CapabilityParameterDefinitionV1,
   input: CapabilityParameterResolutionInput
@@ -118,23 +112,6 @@ function collectCandidates(
   return { values: values.slice(0, MAX_CANDIDATES_MATERIALIZED), invalidCapture };
 }
 
-function normalizeCandidate(
-  definition: CapabilityParameterDefinitionV1,
-  candidate: unknown
-): CanonicalParameterValueV1 | undefined {
-  if (typeof candidate !== 'string') return undefined;
-  const value = candidate.normalize('NFKC').trim();
-  if (definition.type === 'enum') {
-    const semantic = normalizeSemantic(value);
-    const match = definition.values.find((entry) => normalizeSemantic(entry.value) === semantic ||
-      entry.aliases.some((alias) => normalizeSemantic(alias) === semantic));
-    return match?.value;
-  }
-  if (value.length === 0 || value.length > definition.maxLength || !SAFE_IDENTIFIER.test(value)) return undefined;
-  if (definition.prefixes.length > 0 && !definition.prefixes.some((prefix) => value.startsWith(prefix))) return undefined;
-  return value;
-}
-
 function captureAfterTerm(text: string, term: string): string[] {
   const normalizedText = text.normalize('NFKC');
   const normalizedTerm = term.normalize('NFKC');
@@ -155,10 +132,6 @@ function captureAfterTerm(text: string, term: string): string[] {
 
 function identifierTokens(text: string): string[] {
   return text.match(/[A-Za-z0-9][A-Za-z0-9._:-]*/g) ?? [];
-}
-
-function normalizeSemantic(value: string): string {
-  return value.normalize('NFKC').toLocaleLowerCase('en-US').replace(/[\p{P}\p{S}\s]+/gu, ' ').trim();
 }
 
 function issues(

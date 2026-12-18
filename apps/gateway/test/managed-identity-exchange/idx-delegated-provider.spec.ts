@@ -77,7 +77,7 @@ describe('IDX post-acceptance identity mapping (T018)', () => {
     const fixture = adapter();
     const identity = await fixture.verify();
 
-    expect(identity).toEqual({ subject: '60290329-0000-a000-0001-000000000001', organization: '60290329-0000-a000-0001-000000000001', anchors: [{ kind: 'idx_entry', value: '60290329-0000-a001-0001-000000000001' }], trustedPermissionMaterial: { kind: 'idx-menu-detail/v1', menus: [{ menuId: 'SCM_ORDERS', actions: ['read', 'update', 'export', 'approval'] }] } });
+    expect(identity).toEqual({ subject: '60290329-0000-a000-0001-000000000001', organization: '60290329-0000-a000-0001-000000000001', anchors: [{ kind: 'idx_entry', value: '60290329-0000-a001-0001-000000000001' }], trustedPermissionMaterial: { kind: 'idx-menu-detail/v1', menus: [{ menuId: 'ERP_ORDERS', actions: ['read', 'update', 'export', 'approval'] }] } });
     expect(Object.isFrozen(identity)).toBe(true);
     expect(Object.isFrozen((identity as { anchors: readonly unknown[] }).anchors)).toBe(true);
     expect(Object.isFrozen((identity as { anchors: readonly unknown[] }).anchors[0])).toBe(true);
@@ -174,7 +174,7 @@ function acceptedResponse(overrides: Record<string, unknown> = {}) {
 }
 
 function menuDetailBody() {
-  return { Code: 200, ExecutionTime: '12ms', Message: '', Version: '1.0.0', Data: [{ UUID: 'menu-uuid', MenuID: 'SCM_ORDERS', Category: 'SCM', Patrilineal: null, Sorting: '120', Memo: 'Orders', MenuNode: [{ UUID: 'node-uuid', UUID_Menu: 'menu-uuid', Language: 'language-uuid', MenuName: 'Orders', Icon: 'assignment', ProgramCode: null, ProgramPath: '/orders', StartMethod: null, Memo: 'Orders' }], MenuPermission: { UUID: 'permission-uuid', UUID_Menu: 'menu-uuid', Insert: 'N', Update: 'Y', Delete: 'N', Print: 'N', Import: 'N', Export: 'Y', Copy: 'N', Approval: 'Y', Others: null, Memo: 'Orders' } }] };
+  return { Code: 200, ExecutionTime: '12ms', Message: '', Version: '1.0.0', Data: [{ UUID: 'menu-uuid', MenuID: 'ERP_ORDERS', Category: 'ERP', Patrilineal: null, Sorting: '120', Memo: 'Orders', MenuNode: [{ UUID: 'node-uuid', UUID_Menu: 'menu-uuid', Language: 'language-uuid', MenuName: 'Orders', Icon: 'assignment', ProgramCode: null, ProgramPath: '/orders', StartMethod: null, Memo: 'Orders' }], MenuPermission: { UUID: 'permission-uuid', UUID_Menu: 'menu-uuid', Insert: 'N', Update: 'Y', Delete: 'N', Print: 'N', Import: 'N', Export: 'Y', Copy: 'N', Approval: 'Y', Others: null, Memo: 'Orders' } }] };
 }
 
 function acceptedClaims(): Record<string, unknown> {

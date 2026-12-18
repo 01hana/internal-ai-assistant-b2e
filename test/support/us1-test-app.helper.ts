@@ -48,6 +48,9 @@ import type { ToolRegistryService } from '../../src/tools/tool-registry.service'
 import type { QueryScopeActivation, QueryScopeRegistration } from '../../src/query-scope/query-scope.types';
 import { ConfigService } from '@nestjs/config';
 
+// Relative Capability Pack paths are repository paths, whichever package's Jest run (and cwd) loads this helper.
+const REPOSITORY_ROOT = resolve(__dirname, '../..');
+
 type SessionRecord = {
   id: string;
   customerId?: string;
@@ -494,7 +497,7 @@ export async function createUs1TestAppWithState(
     (options.capabilityPackPaths ?? [
       'test/fixtures/capability-packs/customer-a-reference.v1.json',
       'test/fixtures/capability-packs/customer-b-inventory.v1.json'
-    ]).map((path) => resolve(path))
+    ]).map((path) => resolve(REPOSITORY_ROOT, path))
   );
 
   const state = createInitialState();
@@ -2003,7 +2006,7 @@ function createInitialState(): MockState {
         customerId: 'customer-a', toolDefinitionId, enabled: true, requiredRoles: [], requiredPermissionScopes: []
       })),
       {
-        customerId: 'customer-a', toolDefinitionId: 'tool-definition-shinmone-monthly-new-count-001',
+        customerId: 'customer-a', toolDefinitionId: 'tool-definition-work-orders-monthly-new-count-001',
         enabled: true, requiredRoles: [], requiredPermissionScopes: []
       },
       {
@@ -3004,13 +3007,13 @@ function createToolDefinitions(baseDate: Date): ToolDefinitionRecord[] {
       timeoutMs: 5000,
       baseDate
     }),
-    createShinmoneReferenceToolDefinition(baseDate)
+    createWorkOrdersMonthlyCountToolDefinition(baseDate)
   ];
 }
 
-function createShinmoneReferenceToolDefinition(baseDate: Date): ToolDefinitionRecord {
+function createWorkOrdersMonthlyCountToolDefinition(baseDate: Date): ToolDefinitionRecord {
   return {
-    id: 'tool-definition-shinmone-monthly-new-count-001',
+    id: 'tool-definition-work-orders-monthly-new-count-001',
     name: 'work-orders.monthly-new-count',
     version: '1.0.0',
     description: 'Count new work orders for the current month through a configured Customer-local connector.',
@@ -3038,7 +3041,7 @@ function createShinmoneReferenceToolDefinition(baseDate: Date): ToolDefinitionRe
         evidenceSafeProvenanceFields: ['metricKey', 'period']
       }
     },
-    requiredPermissions: ['menu:SCM_DASHBOARD:read'], riskLevel: RiskLevel.low, hasSideEffect: false,
+    requiredPermissions: ['menu:ERP_DASHBOARD:read'], riskLevel: RiskLevel.low, hasSideEffect: false,
     requiresConfirmation: false, requiresApproval: false, connectorKey: 'business', timeoutMs: 5000,
     auditBehavior: { summarizeInput: true, summarizeOutput: true }, isActive: true,
     createdAt: new Date(baseDate), updatedAt: new Date(baseDate)

@@ -1,4 +1,4 @@
-import type { ConnectorBindingTrustedContextV1 } from '@internal-ai-assistant/connector-runtime-contract';
+import type { ConnectorBindingTrustedContextV1 } from '@ideaxpress/connector-runtime-contract';
 import {
   appliedCredentialRequest,
   executionScopedCredentialMaterial,

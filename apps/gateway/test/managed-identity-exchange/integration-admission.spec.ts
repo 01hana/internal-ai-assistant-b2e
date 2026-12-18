@@ -140,7 +140,7 @@ function compactToken(payload: Record<string, unknown>): string {
 function productionMenuDetail() {
   return {
     Code: 200, ExecutionTime: '12ms', Message: '', Version: '1.0.0', Data: [{
-      UUID: 'menu-uuid', MenuID: 'SCM_ORDERS', Category: 'SCM', Patrilineal: null, Sorting: '120', Memo: 'Orders',
+      UUID: 'menu-uuid', MenuID: 'ERP_ORDERS', Category: 'ERP', Patrilineal: null, Sorting: '120', Memo: 'Orders',
       MenuNode: [{ UUID: 'node-uuid', UUID_Menu: 'menu-uuid', Language: 'language-uuid', MenuName: 'Orders', Icon: 'assignment', ProgramCode: null, ProgramPath: '/orders', StartMethod: null, Memo: 'Orders' }],
       MenuPermission: { UUID: 'permission-uuid', UUID_Menu: 'menu-uuid', Insert: 'N', Update: 'Y', Delete: 'N', Print: 'N', Import: 'N', Export: 'Y', Copy: 'N', Approval: 'Y', Others: null, Memo: 'Orders' }
     }]

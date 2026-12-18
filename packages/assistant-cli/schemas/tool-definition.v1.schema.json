@@ -1,0 +1,43 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://internal-ai-assistant/schemas/tool-definition.v1.schema.json",
+  "title": "Tool definition v1",
+  "description": "One read-only Tool version, registered by provisioning. Registration does not grant the Tool to any Customer; CustomerToolPolicy does.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name", "version", "description", "resource", "operation", "inputSchema", "outputSchema", "requiredPermissions",
+    "riskLevel", "hasSideEffect", "requiresConfirmation", "requiresApproval", "connectorKey", "timeoutMs"
+  ],
+  "properties": {
+    "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$" },
+    "version": { "type": "string", "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$" },
+    "description": { "type": "string", "minLength": 1, "maxLength": 2000 },
+    "resource": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$" },
+    "operation": { "const": "read", "description": "Only read-only Tools can be provisioned." },
+    "inputSchema": { "$ref": "#/definitions/closedObjectSchema" },
+    "outputSchema": { "$ref": "#/definitions/closedObjectSchema" },
+    "requiredPermissions": {
+      "type": "array", "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1, "maxLength": 256 }
+    },
+    "riskLevel": { "enum": ["low", "medium"] },
+    "hasSideEffect": { "const": false },
+    "requiresConfirmation": { "const": false },
+    "requiresApproval": { "const": false },
+    "connectorKey": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+    "timeoutMs": { "type": "integer", "minimum": 100, "maximum": 30000 }
+  },
+  "definitions": {
+    "closedObjectSchema": {
+      "type": "object",
+      "required": ["type", "properties", "additionalProperties"],
+      "properties": {
+        "type": { "const": "object" },
+        "properties": { "type": "object" },
+        "required": { "type": "array", "items": { "type": "string" } },
+        "additionalProperties": { "const": false }
+      }
+    }
+  }
+}

@@ -24,7 +24,7 @@ function sourceFiles(directory: string): string[] {
 
 function discoveredAnchors(): Map<string, AnchorCounts> {
   const found = new Map<string, AnchorCounts>();
-  for (const relative of ['src', 'test', 'scripts', 'customers'].flatMap(sourceFiles)) {
+  for (const relative of ['src', 'test', 'scripts'].flatMap(sourceFiles)) {
     const source = readFileSync(join(root, relative), 'utf8');
     const counts: AnchorCounts = {};
     for (const [category, pattern] of Object.entries(categories) as [keyof typeof categories, RegExp][]) {

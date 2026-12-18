@@ -1,5 +1,7 @@
 # Final Monorepo Architecture Acceptance
 
+> **歷史紀錄（2026-10-21～11-03）**：本文件記錄 Feature 017 之前的架構驗收，當時第一個客戶的資料仍放在本 repo。文中提到的客戶名稱、`customers/` 與 `integrations/` 路徑只代表當時的狀態；Feature 017 已把客戶內容移到客戶 repo，現行規則見 `AGENTS.md`。本文件不再更新。
+
 Date: 2026-10-21 (Asia/Taipei). Baseline: working tree at review time, based on `55cf5d8` plus pre-existing staged, modified, and untracked changes. This is **not** an acceptance of `HEAD` alone. The initial review added only test-only acceptance evidence and this report. A subsequent, separately authorized exact-selection repair changed only `src/query-scope/query-scope-validation.service.ts`, its existing unit tests, and this report; no Customer activation or policy decision rule changed.
 
 **Commit 8 documentation check (2026-11-03):** Current `HEAD` is `3356e0e`. The generic Connector/Observability Mock removal and synthetic HR acceptance test described below are still uncommitted. The historical Gate A/B results are therefore not acceptance of current `HEAD`; those changes need their own commit and isolated verification. The 2026-10-22 human closure decision remains a historical record, not a test rerun for this documentation commit.

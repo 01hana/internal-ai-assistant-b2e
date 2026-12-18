@@ -8,7 +8,7 @@ import {
 
 const encoder = new TextEncoder();
 type FixturePayload = Readonly<{ bootstrapCode: string }>;
-type ShinmonePayload = Readonly<{
+type IdxNativeTokenPayload = Readonly<{
   nativeAccessToken: string;
   acceptedSubject: string;
   acceptedOrganization: string;
@@ -28,20 +28,20 @@ const profile: BindingBootstrapProfileContract<'fixture-bootstrap-v1', FixturePa
   }
 };
 
-const shinmoneProfile: BindingBootstrapProfileContract<'shinmone-idx-native-token-v1', ShinmonePayload> = {
-  profileKey: 'shinmone-idx-native-token-v1',
+const idxNativeTokenProfile: BindingBootstrapProfileContract<'idx-native-token-v1', IdxNativeTokenPayload> = {
+  profileKey: 'idx-native-token-v1',
   maxProviderPayloadBytes: 12_288,
   parseProviderPayload(value: unknown) {
     if (!value || typeof value !== 'object' || Array.isArray(value) ||
         Object.keys(value).sort().join(',') !== 'acceptedEntry,acceptedOrganization,acceptedSubject,nativeAccessToken') {
       return { ok: false, code: 'CONNECTOR_REQUEST_INVALID' };
     }
-    const payload = value as Partial<ShinmonePayload>;
+    const payload = value as Partial<IdxNativeTokenPayload>;
     if (!bounded(payload.nativeAccessToken, 12_000) || !bounded(payload.acceptedSubject, 128) ||
         !bounded(payload.acceptedOrganization, 128) || !bounded(payload.acceptedEntry, 128)) {
       return { ok: false, code: 'CONNECTOR_REQUEST_INVALID' };
     }
-    return { ok: true, value: Object.freeze(payload as ShinmonePayload) };
+    return { ok: true, value: Object.freeze(payload as IdxNativeTokenPayload) };
   }
 };
 
@@ -63,9 +63,9 @@ function request(overrides: object = {}): Uint8Array {
   }));
 }
 
-function shinmoneRequest(nativeAccessToken: string, providerPayload: object = {}): Uint8Array {
+function idxNativeTokenRequest(nativeAccessToken: string, providerPayload: object = {}): Uint8Array {
   return request({
-    bootstrapProfileKey: shinmoneProfile.profileKey,
+    bootstrapProfileKey: idxNativeTokenProfile.profileKey,
     providerPayload: {
       nativeAccessToken,
       acceptedSubject: 'actor-1',
@@ -109,14 +109,14 @@ describe('Connector binding bootstrap V1 wire contract', () => {
   });
 
   it.each([1_024, 1_025, 4_096, 8_192, 12_000])(
-    'accepts a provider-authorized Shinmone native token of %i characters',
+    'accepts a provider-authorized IDX native token of %i characters',
     (length) => {
-      expect(parseConnectorBindingBootstrapRequestV1(shinmoneRequest('x'.repeat(length)), shinmoneProfile).ok).toBe(true);
+      expect(parseConnectorBindingBootstrapRequestV1(idxNativeTokenRequest('x'.repeat(length)), idxNativeTokenProfile).ok).toBe(true);
     }
   );
 
-  it('rejects a Shinmone native token above its provider-owned limit', () => {
-    expect(parseConnectorBindingBootstrapRequestV1(shinmoneRequest('x'.repeat(12_001)), shinmoneProfile).ok).toBe(false);
+  it('rejects an IDX native token above its provider-owned limit', () => {
+    expect(parseConnectorBindingBootstrapRequestV1(idxNativeTokenRequest('x'.repeat(12_001)), idxNativeTokenProfile).ok).toBe(false);
   });
 
   it('does not widen strings for unrelated provider contracts or envelope fields', () => {
@@ -147,17 +147,17 @@ describe('Connector binding bootstrap V1 wire contract', () => {
   });
 
   it('keeps provider shape, structure, field, and total request bounds strict', () => {
-    expect(parseConnectorBindingBootstrapRequestV1(shinmoneRequest('token', { unexpected: true }), shinmoneProfile).ok).toBe(false);
+    expect(parseConnectorBindingBootstrapRequestV1(idxNativeTokenRequest('token', { unexpected: true }), idxNativeTokenProfile).ok).toBe(false);
     expect(parseConnectorBindingBootstrapRequestV1(request({
-      bootstrapProfileKey: shinmoneProfile.profileKey,
+      bootstrapProfileKey: idxNativeTokenProfile.profileKey,
       providerPayload: ['invalid']
-    }), shinmoneProfile).ok).toBe(false);
-    expect(parseConnectorBindingBootstrapRequestV1(shinmoneRequest('token', {
+    }), idxNativeTokenProfile).ok).toBe(false);
+    expect(parseConnectorBindingBootstrapRequestV1(idxNativeTokenRequest('token', {
       unexpected: 'x'.repeat(12_000)
-    }), shinmoneProfile).ok).toBe(false);
+    }), idxNativeTokenProfile).ok).toBe(false);
     expect(parseConnectorBindingBootstrapRequestV1(
       new Uint8Array(CONNECTOR_BINDING_MAX_REQUEST_BYTES + 1),
-      shinmoneProfile
+      idxNativeTokenProfile
     ).ok).toBe(false);
   });
 

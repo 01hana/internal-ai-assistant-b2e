@@ -10,7 +10,7 @@ import type {
   ConnectorBindingTrustedContextV1,
   ExecutionScopedCredentialMaterial,
   ValidatedProviderPayload
-} from '@internal-ai-assistant/connector-runtime-contract';
+} from '@ideaxpress/connector-runtime-contract';
 import { CustomerConnectorRuntimeModule } from '../../apps/customer-connector-runtime/src/customer-connector-runtime.module';
 import {
   opaqueCredentialHandle,
@@ -58,7 +58,7 @@ describe('Feature 009 Synthetic Customer B portability', () => {
     else process.env.ASSISTANT_LLM_TOOL_SELECTION_ENABLED = previousSelectionMode;
   });
 
-  it('executes the natural-language POST-query vertical with no Shinmone registration in the topology', async () => {
+  it('executes the natural-language POST-query vertical with no work-orders registration in the topology', async () => {
     process.env.ASSISTANT_LLM_TOOL_SELECTION_ENABLED = 'false';
     const upstreamRequests: Array<Readonly<{
       method?: string; url?: string; apiKey?: string; authorization?: string; body: string
@@ -156,7 +156,7 @@ describe('Feature 009 Synthetic Customer B portability', () => {
         0,
         assistant.state.customerToolPolicies.length,
         ...assistant.state.customerToolPolicies.filter(({ toolDefinitionId }) =>
-          toolDefinitionId !== 'tool-definition-shinmone-monthly-new-count-001')
+          toolDefinitionId !== 'tool-definition-work-orders-monthly-new-count-001')
       );
       expect(assistant.state.toolDefinitions.some(({ name }) => name === 'work-orders.monthly-new-count')).toBe(false);
 

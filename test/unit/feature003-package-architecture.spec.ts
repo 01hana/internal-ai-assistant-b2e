@@ -68,7 +68,7 @@ describe('Feature 003 package and runtime architecture', () => {
     const gatewaySource = existsSync(join(gatewayRoot, 'src')) ? readTree(join(gatewayRoot, 'src')) : '';
     const rootPackageImport = escapeRegularExpression(rootPackageName);
 
-    expect(backendSource).not.toMatch(/apps\/gateway\/src|@internal-ai-assistant\/gateway|gateway\.module/i);
+    expect(backendSource).not.toMatch(/apps\/gateway\/src|@ideaxpress\/gateway|gateway\.module/i);
     expect(gatewaySource).not.toMatch(/(?:from\s+['"][^'"]*(?:\.\.\/){2,}src\/|require\(['"][^'"]*(?:\.\.\/){2,}src\/)/);
     expect(gatewaySource).not.toMatch(
       new RegExp(`(?:from\\s+['"]${rootPackageImport}['"]|require\\(\\s*['"]${rootPackageImport}['"]\\s*\\)|import\\(\\s*['"]${rootPackageImport}['"]\\s*\\))`)

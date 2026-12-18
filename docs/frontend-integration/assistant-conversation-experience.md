@@ -28,7 +28,7 @@
 
 - 建立 session 時照舊送 `pageContext`；`pageContext.module` 決定哪些 Quick Reply 只在特定頁面出現（例如只在 `orders` 頁）。
 - 把 `greeting` 顯示成第一則助理訊息，`quickReplies` 顯示成按鈕。
-- 問候語與選項是各客戶的設定（`customers/<customer>/assistant-experience/<version>.json`，部署時寫入該客戶的資料庫），由後端在執行時回傳；本文件的範例內容僅供說明格式。前端程式對所有客戶相同。
+- 問候語與選項是各客戶的設定（客戶資料夾的 `assistant-experience/<version>.json`，部署時寫入該客戶的資料庫），由後端在執行時回傳；本文件的範例內容僅供說明格式。前端程式對所有客戶相同。
 - 沒有設定時：`configVersion: null`、Core 預設問候、`quickReplies: []`。使用者沒有任何可用功能時，`quickReplies` 也是空的。
 - **只顯示伺服器給的選項**，不要在前端寫死或快取選項；選項已依目前使用者的權限篩選。
 

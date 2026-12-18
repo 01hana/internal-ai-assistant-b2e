@@ -21,7 +21,10 @@ describe('Bridge public JWKS service', () => {
     for (const key of document.keys) {
       expect(Object.keys(key).sort()).toEqual(['alg', 'e', 'kid', 'kty', 'n', 'use']);
       expect(key).toMatchObject({ kty: 'RSA', alg: 'RS256', use: 'sig' });
-      expect(JSON.stringify(key)).not.toMatch(/keyReference|status|privateKey|PEM|customer|UUID|MenuDetail|"(?:d|p|q|dp|dq|qi|oth|k)"/i);
+      // The random modulus and exponent are base64url and can contain any letters, so scan everything else.
+      const { n, e, ...named } = key;
+      expect([n, e].every((value) => /^[A-Za-z0-9_-]+$/.test(value))).toBe(true);
+      expect(JSON.stringify(named)).not.toMatch(/keyReference|status|privateKey|PEM|customer|UUID|MenuDetail|"(?:d|p|q|dp|dq|qi|oth|k)"/i);
       expect(Object.isFrozen(key)).toBe(true);
     }
     expect(Object.isFrozen(document.keys)).toBe(true);

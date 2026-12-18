@@ -1,6 +1,6 @@
 import { createHash, createPublicKey, randomUUID } from 'node:crypto';
 import { exportJWK, SignJWT, type KeyLike } from 'jose';
-import { CONNECTOR_BINDING_MAX_REQUEST_BYTES } from '@internal-ai-assistant/connector-runtime-contract';
+import { CONNECTOR_BINDING_MAX_REQUEST_BYTES } from '@ideaxpress/connector-runtime-contract';
 import { BridgeConfigService, type ConnectorBindingConfiguration } from '../config/bridge-config.service';
 import type { AcceptedIdentity } from '../idx/identity-admission.service';
 import { SigningKeyProvider } from '../signing/signing-key.provider';

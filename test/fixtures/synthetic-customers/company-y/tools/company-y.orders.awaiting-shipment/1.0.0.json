@@ -1,0 +1,45 @@
+{
+  "name": "company-y.orders.awaiting-shipment",
+  "version": "1.0.0",
+  "description": "（合成資料）查詢目前待出貨的訂單數。",
+  "resource": "orders",
+  "operation": "read",
+  "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "Data": {
+        "type": "object",
+        "properties": {
+          "AwaitingShipment": {
+            "type": "number",
+            "description": "待出貨訂單數",
+            "x-unit": "筆"
+          }
+        },
+        "required": [
+          "AwaitingShipment"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "Data"
+    ],
+    "additionalProperties": false
+  },
+  "requiredPermissions": [
+    "menu:COMPANY_Y_ORDERS:read"
+  ],
+  "riskLevel": "low",
+  "hasSideEffect": false,
+  "requiresConfirmation": false,
+  "requiresApproval": false,
+  "connectorKey": "company-y-orders",
+  "timeoutMs": 3000
+}

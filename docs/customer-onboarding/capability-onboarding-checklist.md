@@ -30,4 +30,4 @@
 12. **驗收結案** — `HUMAN_REVIEW_REQUIRED`
    - [ ] 記錄通過／失敗矩陣、範圍受限的證據摘要、非阻斷性 backlog、範圍、環境、審查者／日期（若已知），並另行記錄已部署的 commit 識別。不得只因執行期端對端測試通過，就把暫定來源參照稱為已確認。附上[發布審查檢核表](./review-checklist.md)；不得啟用尚未核准的下一項能力。
 
-**強制停止條件：** 若一般接入需要加入客戶專屬的通用 Resolver／Tool／權限／Connector 分支、繞過 Gateway 或 Identity、變更 schema／公開契約，或建立第二套 registry，請提出架構審查。[新模驗收範例](../../customers/shinmone/docs/work-orders-count-acceptance.md)示範的是精確且範圍受限的 operation，並不表示可將其業務詞彙複製到其他客戶。
+**強制停止條件：** 若一般接入需要加入客戶專屬的通用 Resolver／Tool／權限／Connector 分支、繞過 Gateway 或 Identity、變更 schema／公開契約，或建立第二套 registry，請提出架構審查。單一客戶的驗收範例示範的是精確且範圍受限的 operation，並不表示可將其業務詞彙複製到其他客戶。

@@ -1,4 +1,4 @@
-import type { ConnectorErrorCode } from '@internal-ai-assistant/connector-runtime-contract';
+import type { ConnectorErrorCode } from '@ideaxpress/connector-runtime-contract';
 import type { AppliedCredentialRequest } from '../credentials/credential.types';
 import type { PreparedManifestOperation } from '../manifest/operation-manifest.registry';
 import { BoundedJsonResponse } from './bounded-json-response';

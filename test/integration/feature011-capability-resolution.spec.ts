@@ -2,14 +2,10 @@ import { CapabilityResolutionService } from '../../src/capabilities/capability-r
 import { CapabilityCatalogRegistry } from '../../src/capabilities/capability-catalog.registry';
 import { createFeature011DirectHarness } from '../support/feature011-direct.fixture';
 
-const shinmonePack = 'customers/shinmone/capability-packs/shinmone-scm-local/1.0.0.json';
-const scope = Object.freeze({
-  customerId: 'customer-shinmone-scm-local',
-  integrationId: 'shinmone-scm-assistant-local',
-  hostApp: 'shinmone-scm'
-});
+const workOrdersPack = 'test/fixtures/capability-packs/customer-a-work-orders.v1.json';
+const scope = Object.freeze({ customerId: 'customer-a', integrationId: 'integration-a', hostApp: 'admin' });
 
-describe('Feature 011 Shinmone pack-backed direct resolution', () => {
+describe('Feature 011 pack-backed direct resolution', () => {
   const toolCalls = jest.fn();
   const customerRequests = jest.fn();
   const connectorExecutions = jest.fn();
@@ -20,10 +16,10 @@ describe('Feature 011 Shinmone pack-backed direct resolution', () => {
   it.each([
     ['今天新增多少工單？', 'today', 'work-orders.today-new-count'],
     ['本週新增多少工單？', 'this_week', 'work-orders.weekly-new-count']
-  ])('keeps the synthetic vertical pack aligned for %s', async (text, timeRange, toolKey) => {
-    const harness = await createFeature011DirectHarness(['customers/shinmone/test/fixtures/capability-packs/shinmone-reference-vertical.v1.json']);
+  ])('resolves the synthetic work-orders pack for %s', async (text, timeRange, toolKey) => {
+    const harness = await createFeature011DirectHarness([workOrdersPack]);
     const service = new CapabilityResolutionService(harness.registry, harness.semantic, harness.parameters, harness.binding, harness.audit);
-    expect(await service.resolve({ scope: { customerId: 'customer-a', integrationId: 'integration-a', hostApp: 'admin' }, text }))
+    expect(await service.resolve({ scope, text }))
       .toMatchObject({ outcome: 'RESOLVED', parameters: { timeRange }, toolCandidate: { key: toolKey, arguments: {} } });
   });
 
@@ -41,7 +37,7 @@ describe('Feature 011 Shinmone pack-backed direct resolution', () => {
     ['想知道這個月新開立的維修工單數量', 'this_month', 'work-orders.monthly-new-count'],
     ['本月份維修工單新增數量是多少', 'this_month', 'work-orders.monthly-new-count']
   ])('resolves an approved period paraphrase through exact existing Tool authority: %s', async (text, timeRange, toolKey) => {
-    const harness = await createFeature011DirectHarness([shinmonePack]);
+    const harness = await createFeature011DirectHarness([workOrdersPack]);
     const service = new CapabilityResolutionService(harness.registry, harness.semantic, harness.parameters, harness.binding, harness.audit);
 
     const result = await service.resolve({ scope, text });
@@ -71,7 +67,7 @@ describe('Feature 011 Shinmone pack-backed direct resolution', () => {
   });
 
   it('clarifies the canonical missing timeRange without executing', async () => {
-    const harness = await createFeature011DirectHarness([shinmonePack]);
+    const harness = await createFeature011DirectHarness([workOrdersPack]);
     const service = new CapabilityResolutionService(harness.registry, harness.semantic, harness.parameters, harness.binding, harness.audit);
     const result = await service.resolve({ scope, text: '請查工單新增數量' });
     expect(result).toMatchObject({ outcome: 'NEEDS_CLARIFICATION', reasonCode: 'PARAMETER_ISSUES', missingParameters: ['timeRange'] });
@@ -81,9 +77,9 @@ describe('Feature 011 Shinmone pack-backed direct resolution', () => {
   });
 
   it('does not fall back to monthly if the exact today binding is inactive', async () => {
-    const harness = await createFeature011DirectHarness([shinmonePack]);
+    const harness = await createFeature011DirectHarness([workOrdersPack]);
     const loaded = harness.registry.resolveCatalog(scope);
-    if (!loaded.available) throw new Error('Expected Shinmone catalog');
+    if (!loaded.available) throw new Error('Expected work-orders catalog');
     const registry = new CapabilityCatalogRegistry();
     registry.installRelease([{ ...loaded.catalog, bindings: loaded.catalog.bindings.map((binding) =>
       binding.bindingId === 'work-orders.today-new-count' ? { ...binding, active: false } : binding) }]);
@@ -104,7 +100,7 @@ describe('Feature 011 Shinmone pack-backed direct resolution', () => {
     ['invalid', '工單新增數量 期間 下季', { outcome: 'NEEDS_CLARIFICATION', reasonCode: 'PARAMETER_ISSUES', invalidParameters: [{ parameterName: 'timeRange' }] }],
     ['conflicting', '本月和今天工單新增數量', { outcome: 'NEEDS_CLARIFICATION', reasonCode: 'PARAMETER_ISSUES', conflictingParameters: [{ parameterName: 'timeRange', candidateCount: 2 }] }]
   ])('returns a closed non-executing %s outcome', async (_label, text, expected) => {
-    const harness = await createFeature011DirectHarness([shinmonePack]);
+    const harness = await createFeature011DirectHarness([workOrdersPack]);
     const service = new CapabilityResolutionService(harness.registry, harness.semantic, harness.parameters, harness.binding, harness.audit);
     const result = await service.resolve({ scope, text });
     expect(result).toMatchObject(expected);
@@ -118,7 +114,7 @@ describe('Feature 011 Shinmone pack-backed direct resolution', () => {
   });
 
   it('returns bounded ambiguity references without a Tool candidate', async () => {
-    const harness = await createFeature011DirectHarness([shinmonePack]);
+    const harness = await createFeature011DirectHarness([workOrdersPack]);
     const loaded = harness.registry.resolveCatalog(scope);
     if (!loaded.available) throw new Error('Expected loaded fixture catalog');
     const first = loaded.catalog.capabilities[0];
@@ -137,7 +133,7 @@ describe('Feature 011 Shinmone pack-backed direct resolution', () => {
   });
 
   it('does not release even a resolved candidate when bounded audit fails', async () => {
-    const harness = await createFeature011DirectHarness([shinmonePack]);
+    const harness = await createFeature011DirectHarness([workOrdersPack]);
     harness.audit.record.mockRejectedValueOnce(new Error('audit storage unavailable'));
     const service = new CapabilityResolutionService(harness.registry, harness.semantic, harness.parameters, harness.binding, harness.audit);
     await expect(service.resolve({ scope, text: '請查本月工單新增數量' })).rejects.toThrow('CAPABILITY_RESOLUTION_AUDIT_FAILED');

@@ -24,18 +24,23 @@ const importsOf = (file: string) => [...readFileSync(file, 'utf8').matchAll(/fro
 const ADMIN_FORBIDDEN_MODULES = new Set(['assistant', 'assistant-experience', 'llm', 'query-understanding', 'query-scope', 'retrieval', 'tools',
   'connectors', 'capabilities', 'host-integration', 'identity', 'approvals', 'evidence', 'feedback']);
 
-/** Feature 016 FR-008: the only files of those modules the admin API may load, to validate experience configurations. */
+/** Feature 016 FR-008: the only files of those modules the admin API may load, to validate experience configurations
+ * (Feature 017 split their rules into pure files shared with assistant-cli). */
 const ADMIN_ALLOWED_CORE_FILES = new Set([
   'assistant-experience/assistant-experience.types.ts',
   'assistant-experience/assistant-experience.parser.ts',
   'assistant-experience/assistant-experience.validator.ts',
+  'assistant-experience/assistant-experience.rules.ts',
   'assistant-experience/assistant-experience.repository.ts',
   'capabilities/capability-catalog.registry.ts',
   'capabilities/capability-pack.loader.ts',
   'capabilities/capability-pack.parser.ts',
   'capabilities/capability-binding-resolver.service.ts',
-  'capabilities/capability-parameter-resolver.service.ts',
+  'capabilities/capability-binding.rules.ts',
+  'capabilities/capability-catalog.build.ts',
+  'capabilities/capability-parameter-values.ts',
   'tools/tool-registry.service.ts',
+  'tools/tool-operation-validation.ts',
   'tools/tool-registry.types.ts',
   'tools/customer-tool-policy.service.ts',
   'identity/customer-scope.types.ts'

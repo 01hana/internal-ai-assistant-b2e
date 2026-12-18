@@ -3,7 +3,7 @@ import {
   parseConnectorBindingBootstrapRequestV1,
   type ConnectorBindingBootstrapResponseV1,
   type ConnectorErrorCode
-} from '@internal-ai-assistant/connector-runtime-contract';
+} from '@ideaxpress/connector-runtime-contract';
 import type { ExactRawBodyAuthenticator } from '../service-auth/exact-raw-body.authenticator';
 import type { BindingBootstrapProviderRegistry } from './binding-bootstrap-provider.registry';
 import type { BindingBootstrapProviderResult } from './binding-bootstrap-provider';

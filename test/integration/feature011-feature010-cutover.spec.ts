@@ -6,12 +6,12 @@ import { HybridRetrievalCoordinatorService } from '../../src/assistant/grounding
 import { RetrievalCoverageService } from '../../src/assistant/grounding/retrieval-coverage.service';
 import { createFeature011DirectHarness } from '../support/feature011-direct.fixture';
 
-const packPath = 'customers/shinmone/capability-packs/shinmone-scm-local/1.0.0.json';
+const packPath = 'test/fixtures/capability-packs/customer-a-work-orders.v1.json';
 const host = Object.freeze({
-  requestId: 'req-f011-cutover', customerId: 'customer-shinmone-scm-local',
-  integrationId: 'shinmone-scm-assistant-local', hostApp: 'shinmone-scm',
+  requestId: 'req-f011-cutover', customerId: 'customer-a',
+  integrationId: 'integration-a', hostApp: 'admin',
   organizationId: 'org-shared', actorId: 'actor-shared', roles: Object.freeze([]),
-  permissionScopes: Object.freeze(['menu:SCM_DASHBOARD:read'])
+  permissionScopes: Object.freeze(['menu:ERP_DASHBOARD:read'])
 });
 
 describe('Feature 011 / Feature 010 request-path cutover', () => {

@@ -9,9 +9,9 @@ import { ToolRegistryService } from '../../src/tools/tool-registry.service';
 import type { RegisteredToolDefinition } from '../../src/tools/tool-registry.types';
 
 const definitions: Readonly<Record<string, RegisteredToolDefinition>> = Object.freeze(Object.fromEntries([
-  referenceTool('work-orders.monthly-new-count', 'customer-shinmone-scm-local'),
-  referenceTool('work-orders.today-new-count', 'customer-shinmone-scm-local'),
-  referenceTool('work-orders.weekly-new-count', 'customer-shinmone-scm-local'),
+  referenceTool('work-orders.monthly-new-count', 'customer-a'),
+  referenceTool('work-orders.today-new-count', 'customer-a'),
+  referenceTool('work-orders.weekly-new-count', 'customer-a'),
   referenceTool('inventory.stock-on-hand', 'customer-b', 'sku'),
   referenceTool('mock.orders.status.lookup', 'customer-a', 'entityId'),
   referenceTool('mock.work-orders.progress.lookup', 'customer-a', 'entityId'),
@@ -37,11 +37,10 @@ function referenceTool(key: string, customerId: string, argument?: string): read
 
 export async function createFeature011DirectHarness(
   relativePaths: readonly string[],
-  options: Readonly<{ additionalMonthlyToolPolicyCustomerIds?: readonly string[];
+  options: Readonly<{
     additionalTools?: Readonly<Record<string, Readonly<{ customerId: string; tool: RegisteredToolDefinition }>>> }> = {}
 ) {
   const validator = new ToolRegistryService({} as never, {} as never);
-  const additionalMonthlyPolicyCustomers = new Set(options.additionalMonthlyToolPolicyCustomerIds ?? []);
   const resolvedDefinitions = { ...definitions, ...Object.fromEntries(Object.entries(options.additionalTools ?? {})
     .map(([key, entry]) => [key, { ...entry.tool, fixtureCustomerId: entry.customerId }])) };
   const tools = {
@@ -52,9 +51,7 @@ export async function createFeature011DirectHarness(
     resolveExactToolForCustomer: jest.fn(async (key: string, version: string, customerId: string) => {
       const tool = resolvedDefinitions[key];
       const owner = (tool as RegisteredToolDefinition & { fixtureCustomerId?: string } | undefined)?.fixtureCustomerId;
-      return tool && tool.version === version && (
-        owner === customerId || (key === 'work-orders.monthly-new-count' && additionalMonthlyPolicyCustomers.has(customerId))
-      )
+      return tool && tool.version === version && owner === customerId
         ? { resolved: { tool, requiredRoles: [], requiredPermissionScopes: [] } }
         : { deniedReason: 'customer_policy_denied' };
     }),

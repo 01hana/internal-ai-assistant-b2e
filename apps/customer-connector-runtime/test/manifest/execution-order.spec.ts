@@ -5,7 +5,7 @@ import { RequestProfileRegistry } from '../../src/manifest/request-profile.regis
 import { binding, credentialFixtures, profileConfigurations } from '../fixtures/phase5-credentials';
 import { boundedArguments, customerBOperation, getOperation, parsedManifest } from '../fixtures/phase5-manifests';
 import { randomUUID } from 'node:crypto';
-import { parseConnectorInvocationRequestV1 } from '@internal-ai-assistant/connector-runtime-contract';
+import { parseConnectorInvocationRequestV1 } from '@ideaxpress/connector-runtime-contract';
 import { RuntimeServiceProfileRegistry } from '../../src/service-auth/service-profile.registry';
 import { ConnectorServiceProofVerifier } from '../../src/service-auth/service-proof.verifier';
 import { ExactRawBodyAuthenticator } from '../../src/service-auth/exact-raw-body.authenticator';

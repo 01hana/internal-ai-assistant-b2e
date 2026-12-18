@@ -4,18 +4,16 @@ import type { CapabilityFollowUpFrameV1 } from '../../src/assistant/conversation
 import { createFeature011DirectHarness } from '../support/feature011-direct.fixture';
 
 const erpPack = 'test/fixtures/capability-packs/customer-a-monthly-followup.v1.json';
-const adminPack = 'customers/shinmone/test/fixtures/capability-packs/shinmone-reference-vertical.v1.json';
+const adminPack = 'test/fixtures/capability-packs/customer-a-work-orders.v1.json';
 const erpScope = Object.freeze({ customerId: 'customer-a', integrationId: 'integration-erp', hostApp: 'erp' });
 const adminScope = Object.freeze({ customerId: 'customer-a', integrationId: 'integration-a', hostApp: 'admin' });
-const productionScope = Object.freeze({
-  customerId: 'customer-shinmone-scm-local', integrationId: 'shinmone-scm-assistant-local', hostApp: 'shinmone-scm'
+const otherCustomerScope = Object.freeze({
+  customerId: 'company-y', integrationId: 'company-y-crm-assistant', hostApp: 'company-y-crm'
 });
 
 describe('Feature 011 Phase F test-only monthly fixture reconciliation', () => {
   async function loadFixtures() {
-    const harness = await createFeature011DirectHarness([erpPack, adminPack], {
-      additionalMonthlyToolPolicyCustomerIds: ['customer-a']
-    });
+    const harness = await createFeature011DirectHarness([erpPack, adminPack]);
     const service = new CapabilityResolutionService(
       harness.registry, harness.semantic, harness.parameters, harness.binding, harness.audit
     );
@@ -26,16 +24,14 @@ describe('Feature 011 Phase F test-only monthly fixture reconciliation', () => {
     [erpPack, erpScope, adminScope],
     [adminPack, adminScope, erpScope]
   ])('loads %s independently without materializing the other scope', async (pack, ownScope, foreignScope) => {
-    const harness = await createFeature011DirectHarness([pack], {
-      additionalMonthlyToolPolicyCustomerIds: ['customer-a']
-    });
+    const harness = await createFeature011DirectHarness([pack]);
     expect(harness.registry.resolveCatalog(ownScope).available).toBe(true);
     expect(harness.registry.resolveCatalog(foreignScope)).toEqual({
       available: false, reasonCode: 'NO_ACTIVE_CAPABILITY_PACK'
     });
   });
 
-  it('loads a semantic catalog independently of dynamic Customer A monthly policy', async () => {
+  it('loads a semantic catalog without consulting Customer Tool policy', async () => {
     const harness = await createFeature011DirectHarness([erpPack]);
     expect(harness.registry.resolveCatalog(erpScope).available).toBe(true);
     expect(harness.tools.resolveExactToolForCustomer).not.toHaveBeenCalled();
@@ -87,14 +83,14 @@ describe('Feature 011 Phase F test-only monthly fixture reconciliation', () => {
     });
   });
 
-  it('does not enumerate or fall back across integration, HostApp, or production Customer scope', async () => {
+  it('does not enumerate or fall back across integration, HostApp, or another Customer scope', async () => {
     const { registry, binding, service } = await loadFixtures();
     const lookup = jest.spyOn(registry, 'resolveCatalog');
     const bind = jest.spyOn(binding, 'resolve');
     for (const scope of [
       { ...erpScope, hostApp: 'admin' },
       { ...adminScope, hostApp: 'erp' },
-      productionScope
+      otherCustomerScope
     ]) {
       lookup.mockClear();
       bind.mockClear();

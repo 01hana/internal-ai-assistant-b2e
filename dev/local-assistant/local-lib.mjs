@@ -1,6 +1,6 @@
 import { createHash, generateKeyPairSync } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
-import { lookup } from 'node:dns/promises';
+import { Resolver, lookup } from 'node:dns/promises';
 import { networkInterfaces } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
@@ -16,8 +16,8 @@ export const ADMIN_COMPILED_ENTRYPOINT = 'dist/src/admin-main.js';
 export const LOCAL_ADMIN_WEBSITE_PORT = 3300;
 export const HOSTS_BEGIN = '# BEGIN internal-ai-assistant-local';
 export const HOSTS_END = '# END internal-ai-assistant-local';
-export const HOSTNAMES = Object.freeze(['connector-runtime.local.test', 'shinmone-upstream.local.test']);
-export const PORTS = Object.freeze({ postgres: 5435, backend: 3000, connectorRuntime: 3100, connectorTls: 3443, shinmoneTls: 3444, identityBridge: 3107, jwksProxy: 3110, gateway: 4000, admin: 3200 });
+export const HOSTNAMES = Object.freeze(['connector-runtime.local.test', 'customer-upstream.local.test']);
+export const PORTS = Object.freeze({ postgres: 5435, backend: 3000, connectorRuntime: 3100, connectorTls: 3443, upstreamTls: 3444, identityBridge: 3107, jwksProxy: 3110, gateway: 4000, admin: 3200 });
 export const SECRET_KEY_PATTERN = /(?:access|refresh)[_-]?token|authorization|bearer|private[_-]?key|openai[_-]?api[_-]?key|canonical[_-]?jwt/i;
 
 export class LocalAssistantError extends Error {
@@ -258,6 +258,15 @@ export function parseCloudflaredHostname(text) {
   return matches.at(-1)?.toLowerCase();
 }
 
+/**
+ * Asks the configured DNS server directly, bypassing the operating system's resolver cache. A new quick-tunnel
+ * hostname takes tens of seconds to be published; a system lookup made before that is cached as "not found"
+ * (macOS keeps it for minutes), so callers wait for this to succeed before the first system lookup.
+ */
+export async function dnsPublished(hostname, resolver = new Resolver({ timeout: 2000, tries: 1 })) {
+  try { return (await resolver.resolve4(hostname)).length > 0; } catch { return false; }
+}
+
 export function processAction({ metadata, alive, healthy, configHash }) {
   if (!metadata || !alive) return 'START';
   if (metadata.configHash !== configHash) return 'RESTART';
@@ -309,7 +318,7 @@ export function parseDockerPublishedBindings(value) {
   return Object.freeze(bindings);
 }
 
-export function connectorTlsBindingsMatch(inspection, lanIp, runtimePort = PORTS.connectorTls, upstreamPort = PORTS.shinmoneTls) {
+export function connectorTlsBindingsMatch(inspection, lanIp, runtimePort = PORTS.connectorTls, upstreamPort = PORTS.upstreamTls) {
   if (!inspection?.confirmed) return false;
   const expected = [
     ['3443/tcp', String(runtimePort)],

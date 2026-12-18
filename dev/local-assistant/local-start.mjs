@@ -4,31 +4,28 @@ import { createPrivateKey, createPublicKey, X509Certificate } from 'node:crypto'
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import process from 'node:process';
-import { fileURLToPath } from 'node:url';
+import { URL, fileURLToPath } from 'node:url';
 import {
   ADMIN_COMPILED_ENTRYPOINT, BACKEND_COMPILED_ENTRYPOINT, LocalAssistantError, PORTS, ROOT, STATE_DIR, beginAppliedConfigReconciliation, beginNetworkReconciliation, bridgeBindingDeploymentMatches,
   bridgeBindingRouteMatches, collectDockerCidrs, collectRouteCidrs,
-  commandExists, compiledFiles, connectorBridgePrivateTarget, connectorTlsAction, connectorTlsBindingsMatch, detectLanAddress, doctorFailureRootCause,
-  ensureGatewayKey, generatedIdentityOverride, hostDatabaseUrl, hostsBlockMatches, identityBridgeAction, inspectDockerContainerDns,
+  commandExists, compiledFiles, connectorBridgePrivateTarget, dnsPublished, connectorTlsAction, connectorTlsBindingsMatch, detectLanAddress, doctorFailureRootCause,
+  ensureGatewayKey, generatedIdentityOverride, HOSTNAMES, hostDatabaseUrl, hostsBlockMatches, identityBridgeAction, inspectDockerContainerDns,
   inspectDockerContainerEnvironment, inspectDockerPublishedBindings, isManagedProcessAlive,
   hashFilesAndValues, httpHealthy, loadState, parseCloudflaredHostname, prerequisiteHint, prerequisiteReport, readEnvFile,
-  localAdminEnvironment, portOwner, run, saveState, selectDockerSubnet, startManagedProcess, stopPid, validateRootEnvironment,
+  localAdminEnvironment, run, saveState, selectDockerSubnet, startManagedProcess, stopPid, validateRootEnvironment,
   verifyHostMappings, waitFor, writeEnvFile
 } from './local-lib.mjs';
-import { assertShinmoneModeSwitchServicesIdle, commitShinmoneSelection, resolveShinmoneStartup } from './local-shinmone-mode.mjs';
+import { buildLocalIntegration, LOCAL_INTEGRATION_DIR } from '../connector-local/build-integration.mjs';
+import { loadLocalCustomer } from './local-customer.mjs';
+import { provisionLocalCustomer } from './local-provision-customer.mjs';
 
 const startedThisRun = [];
 let state;
-let startupSelection;
-let selectedToolMode;
-let activationApplied = false;
 try {
   state = loadState();
-  startupSelection = resolveShinmoneStartup(state, process.argv.slice(2));
-  assertShinmoneModeSwitchServicesIdle(startupSelection,
-    Object.values(state.services ?? {}).some(isManagedProcessAlive) ||
-    Object.values(PORTS).some((port) => Boolean(portOwner(port))));
-  selectedToolMode = startupSelection.mode;
+  if (process.argv.length > 2) throw new LocalAssistantError('LOCAL_ENV_INVALID', 'local:start takes no arguments; set LOCAL_CUSTOMER_REPO to run another customer repo.');
+  const customer = loadLocalCustomer();
+  process.stdout.write(`[PASS] Local customer ${customer.context.customerId} (${customer.repo})\n`);
   const missing = prerequisiteReport({ needsMkcert: true });
   if (!commandExists('cloudflared')) missing.push('cloudflared');
   if (!commandExists('openssl')) missing.push('openssl');
@@ -74,21 +71,17 @@ try {
   run('npm', ['run', 'build:gateway'], { label: 'Gateway build', rootCause: 'GATEWAY_UNAVAILABLE', stdio: 'inherit' });
   run('npm', ['--prefix', 'apps/customer-connector-runtime', 'run', 'build'], { label: 'Connector Runtime build', rootCause: 'CONNECTOR_RUNTIME_UNAVAILABLE', stdio: 'inherit' });
   run('npm', ['--prefix', 'apps/identity-bridge', 'run', 'build'], { label: 'Identity Bridge build', rootCause: 'IDENTITY_BRIDGE_UNAVAILABLE', stdio: 'inherit' });
-  if (startupSelection.action === 'activate') {
-    runKpiProvision('prepare', databaseUrl);
-  } else if (startupSelection.action === 'rollback') runKpiProvision('rollback', databaseUrl);
-  // verify-demo requires a running, version-verified Backend; it runs after startManagedProcess below.
-  if (selectedToolMode !== 'kpistats-demo') {
-    runKpiProvision(startupSelection.action === 'rollback' ? 'verify-c01' : 'verify-default', databaseUrl);
-  }
+  buildLocalIntegration(customer);
+  run('node', ['dev/connector-local/generate-local-authority.mjs'], { label: 'Connector local authority generation' });
+  process.stdout.write('[PASS] Local Connector integration and authority material\n');
+  const provisioned = await provisionLocalCustomer(databaseUrl, customer);
+  process.stdout.write(`[PASS] Local customer Tools provisioned (${provisioned.tools} Tools, ${provisioned.written} new rows)\n`);
 
   const connectorEnv = readEnvFile(join(ROOT, '.local-secrets/connector-local/runtime.env'));
   const connectorCa = join(ROOT, '.local-secrets/connector-local/bridge/combined-local-ca.pem');
-  if (connectorEnv.SHINMONE_LOCAL_TOOL_MODE !== selectedToolMode) {
-    throw new LocalAssistantError('LOCAL_ENV_INVALID', 'Connector tool mode differs from the selected Integration mode.');
-  }
   const connectorConfigInputs = [join(ROOT, '.local-secrets/connector-local/runtime.env'), connectorCa,
     ...configuredFilePaths(connectorEnv.CONNECTOR_MANIFEST_FILES, 'Connector manifests'),
+    ...compiledFiles(LOCAL_INTEGRATION_DIR),
     ...compiledFiles(join(ROOT, 'apps/customer-connector-runtime/dist'))];
   const connectorAction = await startManagedProcess({
     state, name: 'connectorRuntime', command: 'node', args: ['dev/connector-local/start-runtime.mjs'],
@@ -104,14 +97,14 @@ try {
   const connectorCompose = ['--env-file', 'dev/connector-local/.env', '-f', 'dev/connector-local/docker-compose.yml'];
   const connectorOverlayEnv = readEnvFile(join(ROOT, 'dev/connector-local/.env'));
   const connectorHttpsPort = Number(connectorOverlayEnv.LOCAL_CONNECTOR_RUNTIME_HTTPS_PORT ?? PORTS.connectorTls);
-  const shinmoneHttpsPort = Number(connectorOverlayEnv.LOCAL_SHINMONE_HTTPS_PORT ?? PORTS.shinmoneTls);
+  const upstreamHttpsPort = Number(connectorOverlayEnv.LOCAL_UPSTREAM_HTTPS_PORT ?? PORTS.upstreamTls);
   const connectorTlsHash = hashFilesAndValues([join(ROOT, 'dev/connector-local/.env'), join(ROOT, 'dev/connector-local/docker-compose.yml'), join(ROOT, 'dev/connector-local/Caddyfile'), join(ROOT, '.local-secrets/connector-local/tls/local-facades.crt')]);
   const connectorTlsWasHealthy = dockerServiceHealthy(connectorCompose, 'connector-local-tls');
   const connectorTlsChanged = state.containers.connectorTls?.configHash && state.containers.connectorTls.configHash !== connectorTlsHash;
   const connectorTlsExists = dockerServiceExists(connectorCompose, 'connector-local-tls');
   const connectorBindingsMatch = connectorTlsBindingsMatch(
     inspectDockerPublishedBindings({ composeArgs: connectorCompose, service: 'connector-local-tls' }),
-    lan.address, connectorHttpsPort, shinmoneHttpsPort
+    lan.address, connectorHttpsPort, upstreamHttpsPort
   );
   const connectorTlsDecision = connectorTlsAction({
     exists: connectorTlsExists, healthy: connectorTlsWasHealthy,
@@ -120,7 +113,7 @@ try {
   if (connectorTlsDecision !== 'REUSE') {
     if (connectorTlsDecision === 'START') {
       assertUnmanagedPortFree('Connector HTTPS overlay', connectorHttpsPort);
-      assertUnmanagedPortFree('Shinmone HTTPS overlay', shinmoneHttpsPort);
+      assertUnmanagedPortFree('Customer upstream HTTPS overlay', upstreamHttpsPort);
     }
     compose(connectorCompose, ['up', '-d', '--force-recreate', 'connector-local-tls'], 'CONNECTOR_TLS_OVERLAY_UNAVAILABLE');
     state.containers.connectorTls = { managed: true, configHash: connectorTlsHash };
@@ -128,7 +121,7 @@ try {
   } else state.containers.connectorTls = { managed: state.containers.connectorTls?.managed === true, configHash: connectorTlsHash };
   if (!(await waitFor(() => dockerServiceHealthy(connectorCompose, 'connector-local-tls') && connectorTlsBindingsMatch(
     inspectDockerPublishedBindings({ composeArgs: connectorCompose, service: 'connector-local-tls' }),
-    lan.address, connectorHttpsPort, shinmoneHttpsPort
+    lan.address, connectorHttpsPort, upstreamHttpsPort
   ), { timeoutMs: 60_000 }))) {
     throw new LocalAssistantError('CONNECTOR_TLS_OVERLAY_UNAVAILABLE', 'Connector HTTPS overlay did not become healthy with the expected published bindings.');
   }
@@ -136,9 +129,11 @@ try {
   saveState(state);
 
   const identityCompose = ['-f', 'apps/identity-bridge/compose.yaml', '-f', join(STATE_DIR, 'identity-network.override.yml'), '-f', 'dev/connector-local/identity-bridge.compose.override.yml'];
-  const identityComposeEnvironment = { ...process.env, CONNECTOR_LOCAL_BRIDGE_PRIVATE_TARGET: connectorBridgePrivateTarget() };
+  const identityComposeEnvironment = { ...process.env, CONNECTOR_LOCAL_BRIDGE_PRIVATE_TARGET: connectorBridgePrivateTarget(),
+    ...(connectorOverlayEnv.LOCAL_IDX_UPSTREAM_ORIGIN ? { LOCAL_IDX_UPSTREAM_ORIGIN: connectorOverlayEnv.LOCAL_IDX_UPSTREAM_ORIGIN } : {}) };
   const identityHealthy = dockerServiceHealthy(identityCompose, 'identity-bridge', identityComposeEnvironment) && dockerServiceHealthy(identityCompose, 'idx-https-proxy', identityComposeEnvironment);
-  const identityHash = hashFilesAndValues([join(ROOT, 'apps/identity-bridge/compose.yaml'), join(STATE_DIR, 'identity-network.override.yml'), join(ROOT, 'dev/connector-local/identity-bridge.compose.override.yml'), join(ROOT, '.local-secrets/identity-bridge/bridge-signing.env'), join(ROOT, '.local-secrets/connector-local/bridge.env')]);
+  const identityHash = hashFilesAndValues([join(ROOT, 'apps/identity-bridge/compose.yaml'), join(STATE_DIR, 'identity-network.override.yml'), join(ROOT, 'dev/connector-local/identity-bridge.compose.override.yml'), join(ROOT, '.local-secrets/identity-bridge/bridge-signing.env'), join(ROOT, '.local-secrets/connector-local/bridge.env'), join(ROOT, 'apps/identity-bridge/deploy/idx-proxy.conf.template')],
+    { idxUpstreamOrigin: connectorOverlayEnv.LOCAL_IDX_UPSTREAM_ORIGIN ?? '' });
   const identityConfig = beginAppliedConfigReconciliation(state.containers.identity?.configHash, identityHash);
   const desiredBridgeEnvironment = readEnvFile(join(ROOT, '.local-secrets/connector-local/bridge.env'));
   const identityExists = dockerServiceExists(identityCompose, 'identity-bridge', identityComposeEnvironment);
@@ -183,8 +178,9 @@ try {
       if (!hostname) return false;
       state.cloudflaredHostname = hostname;
       saveState(state);
+      if (!(await dnsPublished(new URL(hostname).hostname))) return false;
       return httpHealthy(`${hostname}/.well-known/jwks.json`, { timeoutMs: 5000 });
-    }, configInputs: [join(ROOT, 'apps/identity-bridge/scripts/local-jwks-proxy.cjs')], startupTimeoutMs: 90_000
+    }, configInputs: [join(ROOT, 'apps/identity-bridge/scripts/local-jwks-proxy.cjs')], startupTimeoutMs: 180_000
   });
   if (tunnelAction !== 'REUSE') startedThisRun.push({ kind: 'process', name: 'cloudflared' });
   const tunnelOrigin = cloudflaredHostname();
@@ -210,10 +206,6 @@ try {
     backendConfigInputs);
   if (backendAction !== 'REUSE') startedThisRun.push({ kind: 'process', name: 'backend' });
   process.stdout.write(`[${backendAction}] Assistant Backend\n`);
-  if (startupSelection.action === 'activate') {
-    runKpiProvision('activate', databaseUrl);
-    activationApplied = true;
-  }
 
   // Feature 014: the admin API runs from the same build; mail links go to its log (ADMIN_MAIL_TRANSPORT=log).
   const adminConfigInputs = [join(ROOT, '.env'), join(ROOT, '.local-secrets/connector-local/backend.env'),
@@ -245,35 +237,16 @@ try {
   } else throw new LocalAssistantError('GATEWAY_UNAVAILABLE', 'Gateway signing authority state could not be inspected safely.');
 
   runDoctor(desiredNetwork);
-  if (selectedToolMode === 'kpistats-demo') runKpiProvision('verify-demo', databaseUrl);
-  else runKpiProvision(startupSelection.action === 'rollback' ? 'verify-c01' : 'verify-default', databaseUrl);
-  commitShinmoneSelection(state, startupSelection);
   networkReconciliation.commit(state);
   saveState(state);
-  if (startupSelection.action === 'activate' || startupSelection.action === 'rollback') {
-    process.stdout.write(`[PASS] Shinmone local Tool mode ${startupSelection.action}: ${selectedToolMode}\n`);
-  }
   process.stdout.write('\nLOCAL_ASSISTANT_READY=YES\nROOT_CAUSE=NONE\n');
 } catch (error) {
-  if (activationApplied) {
-    try {
-      const rootEnv = readEnvFile(join(ROOT, '.env'));
-      runKpiProvision('rollback', hostDatabaseUrl(rootEnv.DATABASE_URL));
-    } catch { /* leave affected Assistant traffic blocked; preserve the original failure */ }
-  }
   await rollback();
   const safe = error instanceof LocalAssistantError ? error : new LocalAssistantError('LOCAL_ENV_INVALID', 'Unexpected local orchestration failure.');
   process.stderr.write(`${safe.message}\nLOCAL_ASSISTANT_READY=NO\nROOT_CAUSE=${safe.rootCause}\n`);
   if (safe.details?.prerequisite) process.stderr.write(`MISSING_PREREQUISITE=${safe.details.prerequisite}\n`);
   if (safe.details?.port) process.stderr.write(`CONFLICT_PORT=${safe.details.port}\nCONFLICT_SERVICE=${safe.details.service}\n`);
   process.exitCode = 1;
-}
-
-function runKpiProvision(mode, databaseUrl) {
-  run('npm', ['run', 'kpistats:local:provision', '--', `--${mode}`],
-  { label: `Shinmone KPIStats ${mode}`, rootCause: mode.startsWith('verify-')
-      ? 'KPISTATS_CONFIGURATION_MISMATCH' : 'LOCAL_ENV_INVALID',
-    env: { ...process.env, DATABASE_URL: databaseUrl } });
 }
 
 function assertAppliedProcess(currentState, name, command, args, port, configInputs) {
@@ -307,12 +280,16 @@ async function reconcileHosts(ip) {
 async function reconcileConnectorMaterial(ip) {
   const envPath = join(ROOT, 'dev/connector-local/.env');
   const current = readEnvFile(envPath, { optional: true });
-  writeEnvFile(envPath, { LOCAL_LAN_IP: ip, LOCAL_CONNECTOR_RUNTIME_HTTPS_PORT: current.LOCAL_CONNECTOR_RUNTIME_HTTPS_PORT ?? '3443', LOCAL_SHINMONE_HTTPS_PORT: current.LOCAL_SHINMONE_HTTPS_PORT ?? '3444', CONNECTOR_RUNTIME_HTTP_PORT: current.CONNECTOR_RUNTIME_HTTP_PORT ?? '3100' });
+  writeEnvFile(envPath, { LOCAL_LAN_IP: ip, LOCAL_CONNECTOR_RUNTIME_HTTPS_PORT: current.LOCAL_CONNECTOR_RUNTIME_HTTPS_PORT ?? '3443',
+    LOCAL_UPSTREAM_HTTPS_PORT: current.LOCAL_UPSTREAM_HTTPS_PORT ?? '3444',
+    CONNECTOR_RUNTIME_HTTP_PORT: current.CONNECTOR_RUNTIME_HTTP_PORT ?? '3100', LOCAL_UPSTREAM_TARGET: current.LOCAL_UPSTREAM_TARGET ?? '',
+    LOCAL_IDX_UPSTREAM_ORIGIN: current.LOCAL_IDX_UPSTREAM_ORIGIN ?? '', LOCAL_CUSTOMER_REPO: current.LOCAL_CUSTOMER_REPO ?? '',
+    LOCAL_CUSTOMER_ENVIRONMENT: current.LOCAL_CUSTOMER_ENVIRONMENT ?? '' });
   const tlsDir = join(ROOT, '.local-secrets/connector-local/tls');
   const certificate = join(tlsDir, 'local-facades.crt');
   const key = join(tlsDir, 'local-facades.key');
   if (!connectorTlsValid(certificate, key)) {
-    run('mkcert', ['-cert-file', certificate, '-key-file', key, ...['connector-runtime.local.test', 'shinmone-upstream.local.test']], { label: 'Connector local TLS generation' });
+    run('mkcert', ['-cert-file', certificate, '-key-file', key, ...HOSTNAMES], { label: 'Connector local TLS generation' });
   }
   run('openssl', ['x509', '-in', certificate, '-noout', '-checkend', '86400'], { label: 'Connector certificate validation' });
   const caroot = run('mkcert', ['-CAROOT'], { label: 'mkcert CA lookup' }).stdout.trim();
@@ -321,16 +298,13 @@ async function reconcileConnectorMaterial(ip) {
   const caBody = [readFileSync(join(caroot, 'rootCA.pem'), 'utf8').trim(), existsSync(identityCa) ? readFileSync(identityCa, 'utf8').trim() : ''].filter(Boolean).join('\n') + '\n';
   writeFileSync(connectorCa, caBody, { mode: 0o600 });
   chmodSync(key, 0o600);
-  run('node', ['dev/connector-local/generate-local-authority.mjs',
-    ...(selectedToolMode === 'kpistats-demo' ? ['--kpistats-demo'] : [])],
-  { label: 'Connector local authority generation' });
-  process.stdout.write('[PASS] Connector local TLS and authority material\n');
+  process.stdout.write('[PASS] Connector local TLS material\n');
 }
 function connectorTlsValid(certificatePath, keyPath) {
   if (!existsSync(certificatePath) || !existsSync(keyPath)) return false;
   try {
     const certificate = new X509Certificate(readFileSync(certificatePath));
-    if (!certificate.checkHost('connector-runtime.local.test') || !certificate.checkHost('shinmone-upstream.local.test')) return false;
+    if (HOSTNAMES.some((hostname) => !certificate.checkHost(hostname))) return false;
     if (Date.parse(certificate.validTo) <= Date.now() + 86_400_000) return false;
     const certificateKey = certificate.publicKey.export({ format: 'der', type: 'spki' });
     const privateKey = createPublicKey(createPrivateKey(readFileSync(keyPath))).export({ format: 'der', type: 'spki' });
@@ -400,11 +374,20 @@ function runDoctor(desiredNetwork) {
 async function reconcileFeature007(jwksUri, environment) {
   const args = ['--prefix', 'apps/gateway', 'run', 'local:feature007:provision', '--', '--jwks-uri', jwksUri];
   let result = spawnSync('npm', args, { cwd: ROOT, env: { ...process.env, ...environment }, encoding: 'utf8' });
-  if (result.status === 0) return;
-  run('node', ['dev/local-assistant/reconcile-feature007.mjs', '--jwks-uri', jwksUri], { env: { ...process.env, ...environment }, label: 'Feature007 local tunnel reconciliation', rootCause: 'JWKS_TUNNEL_UNAVAILABLE' });
+  const provisioned = result.status === 0;
+  const provisioning = provisioned ? 'PASS' : provisioningMarkers(result);
+  // Always: points this customer's profile at the current tunnel and leaves it the only active local profile.
+  run('node', ['dev/local-assistant/reconcile-feature007.mjs', '--jwks-uri', jwksUri], { env: { ...process.env, ...environment }, label: `Feature007 local tunnel reconciliation (provisioning: ${provisioning})`, rootCause: 'JWKS_TUNNEL_UNAVAILABLE' });
+  if (provisioned) return;
   result = spawnSync('npm', args, { cwd: ROOT, env: { ...process.env, ...environment }, encoding: 'utf8' });
   if (result.status !== 0) throw new LocalAssistantError('JWKS_TUNNEL_UNAVAILABLE', 'Gateway local trust provisioning failed.');
 }
+/** The provisioning script's status markers (status words only) for the failure message. */
+function provisioningMarkers(result) {
+  const markers = `${result.stdout ?? ''}\n${result.stderr ?? ''}`.match(/^LOCAL_FEATURE00\d_[A-Z_]+=[A-Z_]+$/gm) ?? [];
+  return markers.join(', ') || 'no status';
+}
+
 async function rollback() {
   if (!state) return;
   for (const item of startedThisRun.reverse()) {

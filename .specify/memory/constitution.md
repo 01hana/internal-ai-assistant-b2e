@@ -46,7 +46,7 @@ Follow-up TODOs:
 ## 2. 產品使命（Mission）
 
 本產品是可嵌入 ERP、MES、WMS、SCM、CRM、客服後台、營運後台等不同企業內部系統的
-AI 工作助理。它透過可重用的 `@ideaxpress/assistant-sdk`、統一 Identity Gateway、
+AI 工作助理。它透過可重用的 `@internal-ai-assistant/assistant-sdk`、統一 Identity Gateway、
 customer-scoped AI Backend 與各 customer 的資料 Connector，協助內部人員理解問題、
 查詢資料、整理證據、提出建議，並在授權範圍內準備或執行操作。
 

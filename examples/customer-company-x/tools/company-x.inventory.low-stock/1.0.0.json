@@ -1,0 +1,74 @@
+{
+  "name": "company-x.inventory.low-stock",
+  "version": "1.0.0",
+  "description": "（合成資料）查詢指定倉庫低於安全庫存的品項數。",
+  "resource": "inventory",
+  "operation": "read",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "warehouse": {
+        "type": "string",
+        "enum": [
+          "north",
+          "south"
+        ],
+        "description": "倉庫"
+      }
+    },
+    "required": [
+      "warehouse"
+    ],
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "metricKey",
+      "lowStockItems"
+    ],
+    "properties": {
+      "metricKey": {
+        "type": "string",
+        "enum": [
+          "company-x.inventory.low-stock"
+        ],
+        "description": "查詢項目"
+      },
+      "lowStockItems": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "低於安全庫存的品項數",
+        "x-unit": "項"
+      }
+    },
+    "x-assistant-result-policy": {
+      "version": "1",
+      "allowedFieldPaths": [
+        "metricKey",
+        "lowStockItems"
+      ],
+      "deniedFieldPaths": [],
+      "permissionMasks": [],
+      "limits": {
+        "maxDepth": 2,
+        "maxItems": 10,
+        "maxStringLength": 128,
+        "maxTotalBytes": 4096
+      },
+      "evidenceSafeProvenanceFields": [
+        "metricKey"
+      ]
+    }
+  },
+  "requiredPermissions": [
+    "menu:COMPANY_X_INVENTORY:read"
+  ],
+  "riskLevel": "low",
+  "hasSideEffect": false,
+  "requiresConfirmation": false,
+  "requiresApproval": false,
+  "connectorKey": "company-x-inventory",
+  "timeoutMs": 3000
+}

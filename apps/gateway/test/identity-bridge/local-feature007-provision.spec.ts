@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { resolve } from 'node:path';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { GatewayIdentityAuditWriter } from '../../src/audit/gateway-identity-audit.writer';
 import { ProvisionIntegrationBindingCommand, ProvisionIntegrationBindingService } from '../../src/commands/provision-integration-binding';
 import { ProvisionTrustProfileCommand } from '../../src/commands/provision-trust-profile';
@@ -13,10 +15,12 @@ import { createGatewayRegistryDatabase } from '../../../../test/support/gateway-
 
 const targetPath = resolve(__dirname, '../../scripts/local-feature007-provision.cjs');
 const validJwksUri = 'https://runtime-subdomain.trycloudflare.com/.well-known/jwks.json';
+const localContext = { customerId: 'company-x', integrationId: 'company-x-erp-assistant', hostApp: 'erp-portal' };
 const document = { keys: [{ kty: 'RSA', kid: 'bridge-local', alg: 'RS256', use: 'sig', n: 'abc', e: 'AQAB' }] };
 
 type Tool = Readonly<{
-  AUTHORITY: Readonly<Record<string, unknown>>;
+  localAuthority: (context: Readonly<Record<string, unknown>>) => Readonly<Record<string, unknown>>;
+  loadLocalAuthority: (path?: string) => Readonly<Record<string, unknown>>;
   parseArguments: (args: readonly string[]) => Readonly<{ jwksUri: string; verifyOnly: boolean }>;
   executeLocalFeature007Provisioning: (input: Readonly<Record<string, unknown>>) => Promise<Readonly<Record<string, unknown>>>;
 }>;
@@ -24,12 +28,21 @@ type Tool = Readonly<{
 describe('Feature 007 local provisioning tool', () => {
   const load = (): Tool => require(targetPath) as Tool;
 
-  it('fixes local authority and accepts only an explicit exact public JWKS path', () => {
-    expect(load().AUTHORITY).toMatchObject({
-      customerId: 'customer-shinmone-scm-local', integrationId: 'shinmone-scm-assistant-local',
-      hostApp: 'shinmone-scm', profileId: 'trust-shinmone-scm-assistant-local-v1',
+  it('derives local authority from the generated Bridge deployment and accepts only an explicit exact public JWKS path', () => {
+    expect(load().localAuthority(localContext)).toEqual({
+      customerId: 'company-x', integrationId: 'company-x-erp-assistant',
+      hostApp: 'erp-portal', profileId: 'trust-company-x-erp-assistant-local-v1',
       issuer: 'https://bridge-local.example.test', audience: 'internal-ai-assistant-local', algorithm: 'RS256'
     });
+    const directory = mkdtempSync(join(tmpdir(), 'feature007-bridge-env-'));
+    try {
+      const bridgeEnv = join(directory, 'bridge.env');
+      writeFileSync(bridgeEnv, `BRIDGE_HOST_APP=erp-portal\nBRIDGE_CONNECTOR_BINDING_CONTEXT_JSON=${JSON.stringify({ ...localContext, connectorInstanceId: 'company-x-erp-connector-1' })}\n`);
+      expect(load().loadLocalAuthority(bridgeEnv)).toEqual(load().localAuthority(localContext));
+      writeFileSync(bridgeEnv, `BRIDGE_CONNECTOR_BINDING_CONTEXT_JSON=${JSON.stringify({ ...localContext, hostApp: 'Bad Host' })}\n`);
+      expect(() => load().loadLocalAuthority(bridgeEnv)).toThrow('local_feature007_provision_invalid');
+      expect(() => load().loadLocalAuthority(join(directory, 'missing.env'))).toThrow('local_feature007_provision_invalid');
+    } finally { rmSync(directory, { recursive: true, force: true }); }
     expect(load().parseArguments(['--jwks-uri', validJwksUri])).toEqual({ jwksUri: validJwksUri, verifyOnly: false });
     expect(load().parseArguments(['--jwks-uri', validJwksUri, '--verify-only'])).toEqual({ jwksUri: validJwksUri, verifyOnly: true });
     for (const uri of ['http://runtime.trycloudflare.com/.well-known/jwks.json', 'https://localhost/.well-known/jwks.json', 'https://runtime.trycloudflare.com/health', `${validJwksUri}?target=x`, `${validJwksUri}#x`]) {
@@ -74,11 +87,11 @@ describe('Feature 007 local provisioning tool', () => {
     const dependencies = fixtureDependencies();
     const first = await load().executeLocalFeature007Provisioning(input(dependencies));
     expect(first).toMatchObject({ verified: true, mutated: true, customerState: 'READY', bindingState: 'READY', profileState: 'READY' });
-    expect(dependencies.client.customer.create).toHaveBeenCalledWith({ data: { id: 'customer-shinmone-scm-local' } });
+    expect(dependencies.client.customer.create).toHaveBeenCalledWith({ data: { id: 'company-x' } });
     const bindingInput = dependencies.bindingCommand.execute.mock.calls[0][0];
     const profileInput = dependencies.profileCommand.execute.mock.calls[0][0];
-    expect(bindingInput).toMatchObject({ customerId: 'customer-shinmone-scm-local', integrationId: 'shinmone-scm-assistant-local', allowedHostApp: 'shinmone-scm', enabled: true });
-    expect(profileInput).toMatchObject({ action: 'create', id: 'trust-shinmone-scm-assistant-local-v1', integrationId: 'shinmone-scm-assistant-local', expectedIssuer: 'https://bridge-local.example.test', expectedAudience: 'internal-ai-assistant-local', jwksUri: validJwksUri, algorithm: 'RS256', enabled: true, lifecycle: 'active', version: 1, replacesProfileId: null });
+    expect(bindingInput).toMatchObject({ customerId: 'company-x', integrationId: 'company-x-erp-assistant', allowedHostApp: 'erp-portal', enabled: true });
+    expect(profileInput).toMatchObject({ action: 'create', id: 'trust-company-x-erp-assistant-local-v1', integrationId: 'company-x-erp-assistant', expectedIssuer: 'https://bridge-local.example.test', expectedAudience: 'internal-ai-assistant-local', jwksUri: validJwksUri, algorithm: 'RS256', enabled: true, lifecycle: 'active', version: 1, replacesProfileId: null });
     expect(() => randomUUID({ disableEntropyCache: true })).not.toThrow();
     expect(bindingInput.requestId).toMatch(/^[0-9a-f-]{36}$/);
     expect(profileInput.requestId).toMatch(/^[0-9a-f-]{36}$/);
@@ -86,10 +99,10 @@ describe('Feature 007 local provisioning tool', () => {
   });
 
   it.each([
-    ['binding', { binding: { integrationId: 'shinmone-scm-assistant-local', customerId: 'other', allowedHostApp: 'shinmone-scm', enabled: true } }],
-    ['profile', { profiles: [{ id: 'other-profile', integrationId: 'shinmone-scm-assistant-local' }] }],
-    ['profile policy', { profiles: [{ id: 'trust-shinmone-scm-assistant-local-v1', integrationId: 'shinmone-scm-assistant-local', expectedIssuer: 'https://wrong.example.test', expectedAudience: 'internal-ai-assistant-local', jwksUri: validJwksUri, algorithm: 'RS256', enabled: true, lifecycle: 'active', version: 1, replacesProfileId: null }] }],
-    ['profile URI', { profiles: [{ id: 'trust-shinmone-scm-assistant-local-v1', integrationId: 'shinmone-scm-assistant-local', expectedIssuer: 'https://bridge-local.example.test', expectedAudience: 'internal-ai-assistant-local', jwksUri: 'https://other.trycloudflare.com/.well-known/jwks.json', algorithm: 'RS256', enabled: true, lifecycle: 'active', version: 1, replacesProfileId: null }] }]
+    ['binding', { binding: { integrationId: 'company-x-erp-assistant', customerId: 'other', allowedHostApp: 'erp-portal', enabled: true } }],
+    ['profile', { profiles: [{ id: 'other-profile', integrationId: 'company-x-erp-assistant' }] }],
+    ['profile policy', { profiles: [{ id: 'trust-company-x-erp-assistant-local-v1', integrationId: 'company-x-erp-assistant', expectedIssuer: 'https://wrong.example.test', expectedAudience: 'internal-ai-assistant-local', jwksUri: validJwksUri, algorithm: 'RS256', enabled: true, lifecycle: 'active', version: 1, replacesProfileId: null }] }],
+    ['profile URI', { profiles: [{ id: 'trust-company-x-erp-assistant-local-v1', integrationId: 'company-x-erp-assistant', expectedIssuer: 'https://bridge-local.example.test', expectedAudience: 'internal-ai-assistant-local', jwksUri: 'https://other.trycloudflare.com/.well-known/jwks.json', algorithm: 'RS256', enabled: true, lifecycle: 'active', version: 1, replacesProfileId: null }] }]
   ])('fails closed on %s conflicts before mutation', async (_case, overrides) => {
     const dependencies = fixtureDependencies(overrides);
     await expect(load().executeLocalFeature007Provisioning(input(dependencies))).rejects.toThrow('local_feature007_provision_conflict');
@@ -134,8 +147,8 @@ describeDb('Feature 007 local provisioning real command composition', () => {
       const isolatedInput = { ...input(dependencies, false, { DATABASE_URL: database.databaseUrl }), environmentValidator: () => undefined };
       await expect(loadTool().executeLocalFeature007Provisioning(isolatedInput)).resolves.toMatchObject({ mutated: true });
       await expect(loadTool().executeLocalFeature007Provisioning(isolatedInput)).resolves.toMatchObject({ customerState: 'READY', bindingState: 'READY', profileState: 'READY' });
-      await expect(prisma.integrationBinding.findUnique({ where: { integrationId: 'shinmone-scm-assistant-local' } })).resolves.toMatchObject({ customerId: 'customer-shinmone-scm-local', allowedHostApp: 'shinmone-scm', enabled: true });
-      await expect(prisma.registeredUpstreamTrustProfile.findUnique({ where: { id: 'trust-shinmone-scm-assistant-local-v1' } })).resolves.toMatchObject({ expectedIssuer: 'https://bridge-local.example.test', expectedAudience: 'internal-ai-assistant-local', algorithm: 'RS256', enabled: true, lifecycle: 'active', version: 1 });
+      await expect(prisma.integrationBinding.findUnique({ where: { integrationId: 'company-x-erp-assistant' } })).resolves.toMatchObject({ customerId: 'company-x', allowedHostApp: 'erp-portal', enabled: true });
+      await expect(prisma.registeredUpstreamTrustProfile.findUnique({ where: { id: 'trust-company-x-erp-assistant-local-v1' } })).resolves.toMatchObject({ expectedIssuer: 'https://bridge-local.example.test', expectedAudience: 'internal-ai-assistant-local', algorithm: 'RS256', enabled: true, lifecycle: 'active', version: 1 });
     } finally {
       await prisma.$disconnect();
       await database.dispose();
@@ -146,7 +159,7 @@ describeDb('Feature 007 local provisioning real command composition', () => {
 function loadTool(): Tool { return require(targetPath) as Tool; }
 
 function input(dependencies: ReturnType<typeof fixtureDependencies> | Record<string, unknown>, verifyOnly = false, environment: Record<string, string> = {}) {
-  return { jwksUri: validJwksUri, verifyOnly, dependencies, environment: { NODE_ENV: 'development', DATABASE_URL: 'postgresql://local:local@127.0.0.1:5435/assistant_dev', ...environment }, randomUUID };
+  return { jwksUri: validJwksUri, verifyOnly, authority: (require(targetPath) as Tool).localAuthority(localContext), dependencies, environment: { NODE_ENV: 'development', DATABASE_URL: 'postgresql://local:local@127.0.0.1:5435/assistant_dev', ...environment }, randomUUID };
 }
 
 function fixtureDependencies(overrides: Record<string, unknown> = {}) {

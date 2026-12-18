@@ -1,4 +1,4 @@
-import type { ConnectorBindingTrustedContextV1, ConnectorErrorCode } from '@internal-ai-assistant/connector-runtime-contract';
+import type { ConnectorBindingTrustedContextV1, ConnectorErrorCode } from '@ideaxpress/connector-runtime-contract';
 
 export const BINDING_REFERENCE_RANDOM_BYTES = 32;
 export const BINDING_MAX_TTL_SECONDS = 120;

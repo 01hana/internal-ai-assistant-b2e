@@ -29,10 +29,10 @@ describe('pre-Phase-10 local deployment bootstrap', () => {
     const signingKeys = JSON.parse(signingEnvironment.trim().slice('BRIDGE_SIGNING_KEYS='.length));
     expect(signingKeys).toHaveLength(1);
     expect(signingKeys[0]).toEqual({
-      kid: 'shinmone-scm-local-2026-01',
+      kid: 'bridge-local-2026-01',
       status: 'active',
       publicJwk: expect.objectContaining({
-        kty: 'RSA', kid: 'shinmone-scm-local-2026-01', alg: 'RS256', use: 'sig'
+        kty: 'RSA', kid: 'bridge-local-2026-01', alg: 'RS256', use: 'sig'
       }),
       keyReference: 'file:/run/secrets/identity-bridge-private-key.pem'
     });

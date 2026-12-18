@@ -5,12 +5,27 @@ const { readFileSync } = module.require('node:fs');
 const { join, resolve } = module.require('node:path');
 const { spawnSync } = module.require('node:child_process');
 const { randomUUID } = module.require('node:crypto');
+const { parseEnv } = module.require('node:util');
 
 const bridgeRoot = resolve(__dirname, '..');
 const composeFile = join(bridgeRoot, 'compose.yaml');
 const expectedConfig = loadLocalConfig();
 const VERIFIER_REQUEST_TIMEOUT_MS = 12_000;
-const LEGACY_MENUDETAIL_URL = 'http://59.125.138.139/APIs/Auth/APIs/Site/MenuDetail';
+const MENUDETAIL_PATH = '/APIs/Auth/APIs/Site/MenuDetail';
+// The customer's own IDX origin is local deployment configuration (dev/connector-local/.env), never a repository value.
+const LOCAL_OVERLAY_ENV = join(bridgeRoot, '../../dev/connector-local/.env');
+
+function directMenuDetailUrl(environment = process.env, overlayPath = LOCAL_OVERLAY_ENV) {
+  let origin = environment.LOCAL_IDX_UPSTREAM_ORIGIN;
+  if (!origin) {
+    try { origin = parseEnv(readFileSync(overlayPath, 'utf8')).LOCAL_IDX_UPSTREAM_ORIGIN; } catch { return undefined; }
+  }
+  if (!origin) return undefined;
+  try {
+    const url = new URL(MENUDETAIL_PATH, origin);
+    return ['http:', 'https:'].includes(url.protocol) ? url.href : undefined;
+  } catch { return undefined; }
+}
 
 async function executeVerifier(options = {}) {
   const stdout = options.stdout ?? ((value) => process.stdout.write(value));
@@ -130,9 +145,11 @@ async function defaultExchange(nativeToken, request, options = {}) {
 async function defaultDirectMenuDetailProbe(nativeToken, options = {}) {
   const fetchImpl = options.fetch ?? fetch;
   const timeoutMs = Number.isInteger(options.timeoutMs) && options.timeoutMs > 0 ? options.timeoutMs : VERIFIER_REQUEST_TIMEOUT_MS;
+  const url = Object.prototype.hasOwnProperty.call(options, 'url') ? options.url : directMenuDetailUrl();
+  if (!url) return Object.freeze({ conclusive: false });
   const signal = options.signal ?? AbortSignal.timeout(timeoutMs);
   try {
-    const response = await fetchImpl(LEGACY_MENUDETAIL_URL, {
+    const response = await fetchImpl(url, {
       method: 'GET',
       headers: Object.freeze({ authorization: `Bearer ${nativeToken}`, accept: 'application/json' }),
       signal
@@ -310,7 +327,7 @@ function safeFailure(output, stage) {
 function plain(value) { return typeof value === 'object' && value !== null && !Array.isArray(value) && Object.getPrototypeOf(value) === Object.prototype; }
 function exactKeys(value, expected) { const keys = Object.keys(value); return keys.length === expected.length && keys.every((key) => expected.includes(key)); }
 
-module.exports = Object.freeze({ executeVerifier, mergeEnvironmentFiles, readHiddenToken, defaultExchange, defaultDirectMenuDetailProbe, diagnosticStageFor503 });
+module.exports = Object.freeze({ executeVerifier, mergeEnvironmentFiles, readHiddenToken, defaultExchange, defaultDirectMenuDetailProbe, directMenuDetailUrl, diagnosticStageFor503 });
 
 if (require.main === module) {
   executeVerifier().then((status) => { process.exitCode = status; });

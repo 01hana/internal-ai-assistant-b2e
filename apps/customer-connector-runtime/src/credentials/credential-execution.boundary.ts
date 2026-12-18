@@ -1,4 +1,4 @@
-import type { ConnectorErrorCode } from '@internal-ai-assistant/connector-runtime-contract';
+import type { ConnectorErrorCode } from '@ideaxpress/connector-runtime-contract';
 import type { ProtectedBindingView } from '../bindings/binding.types';
 import type { PreparedManifestOperation } from '../manifest/operation-manifest.registry';
 import type { AppliedCredentialRequest } from './credential.types';

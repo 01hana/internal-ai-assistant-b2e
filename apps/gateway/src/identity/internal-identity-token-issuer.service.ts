@@ -3,7 +3,7 @@ import { SignJWT, type JWTPayload } from 'jose';
 import {
   INTERNAL_IDENTITY_JWT_ALGORITHM,
   type CanonicalInternalIdentityClaims
-} from '@internal-ai-assistant/internal-identity-contract';
+} from '@ideaxpress/internal-identity-contract';
 import type { CanonicalGatewayIdentity } from './canonical-gateway-identity';
 import type { ActiveSigningKey } from '../signing/active-signing-key-resolver';
 

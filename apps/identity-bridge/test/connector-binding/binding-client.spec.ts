@@ -218,7 +218,7 @@ async function startRuntime(bridgeEnvironment: Record<string, unknown>) {
       }
     },
     create: jest.fn(async () => ({
-      credentialProviderKey: 'shinmone-idx-bearer-v1', opaqueCredentialHandle: opaqueCredentialHandle('phase8-handle')!,
+      credentialProviderKey: 'company-x-erp-api-key-v1', opaqueCredentialHandle: opaqueCredentialHandle('phase8-handle')!,
       credentialGeneration: 'credential-generation-1', providerMetadata: Object.freeze({ fixture: 'phase8' })
     })),
     revoke: jest.fn(async () => undefined)

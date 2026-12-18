@@ -17,7 +17,7 @@ describe('BRIDGE_BINDING_TRANSPORT_V1 configuration', () => {
       context: {
         customerId: 'reference-customer', integrationId: 'configured-integration', hostApp: 'configured-host-app',
         connectorInstanceId: 'reference-connector-1',
-        bootstrapProfileKey: 'BRIDGE_BINDING_TRANSPORT_V1', providerKey: 'shinmone-idx-bootstrap-v1'
+        bootstrapProfileKey: 'BRIDGE_BINDING_TRANSPORT_V1', providerKey: 'company-x-erp-bootstrap-v1'
       },
       serviceAuth: { profileKey: 'BRIDGE_BINDING_TRANSPORT_V1', typ: 'assistant-connector-binding+jwt' }
     });

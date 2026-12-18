@@ -21,7 +21,7 @@ for (const [label, key, port, url] of processes) {
   process.stdout.write(`${label}\t${running ? 'running' : 'stopped'}\t${healthy ? 'healthy' : 'unhealthy'}\tPID=${metadata?.pid ?? '-'}\tPORT=${port ?? '-'}\n`);
 }
 containerStatus('PostgreSQL', ['-f', 'docker-compose.yml'], 'postgres', PORTS.postgres);
-containerStatus('Connector HTTPS overlay', ['--env-file', 'dev/connector-local/.env', '-f', 'dev/connector-local/docker-compose.yml'], 'connector-local-tls', `${PORTS.connectorTls},${PORTS.shinmoneTls}`);
+containerStatus('Connector HTTPS overlay', ['--env-file', 'dev/connector-local/.env', '-f', 'dev/connector-local/docker-compose.yml'], 'connector-local-tls', `${PORTS.connectorTls},${PORTS.upstreamTls}`);
 if (existsSync(join(STATE_DIR, 'identity-network.override.yml'))) {
   const files = ['-f', 'apps/identity-bridge/compose.yaml', '-f', join(STATE_DIR, 'identity-network.override.yml'), '-f', 'dev/connector-local/identity-bridge.compose.override.yml'];
   let environment = process.env;

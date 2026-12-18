@@ -1,0 +1,39 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://internal-ai-assistant/schemas/provision-bundle.v1.schema.json",
+  "title": "Provisioning bundle v1",
+  "description": "What provisioning writes for one Customer deployment: the Customer, its Integration and HostApp, and each Tool version with its CustomerToolPolicy. Paths are relative to the bundle file.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "customerId", "integrationId", "hostApp", "tools"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "customerId": { "$ref": "#/definitions/identifier" },
+    "integrationId": { "$ref": "#/definitions/identifier" },
+    "hostApp": { "$ref": "#/definitions/identifier" },
+    "tools": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["definition", "policy"],
+        "properties": {
+          "definition": { "type": "string", "pattern": "^(\\.\\./)*tools/[a-z0-9][a-z0-9._-]*/(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.json$" },
+          "policy": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["enabled", "requiredRoles", "requiredPermissionScopes"],
+            "properties": {
+              "enabled": { "type": "boolean" },
+              "requiredRoles": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+              "requiredPermissionScopes": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } }
+            }
+          }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "identifier": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_.-]{0,127}$" }
+  }
+}

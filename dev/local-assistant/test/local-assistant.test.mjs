@@ -3,15 +3,12 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { assertShinmoneModeSwitchServicesIdle, commitShinmoneSelection, resolveShinmoneStartup,
-  SHINMONE_DASHBOARD_READ_SCOPE, SHINMONE_LOCAL_SCOPE, shinmoneContractHash } from '../local-shinmone-mode.mjs';
-import { assertDedicatedShinmoneRuntime, mergeLocalCapabilityPaths,
-  mergeLocalServiceKeys, mergeScopedLocalEntries } from '../../connector-local/local-config-merge.mjs';
+import { DEFAULT_LOCAL_CUSTOMER_REPO, loadLocalCustomer, localCustomerSettings } from '../local-customer.mjs';
 import {
   ADMIN_COMPILED_ENTRYPOINT, BACKEND_COMPILED_ENTRYPOINT, LocalAssistantError, PORTS, ROOT, assertSafeState, beginAppliedConfigReconciliation, beginNetworkReconciliation,
   compiledFiles, hashFilesAndValues,
   bridgeBindingDeploymentMatches, bridgeBindingRouteMatches, connectorTlsAction, connectorTlsBindingsMatch,
-  doctorFailureRootCause, doctorRootCauseFor, hostsBlockMatches, identityBridgeAction, idxVerifierRootCause,
+  dnsPublished, doctorFailureRootCause, doctorRootCauseFor, hostsBlockMatches, identityBridgeAction, idxVerifierRootCause,
   inspectDockerContainerEnvironment, inspectDockerPublishedBindings, localAdminEnvironment, missingPrerequisites, networkChanged, parseCloudflaredHostname, parseIpv4Routes,
   portDisposition, processAction, redact, renderHostsBlock, rollbackTargets, selectDockerSubnet, statusRecord,
   managedStopTargets, updateHostsContent,
@@ -59,16 +56,43 @@ test('the admin API runs from the shared build on its own port with local-only d
   }
 });
 
-test('local start restores the scoped selected mode and forwards it to the existing generator', () => {
+test('local start builds the customer integration and provisions it before the Backend loads its packs', () => {
   const localStart = readFileSync(join(ROOT, 'dev/local-assistant/local-start.mjs'), 'utf8');
-  assert.match(localStart, /resolveShinmoneStartup\(state, process\.argv\.slice\(2\)\)/);
-  assert.match(localStart, /selectedToolMode === 'kpistats-demo' \? \['--kpistats-demo'\] : \[\]/);
   assert.match(localStart, /compiledFiles\(join\(ROOT, 'dist\/src'\)\)/);
+  assert.match(localStart, /compiledFiles\(LOCAL_INTEGRATION_DIR\)/);
   assert.match(localStart, /compiledFiles\(join\(ROOT, 'apps\/customer-connector-runtime\/dist'\)\)/);
-  const backendStarted = localStart.indexOf('const backendAction = await startManagedProcess');
-  const activation = localStart.indexOf("runKpiProvision('activate', databaseUrl)");
-  const demoVerification = localStart.indexOf("runKpiProvision('verify-demo', databaseUrl)");
-  assert.ok(backendStarted >= 0 && backendStarted < activation && activation < demoVerification);
+  const order = ["run('npm', ['--prefix', 'apps/customer-connector-runtime', 'run', 'build']", 'buildLocalIntegration(customer)',
+    "'dev/connector-local/generate-local-authority.mjs'", 'provisionLocalCustomer(databaseUrl, customer)',
+    "name: 'connectorRuntime'", 'const backendAction = await startManagedProcess'].map((marker) => localStart.indexOf(marker));
+  assert.ok(order.every((index, position) => index >= 0 && (position === 0 || order[position - 1] < index)), JSON.stringify(order));
+});
+
+test('the local customer setting comes from dev/connector-local/.env unless the shell overrides it', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'local-customer-env-'));
+  try {
+    const overlay = join(directory, '.env');
+    writeFileSync(overlay, 'LOCAL_LAN_IP=192.168.1.2\nLOCAL_CUSTOMER_REPO=/customers/acme/assistant\nLOCAL_CUSTOMER_ENVIRONMENT=\n');
+    assert.deepEqual(localCustomerSettings({}, overlay), { LOCAL_CUSTOMER_REPO: '/customers/acme/assistant', LOCAL_CUSTOMER_ENVIRONMENT: undefined });
+    assert.deepEqual(localCustomerSettings({ LOCAL_CUSTOMER_REPO: '/other', LOCAL_CUSTOMER_ENVIRONMENT: 'staging' }, overlay),
+      { LOCAL_CUSTOMER_REPO: '/other', LOCAL_CUSTOMER_ENVIRONMENT: 'staging' });
+    assert.deepEqual(localCustomerSettings({}, join(directory, 'missing.env')), { LOCAL_CUSTOMER_REPO: undefined, LOCAL_CUSTOMER_ENVIRONMENT: undefined });
+  } finally { rmSync(directory, { recursive: true, force: true }); }
+});
+
+test('the local customer comes from a customer repo deploy profile, the company-x example by default', () => {
+  const example = loadLocalCustomer({});
+  assert.equal(example.repo, join(ROOT, DEFAULT_LOCAL_CUSTOMER_REPO));
+  assert.deepEqual(example.context, { customerId: 'company-x', integrationId: 'company-x-erp-assistant', hostApp: 'erp-portal',
+    connectorInstanceId: 'company-x-erp-connector-1' });
+  assert.deepEqual(example.manifestSources, [join(ROOT, DEFAULT_LOCAL_CUSTOMER_REPO, 'connector/manifests/company-x-inventory.manifest.json')]);
+  assert.ok(example.capabilityPackPaths.every((path) => existsSync(path)));
+  const directory = mkdtempSync(join(tmpdir(), 'local-customer-'));
+  try {
+    assert.throws(() => loadLocalCustomer({ LOCAL_CUSTOMER_REPO: directory }),
+      (error) => error instanceof LocalAssistantError && error.rootCause === 'LOCAL_ENV_INVALID');
+    assert.throws(() => loadLocalCustomer({ LOCAL_CUSTOMER_ENVIRONMENT: 'staging' }),
+      (error) => error instanceof LocalAssistantError && error.rootCause === 'LOCAL_ENV_INVALID');
+  } finally { rmSync(directory, { recursive: true, force: true }); }
 });
 
 test('a changed compiled child module invalidates managed Backend reuse', () => {
@@ -87,82 +111,31 @@ test('a changed compiled child module invalidates managed Backend reuse', () => 
   } finally { rmSync(directory, { recursive: true, force: true }); }
 });
 
-test('explicit Shinmone selection persists by scope and daily start needs no disclosure file', () => {
-  const customerB = { customerId: 'customer-b', integrationId: 'integration-b', mode: 'inventory' };
-  const state = { localIntegrationSelections: { 'customer-b/integration-b': customerB } };
-  assert.equal(resolveShinmoneStartup(state, []).mode, 'c01');
-  const first = resolveShinmoneStartup(state, ['--kpistats-demo']);
-  assert.equal(first.contractHash, shinmoneContractHash());
-  commitShinmoneSelection(state, first);
-  const selected = state.localIntegrationSelections['customer-shinmone-scm-local/shinmone-scm-assistant-local'];
-  assert.equal(selected.requiredPermissionScope, SHINMONE_DASHBOARD_READ_SCOPE);
-  assert.equal(Number.isFinite(Date.parse(selected.selectedAt)), true);
-  assert.doesNotThrow(() => assertSafeState(state));
-  assert.equal(resolveShinmoneStartup(state, []).mode, 'kpistats-demo');
-  assert.deepEqual(state.localIntegrationSelections['customer-b/integration-b'], customerB);
-  assert.throws(() => resolveShinmoneStartup(state, ['--kpistats-demo']));
-  const rollback = resolveShinmoneStartup(state, ['--rollback-shinmone-kpistats']);
-  commitShinmoneSelection(state, rollback);
-  assert.equal(resolveShinmoneStartup(state, []).mode, 'c01');
-  assert.deepEqual(state.localIntegrationSelections['customer-b/integration-b'], customerB);
-});
 
-test('KPIStats local selection rejects scope, permission basis, contract drift, and obsolete approval arguments', () => {
-  const state = { localIntegrationSelections: {} };
-  const first = resolveShinmoneStartup(state, ['--kpistats-demo']);
-  commitShinmoneSelection(state, first);
-  const selected = state.localIntegrationSelections['customer-shinmone-scm-local/shinmone-scm-assistant-local'];
-  for (const [field, value] of [['customerId', 'customer-b'], ['integrationId', 'integration-b'],
-    ['hostApp', 'other-app'], ['requiredPermissionScope', 'other'], ['contractHash', 'wrong']]) {
-    const original = selected[field];
-    selected[field] = value;
-    assert.throws(() => resolveShinmoneStartup(state, []),
-      (error) => error.rootCause === 'KPISTATS_SELECTION_INVALID');
-    selected[field] = original;
-  }
-  assert.throws(() => resolveShinmoneStartup(state, ['--kpistats-demo', '--approval-file', 'obsolete']));
-});
-
-test('Shinmone mode switch leaves existing local services running', () => {
-  for (const action of ['activate', 'rollback']) {
-    assert.throws(() => assertShinmoneModeSwitchServicesIdle({ action }, true),
-      (error) => error.rootCause === 'KPISTATS_SELECTION_INVALID');
-    assert.doesNotThrow(() => assertShinmoneModeSwitchServicesIdle({ action }, false));
-  }
-  assert.doesNotThrow(() => assertShinmoneModeSwitchServicesIdle({ action: 'daily' }, true));
+test('the tunnel health check waits for direct DNS before the first system lookup', async () => {
+  const published = { resolve4: async () => ['104.16.230.132'] };
+  const pending = { resolve4: async () => { throw Object.assign(new Error('not found'), { code: 'ENOTFOUND' }); } };
+  assert.equal(await dnsPublished('a.trycloudflare.com', published), true);
+  assert.equal(await dnsPublished('a.trycloudflare.com', pending), false);
   const localStart = readFileSync(join(ROOT, 'dev/local-assistant/local-start.mjs'), 'utf8');
-  assert.ok(localStart.indexOf('assertShinmoneModeSwitchServicesIdle(startupSelection') <
-    localStart.indexOf('await reconcileHosts('));
-  assert.doesNotMatch(localStart, /shared managed Backend stopped/);
+  assert.match(localStart, /if \(!\(await dnsPublished\(new URL\(hostname\)\.hostname\)\)\) return false;\n\s+return httpHealthy\(`\$\{hostname\}\/\.well-known\/jwks\.json`/);
 });
 
-test('local config merge replaces only the exact Shinmone scope and refuses a shared runtime', () => {
-  const directory = mkdtempSync(join(tmpdir(), 'assistant-config-'));
-  try {
-    const packA = join(directory, 'a.json');
-    const packB = join(directory, 'b.json');
-    writeFileSync(packA, JSON.stringify({ ...SHINMONE_LOCAL_SCOPE, hostApps: ['shinmone-scm'] }));
-    writeFileSync(packB, JSON.stringify({ customerId: 'customer-b', integrationId: 'integration-b', hostApps: ['b-app'] }));
-    const packs = JSON.parse(mergeLocalCapabilityPaths(JSON.stringify([packA, packB]), packA,
-      SHINMONE_LOCAL_SCOPE, directory));
-    assert.deepEqual(packs, [packB, packA]);
-    const b = { customerId: 'customer-b', integrationId: 'integration-b', hostApp: 'b-app', value: 2 };
-    const oldA = { ...SHINMONE_LOCAL_SCOPE, value: 1 };
-    const newA = { ...SHINMONE_LOCAL_SCOPE, value: 3 };
-    const merged = JSON.parse(mergeScopedLocalEntries(JSON.stringify([oldA, b]), newA,
-      SHINMONE_LOCAL_SCOPE, 'bindings'));
-    assert.deepEqual(merged, [b, newA]);
-    assert.deepEqual(JSON.parse(mergeScopedLocalEntries(JSON.stringify(merged), newA,
-      SHINMONE_LOCAL_SCOPE, 'bindings')), [b, newA]);
-    assert.deepEqual(JSON.parse(mergeLocalServiceKeys(JSON.stringify([{ profileKey: 'b-key' }]),
-      { profileKey: 'shinmone-key' })), [{ profileKey: 'b-key' }, { profileKey: 'shinmone-key' }]);
-    assert.throws(() => mergeLocalServiceKeys(JSON.stringify([{ profileKey: 'shinmone-key', owner: 'customer-b' }]),
-      { profileKey: 'shinmone-key', owner: 'shinmone' }));
-    assert.doesNotThrow(() => assertDedicatedShinmoneRuntime(JSON.stringify([SHINMONE_LOCAL_SCOPE]),
-      SHINMONE_LOCAL_SCOPE));
-    assert.throws(() => assertDedicatedShinmoneRuntime(JSON.stringify([SHINMONE_LOCAL_SCOPE, b]),
-      SHINMONE_LOCAL_SCOPE));
-  } finally { rmSync(directory, { recursive: true, force: true }); }
+test('tunnel reconciliation uses the provisioning authority exported by the Gateway script', async () => {
+  const { createRequire } = await import('node:module');
+  const script = createRequire(import.meta.url)(join(ROOT, 'apps/gateway/scripts/local-feature007-provision.cjs'));
+  const reconcile = readFileSync(join(ROOT, 'dev/local-assistant/reconcile-feature007.mjs'), 'utf8');
+  for (const name of reconcile.match(/\bscript\.(\w+)/g).map((ref) => ref.slice('script.'.length))) {
+    assert.equal(typeof script[name], 'function', `script.${name} is not exported`);
+  }
+  assert.match(reconcile, /executeLocalFeature007Provisioning\(\{[^}]*\bauthority\b/);
+});
+
+test('every local start leaves only the selected customer trust profile active for the shared local issuer', () => {
+  const localStart = readFileSync(join(ROOT, 'dev/local-assistant/local-start.mjs'), 'utf8');
+  const reconcile = readFileSync(join(ROOT, 'dev/local-assistant/reconcile-feature007.mjs'), 'utf8');
+  assert.match(localStart, /const provisioned = result\.status === 0;[\s\S]*run\('node', \['dev\/local-assistant\/reconcile-feature007\.mjs'[\s\S]*if \(provisioned\) return;/);
+  assert.match(reconcile, /updateMany\(\{\s*where: \{ expectedIssuer: authority\.issuer, expectedAudience: authority\.audience, enabled: true, id: \{ not: authority\.profileId \} \}/);
 });
 
 test('route/subnet collision detection selects a deterministic safe subnet', () => {

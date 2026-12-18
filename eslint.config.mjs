@@ -4,7 +4,11 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: ['dist/**', '**/dist/**', 'coverage/**', 'node_modules/**', 'src/generated/**']
+    // Generated and machine-local output (also gitignored): local:start builds, release packs, secrets.
+    ignores: [
+      'dist/**', '**/dist/**', 'build/**', 'coverage/**', 'node_modules/**', 'src/generated/**',
+      '.local-state/**', '.local-secrets/**', '.release/**', '.cache/**', 'tmp/**'
+    ]
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,

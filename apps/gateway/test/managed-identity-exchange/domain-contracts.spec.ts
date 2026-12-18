@@ -90,18 +90,18 @@ describe('Managed identity exchange domain contracts (T001)', () => {
   it('T020 accepts, copies, and deeply freezes only closed IDX semantic menu material', () => {
     const domain = require(domainPath) as typeof import('../../src/managed-identity-exchange/domain/managed-exchange.domain');
     const actions = ['read', 'update', 'export', 'approval'];
-    const menu = { menuId: ' SCM_ORDERS ', actions };
-    const menus = [menu, { menuId: 'SCM_ORDERS', actions: ['read'] }];
+    const menu = { menuId: ' ERP_ORDERS ', actions };
+    const menus = [menu, { menuId: 'ERP_ORDERS', actions: ['read'] }];
     const identity = domain.createVerifiedExternalIdentity({ subject: 'actor-a', anchors: [{ kind: 'idx_entry', value: 'entry-a' }], trustedPermissionMaterial: { kind: 'idx-menu-detail/v1', menus } as never });
 
-    expect(identity.trustedPermissionMaterial).toEqual({ kind: 'idx-menu-detail/v1', menus: [{ menuId: 'SCM_ORDERS', actions: ['read', 'update', 'export', 'approval'] }, { menuId: 'SCM_ORDERS', actions: ['read'] }] });
+    expect(identity.trustedPermissionMaterial).toEqual({ kind: 'idx-menu-detail/v1', menus: [{ menuId: 'ERP_ORDERS', actions: ['read', 'update', 'export', 'approval'] }, { menuId: 'ERP_ORDERS', actions: ['read'] }] });
     const material = identity.trustedPermissionMaterial as unknown as { menus: readonly { menuId: string; actions: readonly string[] }[] };
     expect(Object.isFrozen(identity.trustedPermissionMaterial)).toBe(true);
     expect(Object.isFrozen(material.menus)).toBe(true);
     expect(Object.isFrozen(material.menus[0])).toBe(true);
     expect(Object.isFrozen(material.menus[0].actions)).toBe(true);
     actions.push('delete'); menu.menuId = 'MUTATED'; menus.push({ menuId: 'MUTATED', actions: ['read'] });
-    expect(material.menus).toEqual([{ menuId: 'SCM_ORDERS', actions: ['read', 'update', 'export', 'approval'] }, { menuId: 'SCM_ORDERS', actions: ['read'] }]);
+    expect(material.menus).toEqual([{ menuId: 'ERP_ORDERS', actions: ['read', 'update', 'export', 'approval'] }, { menuId: 'ERP_ORDERS', actions: ['read'] }]);
   });
 
   it('T020 accepts authoritative empty IDX menus and preserves scalar Feature 005 material', () => {

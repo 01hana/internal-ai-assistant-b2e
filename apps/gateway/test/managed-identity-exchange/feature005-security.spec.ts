@@ -189,7 +189,7 @@ describe('Feature 005 security and redaction matrix (T044)', () => {
       '../../src/managed-identity-exchange/canonicalization/managed-canonicalization.service.ts', '../../src/managed-identity-exchange/permissions/managed-permission.service.ts',
       '../../src/managed-identity-exchange/issuer/managed-upstream-token-issuer.ts'
     ].map((file) => readFileSync(resolve(__dirname, file), 'utf8')).join('\n');
-    expect(files).not.toMatch(/CustomerRepository|CustomerScope|findCustomer|resolveCustomer|Shinmone|UserType|IsAdmin|\$transaction|\.transaction\(|retry(?:Count|\s*\()|fallback/i);
+    expect(files).not.toMatch(/CustomerRepository|CustomerScope|findCustomer|resolveCustomer|UserType|IsAdmin|\$transaction|\.transaction\(|retry(?:Count|\s*\()|fallback/i);
     expect(files).not.toMatch(/(?:providerType|sourceType)\s*={2,3}\s*['"](?:delegated_http|idx_delegated|synthetic)/);
   });
 
@@ -217,7 +217,7 @@ describe('Feature 006 IDX transient-material and redaction guards (T034)', () =>
     expect(identity).toEqual({
       subject: 'idx-subject', organization: 'idx-company',
       anchors: [{ kind: 'idx_entry', value: 'idx-entry' }],
-      trustedPermissionMaterial: { kind: 'idx-menu-detail/v1', menus: [{ menuId: 'SCM_ORDERS', actions: ['read', 'insert', 'update', 'delete'] }] }
+      trustedPermissionMaterial: { kind: 'idx-menu-detail/v1', menus: [{ menuId: 'ERP_ORDERS', actions: ['read', 'insert', 'update', 'delete'] }] }
     });
     expect(Object.isFrozen(identity)).toBe(true);
 
@@ -237,7 +237,7 @@ describe('Feature 006 IDX transient-material and redaction guards (T034)', () =>
       serverOwnedIntegrationContext: Object.freeze({ integrationId: 'integration-idx', hostApp: 'assistant' }),
       policy: Object.freeze({ integrationConfigId: 'config-idx', mode: 'provider_trusted', permissionSourceInstanceId: null, normalizerType: 'idx-menu-detail/v1', projectionContractVersion: 'managed-permissions/v1', projectionContract: Object.freeze({ scopeSchema: 'managed-normalized-scopes/v1' }) })
     });
-    expect(scopes).toEqual(['menu:SCM_ORDERS:read', 'menu:SCM_ORDERS:insert', 'menu:SCM_ORDERS:update', 'menu:SCM_ORDERS:delete']);
+    expect(scopes).toEqual(['menu:ERP_ORDERS:read', 'menu:ERP_ORDERS:insert', 'menu:ERP_ORDERS:update', 'menu:ERP_ORDERS:delete']);
     expect(normalize).toHaveBeenCalledWith(identity.trustedPermissionMaterial);
     expect(project).toHaveBeenCalledTimes(1);
     expect(sourceLookup).not.toHaveBeenCalled();
@@ -428,7 +428,7 @@ function idxMenuDetailBody() {
   return {
     Code: 200, ExecutionTime: '12ms', Message: idxSentinels[7], Version: '1.0.0',
     Data: [{
-      UUID: idxSentinels[5], MenuID: 'SCM_ORDERS', Category: 'SCM', Patrilineal: null, Sorting: '120', Memo: idxSentinels[6],
+      UUID: idxSentinels[5], MenuID: 'ERP_ORDERS', Category: 'ERP', Patrilineal: null, Sorting: '120', Memo: idxSentinels[6],
       MenuNode: [{ UUID: idxSentinels[5], UUID_Menu: idxSentinels[5], Language: 'zh-TW', MenuName: 'Orders', Icon: 'orders', ProgramCode: null, ProgramPath: '/orders', StartMethod: null, Memo: idxSentinels[6] }],
       MenuPermission: { UUID: idxSentinels[5], UUID_Menu: idxSentinels[5], Insert: 'Y', Update: 'Y', Delete: 'Y', Print: 'N', Import: 'N', Export: 'N', Copy: 'N', Approval: 'N', Others: null, Memo: idxSentinels[6] }
     }]

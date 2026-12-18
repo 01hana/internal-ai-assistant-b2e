@@ -1,0 +1,33 @@
+{
+  "version": "1",
+  "configVersion": "1.0.0",
+  "customerId": "company-y",
+  "integrationId": "company-y-erp-assistant",
+  "hostApps": [
+    "erp-portal"
+  ],
+  "locale": "zh-TW",
+  "semanticReviewStatus": "HUMAN_VERIFIED",
+  "greeting": {
+    "text": "你好，我可以協助查詢待出貨的訂單。"
+  },
+  "maxQuickReplies": 4,
+  "quickReplies": [
+    {
+      "id": "overview",
+      "kind": "capability_overview",
+      "label": "你能查詢哪些資料？",
+      "message": "你能查詢哪些資料？",
+      "priority": 100
+    },
+    {
+      "id": "awaiting-shipment",
+      "kind": "capability",
+      "label": "待出貨訂單數",
+      "message": "目前有幾筆訂單待出貨？",
+      "capabilityKey": "orders.awaiting-shipment",
+      "priority": 90
+    }
+  ],
+  "followUps": []
+}

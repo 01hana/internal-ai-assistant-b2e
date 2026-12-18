@@ -14,9 +14,9 @@
     "baseUrl": ".",
     "ignoreDeprecations": "6.0",
     "paths": {
-      "@internal-ai-assistant/connector-runtime-contract": ["../../packages/connector-runtime-contract/dist/index.d.ts"]
+      "@ideaxpress/connector-runtime-contract": ["../../packages/connector-runtime-contract/dist/index.d.ts"]
     },
     "types": ["node"]
   },
-  "include": ["src/**/*.ts", "integrations/**/*.ts"]
+  "include": ["src/**/*.ts"]
 }

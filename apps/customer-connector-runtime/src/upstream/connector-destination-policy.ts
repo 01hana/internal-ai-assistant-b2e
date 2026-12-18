@@ -1,4 +1,4 @@
-import type { ConnectorErrorCode } from '@internal-ai-assistant/connector-runtime-contract';
+import type { ConnectorErrorCode } from '@ideaxpress/connector-runtime-contract';
 import type { MappedReadRequest } from '../manifest/request-profile.registry';
 import { parseCidr } from './ip-address';
 

@@ -1,4 +1,4 @@
-import type { ClosedJsonSchemaV1 } from '@internal-ai-assistant/connector-runtime-contract';
+import type { ClosedJsonSchemaV1 } from '@ideaxpress/connector-runtime-contract';
 
 export function validateClosedJsonSchema(schema: ClosedJsonSchemaV1, value: unknown): boolean {
   if (value === null) return 'nullable' in schema && schema.nullable === true;

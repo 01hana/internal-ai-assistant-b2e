@@ -9,7 +9,7 @@ describe('Gateway identity/token non-exposure E2E (T074)', () => {
   let harness: GatewayBackendTrustChainHarness;
 
   beforeAll(async () => { harness = await createGatewayBackendTrustChainHarness({ label: 'gateway-identity-redaction', bindings: [binding] }); });
-  afterAll(async () => { await harness.dispose(); });
+  afterAll(async () => { await harness?.dispose(); });
 
   it('keeps real upstream/internal credentials and private signing material out of happy Host output, logs, audits, cookies, redirects, and public JWKS', async () => {
     harness.clearObservations();

@@ -94,7 +94,7 @@ describe('Feature 006 Phase 11 production composition (T028)', () => {
 
   it('contains no Customer-specific, endpoint, alternate-client, fixture, or dynamic-registration composition', () => {
     const source = readFileSync(resolve(__dirname, '../../src/managed-identity-exchange/managed-identity-exchange.module.ts'), 'utf8');
-    expect(source).not.toMatch(/customerId|UUID_Entry|SCM_|MenuDetail\/?$|endpointUri|endpointOverride|integrationSelector/i);
+    expect(source).not.toMatch(/customerId|UUID_Entry|ERP_|MenuDetail\/?$|endpointUri|endpointOverride|integrationSelector/i);
     expect(source).not.toMatch(/fetch\(|axios|undici|httpsRequest|node:https|test\/managed-identity-exchange|fixtures\//i);
     expect(source).not.toMatch(/register\(|unregister\(|plugin|dynamic import|require\(/i);
   });

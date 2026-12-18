@@ -6,7 +6,7 @@ import {
   CONNECTOR_BINDING_MAX_RESPONSE_BYTES,
   type ConnectorBindingBootstrapResponseV1,
   parseConnectorBindingBootstrapResponseV1
-} from '@internal-ai-assistant/connector-runtime-contract';
+} from '@ideaxpress/connector-runtime-contract';
 import { BridgeConfigService } from '../config/bridge-config.service';
 import { ConnectorBindingDestinationPolicy } from './connector-binding-destination.policy';
 import type { SignedConnectorBindingRequest } from './connector-binding-service-auth.signer';

@@ -1,6 +1,6 @@
 import { request as httpsRequest, type RequestOptions } from 'node:https';
-import type { ConnectorInvocationResponseV1 } from '@internal-ai-assistant/connector-runtime-contract';
-import { parseConnectorInvocationResponseV1 } from '@internal-ai-assistant/connector-runtime-contract';
+import type { ConnectorInvocationResponseV1 } from '@ideaxpress/connector-runtime-contract';
+import { parseConnectorInvocationResponseV1 } from '@ideaxpress/connector-runtime-contract';
 import type { ConnectorDeployment } from './connector-deployment.registry';
 import type { ConnectorNetworkPolicy } from './connector-network-policy';
 import {

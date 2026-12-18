@@ -1,4 +1,4 @@
-import { parseConnectorOperationManifestV1 } from '@internal-ai-assistant/connector-runtime-contract';
+import { parseConnectorOperationManifestV1 } from '@ideaxpress/connector-runtime-contract';
 import { OperationManifestRegistry } from '../../src/manifest/operation-manifest.registry';
 import { RequestProfileRegistry } from '../../src/manifest/request-profile.registry';
 import { customerBOperation, parsedManifest } from '../fixtures/phase5-manifests';

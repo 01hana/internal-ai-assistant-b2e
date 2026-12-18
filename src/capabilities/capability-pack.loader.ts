@@ -4,6 +4,7 @@ import { isAbsolute } from 'node:path';
 import { ToolRegistryService } from '../tools/tool-registry.service';
 import { CapabilityCatalogRegistry } from './capability-catalog.registry';
 import { CapabilityBindingResolverService } from './capability-binding-resolver.service';
+import { assertActiveToolTargets, buildScopedCatalogs } from './capability-catalog.build';
 import { MAX_PACK_BYTES, parseCustomerCapabilityPackJsonV1 } from './capability-pack.parser';
 import type { CustomerCapabilityPackV1, ScopedCapabilityCatalogV1 } from './capability-pack.types';
 
@@ -44,7 +45,7 @@ export class CapabilityPackLoader {
     try {
       const paths = parseConfiguredPaths(pathsJson);
       const packs = await this.loadPacks(paths);
-      await this.validateActiveToolTargets(packs);
+      await assertActiveToolTargets(packs, this.tools);
       const catalogs = buildScopedCatalogs(packs);
       const bindings = new CapabilityBindingResolverService(this.tools);
       for (const catalog of catalogs) await bindings.validateCatalog(catalog);
@@ -67,21 +68,6 @@ export class CapabilityPackLoader {
     return packs;
   }
 
-  private async validateActiveToolTargets(packs: readonly CustomerCapabilityPackV1[]): Promise<void> {
-    const validatedTargets = new Set<string>();
-    for (const pack of packs) {
-      if (!pack.active) continue;
-      for (const binding of pack.bindings) {
-        if (!binding.active) continue;
-        const identity = `${binding.target.toolKey}\0${binding.target.toolVersion}`;
-        if (validatedTargets.has(identity)) continue;
-        const result = await this.tools.resolveExactExecutableTool(binding.target.toolKey, binding.target.toolVersion);
-        if (!result.tool) invalid();
-        validatedTargets.add(identity);
-      }
-    }
-  }
-
 }
 
 function parseConfiguredPaths(input: string): readonly string[] {
@@ -96,45 +82,6 @@ function parseConfiguredPaths(input: string): readonly string[] {
   const uniquePaths = new Set(parsed);
   if (uniquePaths.size !== parsed.length) invalid();
   return parsed;
-}
-
-function buildScopedCatalogs(packs: readonly CustomerCapabilityPackV1[]): ScopedCapabilityCatalogV1[] {
-  const catalogs: ScopedCapabilityCatalogV1[] = [];
-  const scopeKeys = new Set<string>();
-  const capabilityIdentities = new Set<string>();
-  const bindingIdentities = new Set<string>();
-
-  for (const pack of packs) {
-    if (!pack.active) continue;
-    const capabilities = pack.capabilities.filter((capability) => capability.active);
-    const bindings = pack.bindings.filter((binding) => binding.active);
-    for (const hostApp of pack.hostApps) {
-      const scopeKey = `${pack.customerId}\0${pack.integrationId}\0${hostApp}`;
-      for (const capability of capabilities) {
-        const identity = `${scopeKey}\0${capability.capabilityKey}`;
-        if (capabilityIdentities.has(identity)) invalid();
-        capabilityIdentities.add(identity);
-      }
-      for (const binding of bindings) {
-        const identity = `${scopeKey}\0${binding.bindingId}\0${binding.bindingVersion}`;
-        if (bindingIdentities.has(identity)) invalid();
-        bindingIdentities.add(identity);
-      }
-      if (scopeKeys.has(scopeKey)) invalid();
-      scopeKeys.add(scopeKey);
-      catalogs.push({
-        version: '1',
-        packId: pack.packId,
-        packVersion: pack.packVersion,
-        customerId: pack.customerId,
-        integrationId: pack.integrationId,
-        hostApp,
-        capabilities,
-        bindings
-      });
-    }
-  }
-  return catalogs;
 }
 
 function invalid(): never {

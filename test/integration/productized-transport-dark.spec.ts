@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AddressInfo } from 'node:net';
 import { Test } from '@nestjs/testing';
-import { parseConnectorInvocationRequestV1 } from '@internal-ai-assistant/connector-runtime-contract';
+import { parseConnectorInvocationRequestV1 } from '@ideaxpress/connector-runtime-contract';
 import { createCustomerConnectorRuntimeApplication } from '../../apps/customer-connector-runtime/src/main';
 import { validRuntimeEnvironment } from '../../apps/customer-connector-runtime/test/fixtures/runtime-environment';
 import { RuntimeReadinessRegistry, RuntimeReadinessService } from '../../apps/customer-connector-runtime/src/health/readiness.service';

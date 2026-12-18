@@ -99,13 +99,13 @@ describe('Query Scope application composition', () => {
 
   it('keeps the generic AssistantModule free of Customer registration imports', () => {
     const source = readFileSync(resolve('src/assistant/assistant.module.ts'), 'utf8');
-    expect(source).not.toMatch(/customer-query-scope|shinmone/i);
+    expect(source).not.toMatch(/customer-query-scope/i);
   });
 
   it('keeps Core Query Scope composition free of Customer vocabulary and Customer imports', () => {
     for (const file of ['src/app.module.ts', 'src/query-scope/company-scope.policy.ts', 'src/query-scope/query-scope-config.ts']) {
       const source = readFileSync(resolve(file), 'utf8');
-      expect({ file, match: source.match(/customer-query-scope|customers\/|shinmone|公司|工單|廠商/i)?.[0] })
+      expect({ file, match: source.match(/customer-query-scope|customers\/|公司|工單|廠商/i)?.[0] })
         .toEqual({ file, match: undefined });
     }
   });

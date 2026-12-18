@@ -13,15 +13,15 @@ https://connector-runtime.local.test:3443 {
 
 	respond "Not Found" 404
 }
-https://shinmone-upstream.local.test:3444 {
+
+# Customer upstream facade: forwards to LOCAL_UPSTREAM_TARGET (set in dev/connector-local/.env, e.g. a local mock or
+# a test system the developer may reach). Without a target, upstream calls fail and the Connector reports it.
+https://customer-upstream.local.test:3444 {
 	tls /certs/local-facades.crt /certs/local-facades.key
 
-	@shinmone_scm_routes path /APIs/SCM /APIs/SCM/*
-	handle @shinmone_scm_routes {
-		reverse_proxy http://59.125.138.139 {
-			header_up Host 59.125.138.139
+	handle {
+		reverse_proxy {$LOCAL_UPSTREAM_TARGET} {
+			header_up Host {upstream_hostport}
 		}
 	}
-
-	respond "Not Found" 404
 }

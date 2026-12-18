@@ -1,6 +1,6 @@
-import type { ConnectorErrorCode } from '@internal-ai-assistant/connector-runtime-contract';
+import type { ConnectorErrorCode } from '@ideaxpress/connector-runtime-contract';
 import type { PreparedManifestOperation } from '../manifest/operation-manifest.registry';
-import type { ClosedJsonSchemaV1 } from '@internal-ai-assistant/connector-runtime-contract';
+import type { ClosedJsonSchemaV1 } from '@ideaxpress/connector-runtime-contract';
 import { validateClosedJsonSchema } from '../manifest/closed-json-schema.validator';
 
 export type ExtractionResult = Readonly<{ ok: true; value: Readonly<Record<string, unknown>> }> |

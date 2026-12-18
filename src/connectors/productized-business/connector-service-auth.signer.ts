@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { lstatSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { SignJWT, type JWK, KeyLike } from 'jose';
-import type { ConnectorInvocationRequestV1 } from '@internal-ai-assistant/connector-runtime-contract';
+import type { ConnectorInvocationRequestV1 } from '@ideaxpress/connector-runtime-contract';
 import type { ConnectorDeployment } from './connector-deployment.registry';
 
 type SigningKey = Readonly<{ kid: string; privateKey: KeyLike }>;

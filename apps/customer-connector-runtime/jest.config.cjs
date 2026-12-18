@@ -5,7 +5,9 @@ module.exports = {
   testEnvironment: 'node',
   testMatch: ['<rootDir>/test/**/*.spec.ts'],
   moduleNameMapper: {
-    '^@internal-ai-assistant/connector-runtime-contract$': '<rootDir>/../../packages/connector-runtime-contract/dist/index.js'
+    '^@ideaxpress/connector-runtime-contract$': '<rootDir>/../../packages/connector-runtime-contract/dist/index.js',
+    '^@ideaxpress/connector-sdk$': '<rootDir>/src/sdk/index.ts',
+    '^@ideaxpress/connector-sdk/testing$': '<rootDir>/src/sdk/testing.ts'
   },
   transform: {
     '^.+\\.ts$': ['ts-jest', { tsconfig: '<rootDir>/tsconfig.test.json' }]

@@ -99,7 +99,7 @@ describe('Feature 011 capability-pack V1 contract', () => {
 
   it.each([
     'https://customer.example/internal',
-    '/Dashboard/KPIStats',
+    '/reports/monthly-count',
     'select secret from credentials',
     'Bearer secret-token',
     'curl https://customer.example',

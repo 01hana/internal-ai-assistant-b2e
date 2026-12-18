@@ -1,4 +1,4 @@
-import { parseConnectorBindingBootstrapRequestV1 } from '@internal-ai-assistant/connector-runtime-contract';
+import { parseConnectorBindingBootstrapRequestV1 } from '@ideaxpress/connector-runtime-contract';
 import { ExactRawBodyAuthenticator } from '../../src/service-auth/exact-raw-body.authenticator';
 import { ReplayProtectionService } from '../../src/replay/replay-protection.service';
 import { RuntimeServiceProfileRegistry } from '../../src/service-auth/service-profile.registry';
