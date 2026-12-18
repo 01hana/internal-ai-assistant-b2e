@@ -361,14 +361,50 @@ describe('LLM Tool Selection with an existing scoped C01 catalog', () => {
       hostApp: 'erp', permissionScopes: ['orders:read'] };
     expect(await selector.select(input('請摘要今天整份儀表板資料', syntheticHost))).toMatchObject({
       outcome: 'RESOLVED', toolCandidate: { key: 'synthetic.dashboard.snapshot', arguments: {} } });
-    output.mockResolvedValueOnce({ content: JSON.stringify({ decision: 'select', subjectScope: 'current',
+    const invented = { content: JSON.stringify({ decision: 'select', subjectScope: 'current',
       toolKey: 'mock.orders.status.lookup', toolVersion: '1.0.0', parameters: { entityRef: 'SO-12345' },
       arguments: { entityId: 'SO-12345' } }), finishReason: 'stop',
-      metadata: { provider: 'stub', model: 'stub', fallbackUsed: false } });
+      metadata: { provider: 'stub', model: 'stub', fallbackUsed: false } };
+    // Rejected on both attempts: the invented identifier is never executed.
+    output.mockResolvedValueOnce(invented).mockResolvedValueOnce(invented);
     expect(await selector.select(input('請查訂單狀態', syntheticHost))).toMatchObject({
       outcome: 'NEEDS_CLARIFICATION', reasonCode: 'LLM_SELECTION_FAILED' });
-    expect(append.mock.calls[1][0].metadata).toMatchObject({
+    expect(append.mock.calls[1][0].metadata).toMatchObject({ selectionAttempts: 2,
       selectionFailureStage: 'PARAMETER_SOURCE', selectionFailureReason: 'UNTRUSTED_PARAMETER_VALUE' });
+  });
+
+  // Feature 019 stability: a malformed or rejected reply is asked for once more; a deliberate answer is final.
+  it('asks once more after a malformed or rejected reply, never after a deliberate answer', async () => {
+    const c01 = await createFeature011DirectHarness([pack]);
+    const base = (await c01.tools.resolveExactExecutableTool('work-orders.monthly-new-count', '1.0.0')).tool!;
+    const synthetic = await createFeature011DirectHarness(['test/fixtures/capability-packs/synthetic-dashboard.v1.json'], {
+      additionalTools: { 'synthetic.dashboard.snapshot': { customerId: 'customer-a', tool: {
+        ...base, id: 'synthetic-dashboard', key: 'synthetic.dashboard.snapshot', name: 'synthetic.dashboard.snapshot',
+        description: 'Approved synthetic dashboard summary' } } }
+    });
+    const reply = (content: string) => ({ content, finishReason: 'stop', metadata: { provider: 'stub', model: 'stub', fallbackUsed: false } });
+    const valid = reply(JSON.stringify({ decision: 'select', subjectScope: 'current', toolKey: 'synthetic.dashboard.snapshot',
+      toolVersion: '1.0.0', parameters: {}, arguments: {} }));
+    const output = jest.fn();
+    const append = jest.fn(async (_event: { metadata: Record<string, unknown> }) => undefined);
+    const selector = new LlmToolSelectionService(synthetic.registry, { ...synthetic.tools, isExecutableReadOnly: () => true } as never,
+      synthetic.binding, { generateAnswer: output } as never, { append } as never);
+    const erp = { ...host, customerId: 'customer-a', integrationId: 'integration-erp', hostApp: 'erp', permissionScopes: ['orders:read'] };
+
+    output.mockResolvedValueOnce(reply('not json')).mockResolvedValueOnce(valid);
+    expect(await selector.select(input('請摘要今天整份儀表板資料', erp))).toMatchObject({ outcome: 'RESOLVED' });
+    expect(output).toHaveBeenCalledTimes(2);
+    expect(append.mock.calls[0][0].metadata).toMatchObject({ reason: 'SELECTED', selectionAttempts: 2 });
+
+    output.mockReset();
+    output.mockResolvedValueOnce(reply(JSON.stringify({ decision: 'none' }))).mockResolvedValueOnce(valid);
+    expect(await selector.select(input('請摘要今天整份儀表板資料', erp))).toMatchObject({ reasonCode: 'LLM_NO_MATCH' });
+    expect(output).toHaveBeenCalledTimes(1);
+
+    output.mockReset();
+    output.mockResolvedValueOnce(reply(JSON.stringify({ decision: 'out_of_scope', subjectScope: 'other' }))).mockResolvedValueOnce(valid);
+    expect(await selector.select(input('乙公司今天的儀表板資料', erp))).toMatchObject({ reasonCode: 'LLM_OUT_OF_SCOPE_SUBJECT' });
+    expect(output).toHaveBeenCalledTimes(1);
   });
 
   it('never answers a question about one record with a Tool that takes no record identifier', async () => {
@@ -470,6 +506,22 @@ describe('LLM Tool Selection with an existing scoped C01 catalog', () => {
       expect(await select('單號 R-1001 的狀態？')).toMatchObject({ outcome: 'RESOLVED' });
       const other = await listSetup({ parameters: { recordNo: 'R-1001' }, subjectText: '乙公司' });
       expect(await other.select('乙公司的單號 R-1001 的狀態？')).toMatchObject({ reasonCode: 'LLM_UNCLEAR_SUBJECT' });
+    });
+
+    // Feature 019 stability: the names the model lists are judged by the server, whatever subject scope it chose.
+    it('does not answer with company data when the question names another company the model called current', async () => {
+      const named = await listSetup({ parameters: { recordNo: 'R-1001' }, names: ['乙公司'] });
+      expect(await named.select('乙公司的單號 R-1001 的狀態？')).toMatchObject({ reasonCode: 'LLM_UNCLEAR_SUBJECT' });
+      expect(named.append.mock.calls[0][0].metadata).toMatchObject({ subjectNamed: true });
+      const bare = await listSetup({ parameters: { recordNo: 'R-1001' }, names: ['台積電'] });
+      expect(await bare.select('台積電 R-1001 的狀態？')).toMatchObject({ reasonCode: 'LLM_UNCLEAR_SUBJECT' });
+      // A record number, a term of the offered tools, or a name the question does not contain is not another subject.
+      for (const names of [['R-1001'], ['record list'], ['丙公司'], []]) {
+        const { select } = await listSetup({ parameters: { recordNo: 'R-1001' }, names });
+        expect(await select('record list 裡 R-1001 的狀態？')).toMatchObject({ outcome: 'RESOLVED' });
+      }
+      const malformed = await listSetup({ parameters: { recordNo: 'R-1001' }, names: '台積電' });
+      expect(await malformed.select('台積電 R-1001 的狀態？')).toMatchObject({ reasonCode: 'LLM_SELECTION_FAILED' });
     });
 
     it('rejects dates the model wrote itself', async () => {

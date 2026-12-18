@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client';
 import { RiskLevel, ToolOperation } from '../../generated/prisma/enums';
 import { ConnectorExecuteResult } from '../../connectors/connector-adapter.interface';
@@ -16,6 +16,8 @@ import { NARROWABLE_TOOL_FAILURE } from '../answer/assistant-guidance';
 
 @Injectable()
 export class AssistantReadonlyRuntimeService {
+  // Codes only (never arguments or data), so a failed Tool call can be traced by its request id.
+  private readonly logger = new Logger('AssistantReadonlyRuntime');
   constructor(
     private readonly toolRegistry: ToolRegistryService,
     private readonly permissionPrecheck: ToolPermissionPrecheckService,
@@ -219,21 +221,33 @@ export class AssistantReadonlyRuntimeService {
     }
 
     let connectorResult: ConnectorExecuteResult;
+    const invoke = () => executeWithTrustedTimeout(
+      () => selectedAdapter.execute({
+        requestId: input.requestId,
+        organizationId: input.hostIntegrationContext.organizationId,
+        actorId: input.hostIntegrationContext.actorId,
+        toolKey: tool.key,
+        arguments: validation.operation.arguments,
+        host: input.hostIntegrationContext,
+        operation: validation.operation,
+        transientConnectorContext: input.transientConnectorContext
+      }),
+      tool.timeoutMs
+    );
     try {
-      connectorResult = await executeWithTrustedTimeout(
-        () => selectedAdapter.execute({
-          requestId: input.requestId,
-          organizationId: input.hostIntegrationContext.organizationId,
-          actorId: input.hostIntegrationContext.actorId,
-          toolKey: tool.key,
-          arguments: validation.operation.arguments,
-          host: input.hostIntegrationContext,
-          operation: validation.operation,
-          transientConnectorContext: input.transientConnectorContext
-        }),
-        tool.timeoutMs
-      );
+      // Feature 019 stability: a read that failed for a passing reason (timeout, Connector or upstream unavailable) is
+      // tried once more while the Tool's time budget has not been used up. Each invocation is signed anew.
+      try {
+        connectorResult = await invoke();
+      } catch (error) {
+        if (Date.now() - startedAt >= tool.timeoutMs) throw error;
+        connectorResult = await invoke();
+      }
+      if (isTransientConnectorFailure(connectorResult) && Date.now() - startedAt < tool.timeoutMs) {
+        connectorResult = await invoke();
+      }
     } catch {
+      this.logger.warn(`tool_call_failed requestId=${input.requestId} tool=${tool.key}@${tool.version} cause=THROWN_OR_TIMEOUT`);
       return this.failStartedToolCall({
         input,
         tool,
@@ -248,6 +262,9 @@ export class AssistantReadonlyRuntimeService {
     const durationMs = Math.max(1, Date.now() - startedAt);
 
     if (connectorResult.status !== 'succeeded' || !connectorResult.data) {
+      const cause = typeof connectorResult.error?.code === 'string' && /^[A-Z0-9_]{2,64}$/.test(connectorResult.error.code)
+        ? connectorResult.error.code : connectorResult.status;
+      this.logger.warn(`tool_call_failed requestId=${input.requestId} tool=${tool.key}@${tool.version} cause=${cause}`);
       return this.failStartedToolCall({
         input,
         tool,
@@ -386,6 +403,15 @@ export class AssistantReadonlyRuntimeService {
       });
     }
   }
+}
+
+/** Failures that may pass on their own; any other failure (permission, request, response shape) is final. */
+const TRANSIENT_CONNECTOR_ERRORS: ReadonlySet<string> = new Set([
+  'CONNECTOR_TIMEOUT', 'CONNECTOR_UNAVAILABLE', 'CONNECTOR_UPSTREAM_FAILED', 'CONNECTOR_BINDING_BUSY'
+]);
+
+function isTransientConnectorFailure(result: ConnectorExecuteResult): boolean {
+  return result.status === 'failed' && typeof result.error?.code === 'string' && TRANSIENT_CONNECTOR_ERRORS.has(result.error.code);
 }
 
 function toSafeConnectorErrorCode(result: ConnectorExecuteResult, adapterKey: string): string {

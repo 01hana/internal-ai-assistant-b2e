@@ -519,6 +519,36 @@ describe('AssistantReadonlyRuntimeService', () => {
     expect(JSON.stringify({ calls: failToolCall.mock.calls, result })).not.toContain('PRIVATE_CONNECTOR_DETAIL');
   });
 
+  // Feature 019 stability: a read that failed for a passing reason is tried once more; other failures are final.
+  it('tries a read once more after a passing failure, and never after a final one', async () => {
+    const succeeded = { status: 'succeeded', data: { orderId: 'SO-10001', status: 'picking', amount: 128000 } };
+    const transient = { status: 'failed', error: { code: 'CONNECTOR_UPSTREAM_FAILED', message: 'x' } };
+
+    const recovered = jest.fn().mockResolvedValueOnce(transient).mockResolvedValueOnce(succeeded);
+    const recoveredResult = await createRuntimeService({ connectorExecute: recovered }).execute(runtimeInput());
+    expect(recovered).toHaveBeenCalledTimes(2);
+    expect(recoveredResult.toolLifecycle).toBe('completed');
+
+    const thrown = jest.fn().mockRejectedValueOnce(new Error('reset')).mockResolvedValueOnce(succeeded);
+    expect((await createRuntimeService({ connectorExecute: thrown }).execute(runtimeInput())).toolLifecycle).toBe('completed');
+    expect(thrown).toHaveBeenCalledTimes(2);
+
+    const stillDown = jest.fn().mockResolvedValue({ status: 'failed', error: { code: 'CONNECTOR_TIMEOUT', message: 'x' } });
+    const failToolCall = jest.fn().mockResolvedValue({ toolCall: { id: 'tool-call-still-down' } });
+    const downResult = await createRuntimeService({ connectorExecute: stillDown, failToolCall }).execute(runtimeInput());
+    expect(stillDown).toHaveBeenCalledTimes(2);
+    expect(downResult.connectorErrorCode).toBe('TOOL_EXECUTION_FAILED');
+
+    for (const code of ['NOT_FOUND', 'CONNECTOR_REQUEST_INVALID', 'CONNECTOR_OPERATION_UNAVAILABLE', 'CONNECTOR_RESPONSE_TOO_LARGE']) {
+      const final = jest.fn().mockResolvedValue({ status: 'failed', error: { code, message: 'x' } });
+      await createRuntimeService({ connectorExecute: final }).execute(runtimeInput());
+      expect(final).toHaveBeenCalledTimes(1);
+    }
+    const denied = jest.fn().mockResolvedValue({ status: 'permission_denied' });
+    await createRuntimeService({ connectorExecute: denied }).execute(runtimeInput());
+    expect(denied).toHaveBeenCalledTimes(1);
+  });
+
   it('fails the started ToolCall with a bounded code when connector execution throws', async () => {
     const failToolCall = jest.fn().mockResolvedValue({ toolCall: { id: 'tool-call-failed-throw' } });
     const service = createRuntimeService({
