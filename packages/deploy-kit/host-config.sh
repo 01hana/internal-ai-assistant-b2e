@@ -77,6 +77,7 @@ files = {
   "INTERNAL_IDENTITY_JWT_ISSUER": gw["issuer"], "INTERNAL_IDENTITY_JWT_AUDIENCE": gw["audience"], "INTERNAL_IDENTITY_JWKS_URI": gw["jwks"],
   "LLM_PROVIDER": "openai", "LLM_MODEL": os.environ["LLM_MODEL"], "OPENAI_API_KEY": "",
   "ASSISTANT_CAPABILITY_PACK_PATHS_JSON": j([f"/app/customer-capability-packs/{p['file']}" for p in profile["core"]["capabilityPacks"]]),
+  "ASSISTANT_QUERY_SCOPE_POLICY_PATHS_JSON": j([f"/app/customer-capability-packs/{p['file']}" for p in profile["core"].get("queryScopePolicies", [])]),
   "ASSISTANT_PRODUCTIZED_ADAPTER_BINDINGS_JSON": j([{"version": "1", "active": True, **ctx, "connectorKey": CONNECTOR_KEY,
        "operations": OPS}]),
   "ASSISTANT_CONNECTOR_DEPLOYMENTS_JSON": j([{"version": "1", **ctx, "connectorKey": CONNECTOR_KEY, "active": True,

@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import process from 'node:process';
-import { BundleError, contextConflicts, loadBundle, toolConflicts, toolWrites } from './provision-plan.mjs';
+import { BundleError, contextConflicts, loadBundle, supersededTools, toolConflicts, toolWrites } from './provision-plan.mjs';
 const say = (message = '') => process.stdout.write(`${message}\n`);
 const sayError = (message) => process.stderr.write(`${message}\n`);
 
@@ -82,6 +82,7 @@ async function prepare(db, s) {
   if (s.key && (s.key.keyReference !== GW_KEY_REF || s.key.publicJwk?.kid !== GW_KID)) conflicts.push('Gateway 簽章金鑰內容不同');
   if (s.active && s.active.kid !== GW_KID) conflicts.push('資料庫已有另一把 active 的 Gateway 簽章金鑰');
   conflicts.push(...toolConflicts(s.tools, bundle));
+  for (const tool of supersededTools(s.tools, bundle)) say(`· ${tool} 已由 bundle 的較新版本取代（保留不變，目前的 Pack 不再使用）`);
   if (conflicts.length) { conflicts.forEach((c) => sayError(`✗ 衝突：${c}`)); fatal('發現與既有資料不一致，未做任何寫入。請把以上訊息回報。'); }
 
   // ---- Bridge JWKS 必須可從公開網址取得（TrustProfile 的前提）----

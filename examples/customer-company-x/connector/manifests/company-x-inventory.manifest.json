@@ -85,6 +85,158 @@
       },
       "errorMap": {},
       "readinessDependency": "company-x-erp-api"
+    },
+    {
+      "operationKey": "company-x.inventory.reorders",
+      "contractVersion": "1.0.0",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {
+          "arrivalFrom": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 10
+          },
+          "arrivalTo": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 10
+          },
+          "orderNo": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          }
+        }
+      },
+      "upstreamServiceRef": "company-x-erp-api",
+      "request": {
+        "profile": "GET_QUERY_V1",
+        "path": "/inventory/reorders",
+        "fixedQuery": {},
+        "argumentMappings": [
+          {
+            "argument": "arrivalFrom",
+            "target": "query",
+            "name": "arrival_from",
+            "scalarType": "string"
+          },
+          {
+            "argument": "arrivalTo",
+            "target": "query",
+            "name": "arrival_to",
+            "scalarType": "string"
+          },
+          {
+            "argument": "orderNo",
+            "target": "query",
+            "name": "order_no",
+            "scalarType": "string"
+          }
+        ]
+      },
+      "credentialProfileRef": "company-x-erp-api-key-v1",
+      "readOnly": true,
+      "response": {
+        "validationProfile": "FULL_CLOSED_SCHEMA_V1",
+        "acceptedHttpStatuses": [
+          200
+        ],
+        "acceptedApplicationCodes": [
+          0
+        ],
+        "applicationCodePointer": "/code",
+        "contentType": "application/json",
+        "schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "total",
+            "data"
+          ],
+          "properties": {
+            "code": {
+              "type": "integer"
+            },
+            "total": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "data": {
+              "type": "array",
+              "maxItems": 500,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "orderNo",
+                  "sku",
+                  "status",
+                  "arrivalDate"
+                ],
+                "properties": {
+                  "orderNo": {
+                    "type": "string",
+                    "maxLength": 32
+                  },
+                  "sku": {
+                    "type": "string",
+                    "maxLength": 32
+                  },
+                  "status": {
+                    "type": "string",
+                    "maxLength": 16
+                  },
+                  "arrivalDate": {
+                    "type": "string",
+                    "maxLength": 10
+                  },
+                  "quantity": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "supplierNote": {
+                    "type": "string",
+                    "maxLength": 256
+                  }
+                }
+              }
+            }
+          }
+        },
+        "extraction": [],
+        "listSummary": {
+          "itemsPointer": "/data",
+          "maxItems": 10,
+          "fields": [
+            "orderNo",
+            "sku",
+            "status",
+            "arrivalDate"
+          ],
+          "groupCounts": [
+            "status"
+          ],
+          "sortBy": {
+            "field": "arrivalDate",
+            "order": "asc"
+          },
+          "totalPointer": "/total"
+        }
+      },
+      "limits": {
+        "maxRequestBytes": 4096,
+        "maxResponseBytes": 262144,
+        "maxDepth": 8,
+        "maxItems": 500,
+        "maxStringLength": 1024,
+        "timeoutMs": 3000
+      },
+      "errorMap": {},
+      "readinessDependency": "company-x-erp-api"
     }
   ]
 }

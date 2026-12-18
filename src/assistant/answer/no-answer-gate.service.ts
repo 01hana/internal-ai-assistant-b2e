@@ -3,6 +3,7 @@ import { AnswerDecisionStatus, ExecutionDecision, NoAnswerReason, RiskLevel } fr
 import { AssistantReadonlyRuntimeResult } from '../runtime/runtime.types';
 import { AssistantPlanningResult } from '../planning/assistant-planning.types';
 import { EvidenceConflictResult } from './evidence-conflict-detector.service';
+import { GUIDANCE_REASONS, toolFailureAnswer } from './assistant-guidance';
 
 export type AssistantSafeGateDecision =
   | {
@@ -28,17 +29,29 @@ export type AssistantSafeGateDecision =
       conflictEvidenceRefIds?: string[];
     };
 
+// Feature 018 D2–D4: selection outcomes that end before any Tool runs. The reason sentences live in assistant-guidance;
+// the message service adds what the actor may query instead (D6).
+const UNSUPPORTED_SELECTIONS: ReadonlySet<string> = new Set(['LLM_OUT_OF_SCOPE_SUBJECT', 'LLM_UNSUPPORTED_PERIOD',
+  'LLM_UNSUPPORTED_COMPARISON', 'LLM_UNSUPPORTED_RECORD', 'LLM_UNSUPPORTED_LIST']);
+
 @Injectable()
 export class NoAnswerGateService {
   evaluatePreRuntime(planningResult: AssistantPlanningResult): AssistantSafeGateDecision | undefined {
     const resolution = planningResult.queryUnderstanding.capabilityResolution;
     const selectionReason = resolution?.outcome === 'NEEDS_CLARIFICATION' ? resolution.reasonCode : undefined;
     if (selectionReason === 'LLM_NO_MATCH' || selectionReason === 'LLM_NO_ALLOWED_TOOL' || selectionReason === 'LLM_SELECTION_FAILED') {
-      const answer = selectionReason === 'LLM_SELECTION_FAILED'
-        ? '目前無法安全選擇查詢工具，因此不能回答這個問題。'
-        : '目前沒有可用的已授權資料能回答這個問題。';
+      const answer = GUIDANCE_REASONS[selectionReason];
       return { kind: 'no_answer', status: AnswerDecisionStatus.no_answer,
         noAnswerReason: NoAnswerReason.no_evidence, answer, delta: answer };
+    }
+    if (selectionReason && UNSUPPORTED_SELECTIONS.has(selectionReason)) {
+      const answer = GUIDANCE_REASONS[selectionReason];
+      return { kind: 'no_answer', status: AnswerDecisionStatus.no_answer, noAnswerReason: NoAnswerReason.unsupported_scope,
+        answer, delta: answer };
+    }
+    if (selectionReason === 'LLM_UNCLEAR_SUBJECT') {
+      return { kind: 'clarification', status: AnswerDecisionStatus.clarification_required, question: GUIDANCE_REASONS.LLM_UNCLEAR_SUBJECT,
+        reason: NoAnswerReason.ambiguous_query, clarificationReason: 'UNCLEAR_SUBJECT', candidateRefs: [], blocking: true };
     }
     const blockingNeed = planningResult.queryUnderstanding.clarificationNeeds.find((need) => need.blocking);
     const shouldClarifyReadOnly =
@@ -73,8 +86,8 @@ export class NoAnswerGateService {
         kind: 'no_answer',
         status: AnswerDecisionStatus.no_answer,
         noAnswerReason: NoAnswerReason.tool_failure,
-        answer: '目前無法取得工具結果，因此不能產生確定答案。請稍後再試或改用其他查詢條件。',
-        delta: '目前無法取得工具結果',
+        answer: toolFailureAnswer(input.runtimeResult.connectorErrorCode).text,
+        delta: toolFailureAnswer(input.runtimeResult.connectorErrorCode).delta,
         errorCode: input.runtimeResult.connectorErrorCode,
         toolFailureReason: input.runtimeResult.connectorErrorCode
       };

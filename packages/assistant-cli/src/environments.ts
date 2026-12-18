@@ -1,5 +1,6 @@
 import { basename, dirname, posix, resolve } from 'node:path';
 import { OperationManifestRegistry } from '../../../apps/customer-connector-runtime/src/manifest/operation-manifest.registry';
+import { listSummaryOutputSchema, type ClosedJsonSchemaV1 } from '@ideaxpress/connector-runtime-contract';
 import { validateExperienceAgainstCatalogs } from '../../../src/assistant-experience/assistant-experience.rules';
 import { resolveCapabilityBinding } from '../../../src/capabilities/capability-binding.rules';
 import { buildScopedCatalogs } from '../../../src/capabilities/capability-catalog.build';
@@ -25,6 +26,42 @@ export async function checkEnvironment(root: string, profile: Loaded<DeployProfi
   checkConnector(profile, bundle, index, diagnostics);
   const catalogs = checkPacks(root, profile, bundle, environment, index, diagnostics);
   if (catalogs) await checkExperience(root, profile, bundle, catalogs, environment, index, diagnostics);
+  if (catalogs) checkQueryScopes(root, profile, catalogs, index, diagnostics);
+}
+
+/**
+ * Company scope policies of the environment, as Core loads them: every activation must name an active binding of the
+ * Active Packs in this context (a policy for anything else never applies, which would look enabled but guard nothing),
+ * activations must not repeat across files, and file names share the host's pack directory with the Active Packs.
+ */
+function checkQueryScopes(root: string, profile: Loaded<DeployProfileJson>, catalogs: readonly ScopedCapabilityCatalogV1[],
+  index: ProjectIndex, diagnostics: Diagnostics): void {
+  const { file, value } = profile;
+  const packFiles = new Set(value.core.capabilityPacks.map((pack) => pack.file));
+  const files = new Set<string>();
+  const activations = new Set<string>();
+  (value.core.queryScopePolicies ?? []).forEach(({ file: name, source }, position) => {
+    const at = pointer('core', 'queryScopePolicies', position);
+    if (packFiles.has(name) || files.has(name)) diagnostics.add(file, `${at}/file`, 'QUERY_SCOPE_FILE_CLASH', `${name} 與 Active Pack 或其他 query-scope 的檔名相同`);
+    files.add(name);
+    const policy = index.queryScopes.get(resolve(root, source));
+    if (!policy) return diagnostics.add(file, `${at}/source`, 'QUERY_SCOPE_SOURCE_INVALID', `${source} 不是有效的 query-scope 設定（請確認 queryScope 設定）`);
+    policy.value.applyTo.forEach((activation, entry) => {
+      const where = pointer('applyTo', entry);
+      const identity = [activation.customerId, activation.integrationId, activation.hostApp, activation.capabilityKey,
+        activation.bindingId, activation.toolKey, activation.toolVersion].join('\u0000');
+      if (activations.has(identity)) diagnostics.add(policy.file, where, 'QUERY_SCOPE_ACTIVATION_DUPLICATE', '與其他 query-scope 設定的套用對象重複');
+      activations.add(identity);
+      if (CONTEXT_KEYS.some((key) => activation[key] !== value.context[key])) {
+        return diagnostics.add(policy.file, where, 'QUERY_SCOPE_CONTEXT_MISMATCH', `customerId、integrationId 或 hostApp 與 ${file} 的 context 不符`);
+      }
+      const bound = catalogs.some((catalog) => catalog.customerId === activation.customerId && catalog.integrationId === activation.integrationId &&
+        catalog.hostApp === activation.hostApp && catalog.bindings.some((binding) => binding.active &&
+          binding.bindingId === activation.bindingId && binding.capabilityKey === activation.capabilityKey &&
+          binding.target.toolKey === activation.toolKey && binding.target.toolVersion === activation.toolVersion));
+      if (!bound) diagnostics.add(policy.file, where, 'QUERY_SCOPE_BINDING_UNKNOWN', `${activation.bindingId}（${toolId(activation.toolKey, activation.toolVersion)}）不是 ${file} 的 Active Pack 中啟用的 binding`);
+    });
+  });
 }
 
 function checkBundle({ file, value }: Loaded<DeployProfileJson>, bundle: BundleFile, diagnostics: Diagnostics): void {
@@ -65,6 +102,11 @@ function checkConnector({ file, value }: Loaded<DeployProfileJson>, bundle: Bund
     }
     manifest.value.operations.forEach((operation, position) => {
       declared.add(toolId(operation.operationKey, operation.contractVersion));
+      const tool = bundle.tools.find(({ value: item }) => item.name === operation.operationKey && item.version === operation.contractVersion);
+      const extra = tool && operation.response.listSummary ? fieldsOutsideSummary(tool.value.outputSchema, listSummaryOutputSchema(operation.response)) : [];
+      if (tool && extra.length > 0) {
+        diagnostics.add(tool.file, '/outputSchema', 'TOOL_OUTPUT_NOT_IN_SUMMARY', `${extra.join('、')} 不在 ${manifest.file} 的 listSummary 輸出中`);
+      }
       if (!credentialProfiles.has(operation.credentialProfileRef)) {
         diagnostics.add(manifest.file, pointer('operations', position, 'credentialProfileRef'), 'CREDENTIAL_PROFILE_UNKNOWN', `${file} 沒有這個 credential profile`);
       }
@@ -135,4 +177,19 @@ async function checkExperience(root: string, profile: Loaded<DeployProfileJson>,
 
 function scopeKey(scope: Readonly<{ customerId: string; integrationId: string; hostApp: string }>): string {
   return `${scope.customerId}\0${scope.integrationId}\0${scope.hostApp}`;
+}
+
+/** Output fields the Tool definition declares that a summarized operation never returns (Feature 018 D8). */
+function fieldsOutsideSummary(outputSchema: unknown, summary: ClosedJsonSchemaV1 | undefined, path = ''): string[] {
+  if (!summary || !isRecord(outputSchema)) return [];
+  if (summary.type === 'array') return fieldsOutsideSummary(outputSchema.items, summary.items, path);
+  if (summary.type !== 'object' || !isRecord(outputSchema.properties)) return [];
+  return Object.entries(outputSchema.properties).flatMap(([name, schema]) => {
+    const field = summary.properties.find((property) => property.name === name);
+    return field ? fieldsOutsideSummary(schema, field.schema, `${path}${name}.`) : [`${path}${name}`];
+  });
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
 }

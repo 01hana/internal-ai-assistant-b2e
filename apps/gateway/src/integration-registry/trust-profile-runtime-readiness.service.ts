@@ -1,15 +1,16 @@
 import type { TrustProfileRecord, TrustProfileRepository } from './trust-profile.repository';
-import { ProductionJwksSourceRegistrationPolicy } from '../upstream-auth/jwks-source-policy';
+import { ProductionJwksSourceRegistrationPolicy, type JwksSourceRegistrationPolicy } from '../upstream-auth/jwks-source-policy';
 
 type ProfileLookup = Pick<TrustProfileRepository, 'findEnabledActiveProfiles'>;
 
 export class TrustProfileRuntimeReadiness {
-  constructor(private readonly repository: ProfileLookup) {}
+  constructor(private readonly repository: ProfileLookup,
+    private readonly jwksSourcePolicy: JwksSourceRegistrationPolicy = new ProductionJwksSourceRegistrationPolicy()) {}
 
   async assertReady(): Promise<void> {
     try {
       const profiles = await this.repository.findEnabledActiveProfiles();
-      if (!profiles.some(valid)) throw new TrustProfileRuntimeReadinessError();
+      if (!profiles.some((profile) => valid(profile, this.jwksSourcePolicy))) throw new TrustProfileRuntimeReadinessError();
     } catch (error) {
       if (error instanceof TrustProfileRuntimeReadinessError) throw error;
       throw new TrustProfileRuntimeReadinessError();
@@ -17,7 +18,7 @@ export class TrustProfileRuntimeReadiness {
   }
 }
 
-function valid(profile: TrustProfileRecord): boolean {
+function valid(profile: TrustProfileRecord, jwksSourcePolicy: JwksSourceRegistrationPolicy): boolean {
   if (
     profile.algorithm !== 'RS256' ||
     profile.enabled !== true ||
@@ -29,7 +30,7 @@ function valid(profile: TrustProfileRecord): boolean {
   }
 
   try {
-    new ProductionJwksSourceRegistrationPolicy().validate(profile.jwksUri);
+    jwksSourcePolicy.validate(profile.jwksUri);
     return true;
   } catch {
     return false;

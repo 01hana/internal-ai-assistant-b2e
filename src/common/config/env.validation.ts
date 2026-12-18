@@ -50,7 +50,7 @@ export class EnvironmentVariables {
 
   @IsOptional()
   @IsIn(['true', 'false'])
-  ASSISTANT_LLM_TOOL_SELECTION_ENABLED = 'false';
+  ASSISTANT_LLM_TOOL_SELECTION_ENABLED = 'true';
 
   @IsString()
   @IsNotEmpty()

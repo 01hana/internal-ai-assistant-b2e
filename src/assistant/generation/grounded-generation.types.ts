@@ -1,3 +1,4 @@
+import type { ToolFieldMetadata } from '../../tools/tool-field-display';
 import type { ExecutionDecision, RiskLevel } from '../../generated/prisma/enums';
 import type { AssistantSafeGateDecision } from '../answer/no-answer-gate.service';
 import type { GroundedContextBundleV1 } from '../grounding/grounded-context-bundle.types';
@@ -54,7 +55,7 @@ export interface GroundedGenerationContextV1 {
     citationId: string;
     trustClass: 'SERVER_PROJECTED_TOOL_EVIDENCE';
     facts: Readonly<Record<string, SafeConversationValue>>;
-    fieldMetadata?: Readonly<Record<string, Readonly<{ description?: string; unit?: string; period?: string }>>>;
+    fieldMetadata?: Readonly<Record<string, ToolFieldMetadata>>;
   }>[];
   readonly unsupportedNeeds: readonly Readonly<{ needId: string; reasonCode: string }>[];
   readonly allowedCitationIds: readonly string[];

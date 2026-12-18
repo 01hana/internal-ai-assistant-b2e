@@ -40,6 +40,21 @@ describe('Feature 012 deterministic answer finalizer', () => {
     expect(() => finalizer.finalize({ content, finishReason: 'stop',
       metadata: { provider: 'openai', model: 'test', fallbackUsed: false } }, context)).toThrow('GENERATION_OUTPUT_INVALID');
   });
+  it('streams labels instead of field names and codes split across chunks (Feature 018 D5)', () => {
+    const labelled: GroundedGenerationContextV1 = { ...context, coverage: 'COMPLETE', unsupportedNeeds: [],
+      toolEvidence: [{ ...context.toolEvidence[0], facts: { Data: { Rate: { Current: 80, Trend: 'up' } } }, fieldMetadata: {
+        'Data.Rate.Current': { labels: ['', '完工率', '本期'] },
+        'Data.Rate.Trend': { labels: ['', '完工率', '趨勢'], valueLabels: { up: '上升' } } } }] };
+    const stream = finalizer.createStream(labelled);
+    const deltas = ['完工率 Rate.Cur', 'rent 為 80，趨勢 u', 'p；更新 2026-12-09T0', '7:05:00Z。 [cit-1]']
+      .map((chunk) => stream.push(chunk));
+    const { tail, text } = stream.finish();
+    expect(deltas[0]).toBe('完工率 ');
+    expect(deltas.join('') + tail).toBe(text);
+    expect(text).toContain('完工率 完工率／本期 為 80，趨勢 上升；更新 2026/12/09 15:05。');
+    expect(text).not.toMatch(/Rate|Current|\bup\b|T07/);
+  });
+
   it('does not present an invalid citation split across chunks as a trusted source', () => {
     const stream = finalizer.createStream(context);
     expect(stream.push('庫存 80 [cit-')).toBe('庫存 80');

@@ -64,10 +64,11 @@ describe('follow-up suggestions', () => {
     expect(final ?? {}).not.toHaveProperty('suggestions');
   });
 
-  it('offers nothing for a clarification', async () => {
+  it('offers the capability Quick Replies, never follow-ups, for a clarification (Feature 018 D6)', async () => {
     const { final } = await send('req-f013-follow-clarify', { message: '那個呢？' }, customerA.permission_scopes, customerA);
     expect(final?.answerDecision).toBe('clarification_required');
-    expect(final).not.toHaveProperty('suggestions');
+    expect(final?.suggestions).toEqual([{ id: 'order-status-10001', label: '訂單 SO-10001 的狀態' }]);
+    expect(final?.answer).toContain('目前可以查詢：');
   });
 
   it('keeps the final shape unchanged for a Customer without configuration (T035)', async () => {

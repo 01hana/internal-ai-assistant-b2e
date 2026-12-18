@@ -12,6 +12,7 @@ import { PageEntityRef } from '../page-context/page-context.types';
 import { AssistantReadonlyRuntimeInput, AssistantReadonlyRuntimeResult } from './runtime.types';
 import { ToolCallService } from './tool-call.service';
 import { QueryScopeValidationService } from '../../query-scope/query-scope-validation.service';
+import { NARROWABLE_TOOL_FAILURE } from '../answer/assistant-guidance';
 
 @Injectable()
 export class AssistantReadonlyRuntimeService {
@@ -388,7 +389,7 @@ export class AssistantReadonlyRuntimeService {
 }
 
 function toSafeConnectorErrorCode(result: ConnectorExecuteResult, adapterKey: string): string {
-  if (result.error?.code === 'NOT_FOUND') return result.error.code;
+  if (result.error?.code === 'NOT_FOUND' || result.error?.code === NARROWABLE_TOOL_FAILURE) return result.error.code;
   if (adapterKey === 'mock' && result.error?.code === 'CONNECTOR_UNAVAILABLE') return result.error.code;
   if (result.status === 'permission_denied' || result.status === 'requires_approval') return result.status;
   return 'TOOL_EXECUTION_FAILED';

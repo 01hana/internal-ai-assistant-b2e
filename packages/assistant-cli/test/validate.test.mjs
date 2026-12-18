@@ -18,11 +18,13 @@ const COMPANY_X = join(REPO, 'examples/customer-company-x');
 const COMPANY_Y = join(REPO, 'test/fixtures/synthetic-customers/company-y');
 const MAIN = join(PACKAGE, 'dist/packages/assistant-cli/src/main.js');
 const TOOL = 'tools/company-x.inventory.low-stock/1.0.0.json';
+const LIST_TOOL = 'tools/company-x.inventory.reorders/1.0.0.json';
 const PACK = 'capability-packs/company-x-erp-inventory/1.0.0.json';
 const EXPERIENCE = 'assistant-experience/1.0.0.json';
 const MANIFEST = 'connector/manifests/company-x-inventory.manifest.json';
 const PROFILE = 'deploy/demo/deploy-profile.json';
 const BUNDLE = 'provision/demo.json';
+const SCOPE = 'query-scope/company-scope.v1.json';
 
 const workspace = mkdtempSync(join(tmpdir(), 'assistant-cli-test-'));
 after(() => rmSync(workspace, { recursive: true, force: true }));
@@ -55,7 +57,7 @@ describe('assistant validate: valid repos', () => {
     const report = await validateProject(COMPANY_X);
     assert.deepEqual(report.diagnostics, []);
     assert.equal(report.ok, true);
-    assert.equal(report.files.tools, 1);
+    assert.equal(report.files.tools, 2);
     assert.equal(report.files.connectorManifests, 1);
   });
 
@@ -117,7 +119,31 @@ describe('assistant validate: environment cross-checks', () => {
     ['active pack source that does not exist', (d) => edit(d, PROFILE, (v) => { v.core.capabilityPacks[0].source = 'capability-packs/missing/1.0.0.json'; }),
       { file: PROFILE, pointer: '/core/capabilityPacks/0/source', code: 'PACK_SOURCE_INVALID' }],
     ['active pack that is inactive', (d) => edit(d, PACK, (v) => { v.active = false; }),
-      { file: PROFILE, pointer: '/core/capabilityPacks/0/source', code: 'PACK_INACTIVE' }]
+      { file: PROFILE, pointer: '/core/capabilityPacks/0/source', code: 'PACK_INACTIVE' }],
+    ['display label that is empty', (d) => edit(d, TOOL, (v) => { v.outputSchema.properties.lowStockItems['x-label'] = ''; }),
+      { file: TOOL, pointer: '/outputSchema/properties/lowStockItems/x-label', code: 'TOOL_DISPLAY_INVALID' }],
+    ['value labels for a value the field does not have', (d) => edit(d, TOOL, (v) => { v.outputSchema.properties.metricKey['x-value-labels'] = { other: '其他' }; }),
+      { file: TOOL, pointer: '/outputSchema/properties/metricKey/x-value-labels', code: 'TOOL_DISPLAY_INVALID' }],
+    ['unknown display format', (d) => edit(d, TOOL, (v) => { v.outputSchema.properties.lowStockItems['x-format'] = 'currency'; }),
+      { file: TOOL, pointer: '/outputSchema/properties/lowStockItems/x-format', code: 'TOOL_DISPLAY_INVALID' }],
+    ['query-scope source that does not exist', (d) => edit(d, PROFILE, (v) => { v.core.queryScopePolicies[0].source = 'query-scope/missing.json'; }),
+      { file: PROFILE, pointer: '/core/queryScopePolicies/0/source', code: 'QUERY_SCOPE_SOURCE_INVALID' }],
+    ['query-scope file name that clashes with an Active Pack', (d) => edit(d, PROFILE, (v) => { v.core.queryScopePolicies[0].file = v.core.capabilityPacks[0].file; }),
+      { file: PROFILE, pointer: '/core/queryScopePolicies/0/file', code: 'QUERY_SCOPE_FILE_CLASH' }],
+    ['query-scope for another context', (d) => edit(d, SCOPE, (v) => { v.applyTo[0].hostApp = 'company-x-crm'; }),
+      { file: SCOPE, pointer: '/applyTo/0', code: 'QUERY_SCOPE_CONTEXT_MISMATCH' }],
+    ['query-scope for a binding the Active Packs do not have', (d) => edit(d, SCOPE, (v) => { v.applyTo[0].bindingId = 'inventory.other'; }),
+      { file: SCOPE, pointer: '/applyTo/0', code: 'QUERY_SCOPE_BINDING_UNKNOWN' }],
+    ['the same query-scope listed twice', (d) => edit(d, PROFILE, (v) => { v.core.queryScopePolicies.push({ ...v.core.queryScopePolicies[0], file: 'second.json' }); }),
+      { file: SCOPE, pointer: '/applyTo/0', code: 'QUERY_SCOPE_ACTIVATION_DUPLICATE' }],
+    ['list Tool output field the summary never returns', (d) => edit(d, LIST_TOOL, (v) => {
+      v.outputSchema.properties.items.items.properties.quantity = { type: 'integer' };
+    }), { file: LIST_TOOL, pointer: '/outputSchema', code: 'TOOL_OUTPUT_NOT_IN_SUMMARY' }],
+    ['list summary over the row limit', (d) => edit(d, MANIFEST, (v) => { v.operations[1].response.listSummary.maxItems = 21; }),
+      { file: MANIFEST, pointer: '', code: 'MANIFEST_INVALID' }],
+    ['date range parameter with a period that is not calendar based', (d) => edit(d, PACK, (v) => {
+      v.capabilities[1].parameters[0].values.push({ value: 'recent_days', aliases: ['這幾天'] });
+    }), { file: PACK, pointer: '', code: 'CAPABILITY_PACK_INVALID' }]
   ];
   for (const [name, change, expected] of cases) it(name, () => expectFinding(change, expected));
 });

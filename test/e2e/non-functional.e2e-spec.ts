@@ -338,10 +338,14 @@ describe('non-functional safety boundaries', () => {
       retryProtection: 'idempotency_and_status_transition'
     };
     const initialAuditCount = state.auditEvents.length;
+    // Concurrent requests against an unbound server each make supertest bind it, which can reset a connection
+    // (read ECONNRESET); bind it once first, as the other concurrent tests do.
+    const server = app.getHttpServer();
+    if (!server.listening) await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
 
     const responses = await Promise.all(
       Array.from({ length: 3 }, (_, index) =>
-        request(app.getHttpServer())
+        request(server)
           .get('/api/v1/readiness')
           .set('x-request-id', `req-nonfunctional-readiness-${index}`)
       )

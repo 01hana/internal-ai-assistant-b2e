@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import process from 'node:process';
 import {
-  PORTS, ROOT, STATE_DIR, collectDockerCidrs, collectRouteCidrs, commandExists, connectorBridgePrivateTarget, detectLanAddress,
+  LOCAL_JWKS_URI, PORTS, ROOT, STATE_DIR, collectDockerCidrs, collectRouteCidrs, commandExists, connectorBridgePrivateTarget, detectLanAddress,
   bridgeBindingRouteMatches, connectorTlsBindingsMatch, doctorRootCauseFor, hostDatabaseUrl, hostsBlockMatches, httpHealthy,
   idxVerifierRootCause, inspectDockerContainerDns, inspectDockerContainerEnvironment, inspectDockerPublishedBindings,
   loadState, prerequisiteReport, readEnvFile, selectDockerSubnet,
@@ -17,7 +17,6 @@ const fail = (name) => checks.set(name, 'FAIL');
 const pass = (name, value = true) => checks.set(name, value ? 'PASS' : 'FAIL');
 
 const missing = prerequisiteReport({ needsMkcert: true });
-if (!commandExists('cloudflared')) missing.push('cloudflared');
 if (!commandExists('openssl')) missing.push('openssl');
 const rootEnv = readEnvFile(join(ROOT, '.env'), { optional: true });
 const environment = validateRootEnvironment(rootEnv);
@@ -56,8 +55,7 @@ const bridgeRouteMatches = observedLan && bridgeBindingRouteMatches({
 if (bridgeRouteMatches) pass('BRIDGE_CONNECTOR_BINDING_ROUTE'); else fail('BRIDGE_CONNECTOR_BINDING_ROUTE');
 if (await httpHealthy(`http://127.0.0.1:${PORTS.gateway}/health`)) pass('GATEWAY'); else fail('GATEWAY');
 
-const tunnel = state.cloudflaredHostname;
-if (tunnel && await httpHealthy(`${tunnel}/.well-known/jwks.json`, { timeoutMs: 5000 }) && verifyProvisioning(`${tunnel}/.well-known/jwks.json`, rootEnv)) pass('JWKS_TRUST');
+if (await httpHealthy(LOCAL_JWKS_URI, { timeoutMs: 5000 }) && verifyProvisioning(LOCAL_JWKS_URI, rootEnv)) pass('JWKS_TRUST');
 else fail('JWKS_TRUST');
 
 try {
@@ -117,7 +115,7 @@ function verifyProvisioning(jwksUri, env) {
   try {
     const databaseUrl = hostDatabaseUrl(env.DATABASE_URL);
     const result = spawnSync('npm', ['--prefix', 'apps/gateway', 'run', 'local:feature007:provision', '--', '--jwks-uri', jwksUri, '--verify-only'], {
-      cwd: ROOT, stdio: 'ignore', env: { ...process.env, ...env, NODE_ENV: 'development', DATABASE_URL: databaseUrl }
+      cwd: ROOT, stdio: 'ignore', env: { ...process.env, ...env, NODE_ENV: 'development', GATEWAY_LOCAL_LOOPBACK_JWKS_ENABLED: 'true', DATABASE_URL: databaseUrl }
     });
     return result.status === 0;
   } catch { return false; }

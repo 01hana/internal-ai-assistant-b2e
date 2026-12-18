@@ -106,7 +106,12 @@ export class RuleBasedQueryUnderstandingPipeline implements QueryUnderstandingPi
       normalizedTerms, phrases, timeRanges: semanticTimeRanges, entityCandidates, resolvedReferences
     }, input.messageId);
     const explicitRecall = extractExplicitPriorEvidenceRecall(normalizedText);
-    const dependentFollowUp = DEPENDENT_FOLLOW_UP.test(normalizedText) && !EXPLICIT_DOCUMENT_EVIDENCE_RECALL.test(normalizedText);
+    // Feature 018 D4: follow-up wording alone (「…相比呢？」) is not a follow-up when nothing precedes it; only a bare
+    // reference such as 「那個呢？」 still needs a prior turn and is clarified.
+    const hasPriorTurn = (input.priorConversationContext?.semanticFrames?.length ?? 0) > 0 ||
+      (input.priorConversationContext?.capabilityFrames?.length ?? 0) > 0 || (input.priorConversationContext?.exchanges?.length ?? 0) > 0;
+    const dependentFollowUp = DEPENDENT_FOLLOW_UP.test(normalizedText) && !EXPLICIT_DOCUMENT_EVIDENCE_RECALL.test(normalizedText) &&
+      (hasPriorTurn || VAGUE_DEIXIS.test(normalizedText));
     const priorFrames = input.priorConversationContext?.semanticFrames ?? [];
     const priorCapabilityFrames = input.priorConversationContext?.capabilityFrames ?? [];
     const latestCapabilityFrame = priorCapabilityFrames.at(-1);
@@ -230,7 +235,8 @@ export class RuleBasedQueryUnderstandingPipeline implements QueryUnderstandingPi
       ? this.followUpResolver.resolveCapability({ currentFrame: provisionalFrame,
         priorFrames: [priorCapabilityFrame!], catalog })
       : undefined;
-    const llmSelectionEnabled = process.env.ASSISTANT_LLM_TOOL_SELECTION_ENABLED === 'true';
+    // Feature 018 D7: LLM Tool selection is the default; only an explicit 'false' selects the rule-based matcher.
+    const llmSelectionEnabled = process.env.ASSISTANT_LLM_TOOL_SELECTION_ENABLED !== 'false';
     const llmCanResolveFollowUp = llmSelectionEnabled && verifiedPriorQuestions.length > 0 &&
       followUpResolution?.reasonCode !== 'CONTRADICTORY_CURRENT_FRAME';
     const mustClarifyFollowUp = !declaredCapability && !llmCanResolveFollowUp &&
@@ -301,10 +307,15 @@ export class RuleBasedQueryUnderstandingPipeline implements QueryUnderstandingPi
       question: '請明確指定要查詢的主題或對象。', blocking: true
     }] : [];
     const capabilityClarification = (capabilityResult?.outcome === 'NEEDS_CLARIFICATION' &&
-      !['LLM_NO_MATCH', 'LLM_NO_ALLOWED_TOOL', 'LLM_SELECTION_FAILED'].includes(capabilityResult.reasonCode)) ||
+      !['LLM_NO_MATCH', 'LLM_NO_ALLOWED_TOOL', 'LLM_SELECTION_FAILED', 'LLM_OUT_OF_SCOPE_SUBJECT', 'LLM_UNCLEAR_SUBJECT',
+        'LLM_UNSUPPORTED_PERIOD', 'LLM_UNSUPPORTED_COMPARISON', 'LLM_UNSUPPORTED_RECORD', 'LLM_UNSUPPORTED_LIST']
+        .includes(capabilityResult.reasonCode)) ||
       capabilityResult?.outcome === 'AMBIGUOUS'
       ? [{ type: 'capability', reason: capabilityResult.reasonCode,
-          question: capabilityResult.reasonCode === 'PARAMETER_ISSUES' ? '請補充查詢所需的識別資訊。' : '請補充要查詢的業務對象或條件。', blocking: true }]
+          question: capabilityResult.reasonCode === 'MISSING_REQUIRED_FILTER'
+            ? `請至少提供下列其中一項查詢條件：${this.capabilityResolution.parameterLabels(scope, capabilityResult.capability.capabilityKey,
+              capabilityResult.missingParameters).join('、')}。`
+            : capabilityResult.reasonCode === 'PARAMETER_ISSUES' ? '請補充查詢所需的識別資訊。' : '請補充要查詢的業務對象或條件。', blocking: true }]
       : [];
     const clarificationNeeds = [...followUpClarification, ...capabilityClarification, ...generateClarificationNeeds({
       text: normalizedText,

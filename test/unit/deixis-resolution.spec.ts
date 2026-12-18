@@ -147,4 +147,15 @@ describe('deixis resolution', () => {
       })
     ]);
   });
+
+  // Feature 018 B2: 「目前」 means "currently" unless there is a record to point at.
+  it('reads 目前 as "currently" when nothing is selected, but still asks which record 這筆 means', async () => {
+    const understand = (text: string) => service.understand({ requestId: 'req-deixis-006', sessionId: 'session-001',
+      messageId: 'message-006', text, hostIntegrationContext });
+    expect((await understand('目前有哪些急單？')).resolvedReferences).toEqual([]);
+    expect((await understand('這筆目前狀態？')).resolvedReferences).toEqual([
+      expect.objectContaining({ needsClarification: true, reason: 'missing_page_context' })]);
+    expect((await understand('R-1001 這張單現在到哪一步？')).resolvedReferences).toEqual([]);
+    expect((await understand('這筆 20261201 的狀態？')).resolvedReferences).toEqual([]);
+  });
 });

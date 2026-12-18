@@ -93,7 +93,10 @@ writeJson('provision/bundle.json', { ...rawBundle, tools: rawBundle.tools.map((e
 }) });
 place(insideCustomer(profile.core.assistantExperience), 'provision/assistant-experience.json');
 for (const pack of profile.core.capabilityPacks) place(insideCustomer(pack.source), `packs/${pack.file}`);
-ok(`provision bundle、${bundle.tools.length} 個 Tool 定義、體驗設定、${profile.core.capabilityPacks.length} 個 Active Pack`);
+// Company scope policies go to the same host directory as the Active Packs (mounted read-only into Core).
+const queryScopes = profile.core.queryScopePolicies ?? [];
+for (const policy of queryScopes) place(insideCustomer(policy.source), `packs/${policy.file}`);
+ok(`provision bundle、${bundle.tools.length} 個 Tool 定義、體驗設定、${profile.core.capabilityPacks.length} 個 Active Pack、${queryScopes.length} 個公司範圍規則`);
 
 if (args.images) {
   const tar = resolve(args.images);
@@ -112,4 +115,4 @@ writeJson('DELIVERY.json', {
   files: Object.fromEntries(written.filter((file) => statSync(join(out, file)).isFile()).sort().map((file) => [file, sha256(file)]))
 });
 ok(`交付目錄：${out}`);
-say(`\n下一步：把交付目錄的內容放到主機的部署目錄（與 config/、secrets/ 同一層），把 packs/ 的檔案上傳到 DEMO_CAPABILITY_PACK_DIR，再執行 ./deploy.sh preflight <compose.env>`);
+say(`\n下一步：把交付目錄的內容放到主機的部署目錄（與 config/、secrets/ 同一層），把 packs/ 的檔案（Active Pack 與公司範圍規則）上傳到 DEMO_CAPABILITY_PACK_DIR，再執行 ./deploy.sh preflight <compose.env>`);

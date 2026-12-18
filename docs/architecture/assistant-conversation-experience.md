@@ -2,6 +2,8 @@
 
 Spec: [`specs/013-assistant-conversation-experience/`](../../specs/013-assistant-conversation-experience/spec.md). Frontend contract: [frontend integration guide](../frontend-integration/assistant-conversation-experience.md).
 
+Feature 018 changes two behaviours described here: clarifications other than page-selection ones now include the capability Quick Replies, and refusals list what the actor can query (see [conversation quality rules](./conversation-quality.md)).
+
 Feature 013 adds a guided conversation on top of the existing grounded-answer flow: an opening greeting with Quick Replies, follow-up suggestions after an answer, a capability overview, a session history list with archive, and collection of questions the Assistant cannot support. None of it bypasses the existing trust chain: every choice runs through the same capability binding, CustomerToolPolicy, permission checks, evidence and audit as a typed question.
 
 ## Components

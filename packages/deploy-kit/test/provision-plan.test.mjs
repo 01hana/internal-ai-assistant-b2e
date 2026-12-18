@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, it } from 'node:test';
-import { contextConflicts, loadBundle, toolConflicts, toolWrites } from '../provision/provision-plan.mjs';
+import { compareVersions, contextConflicts, loadBundle, supersededTools, toolConflicts, toolWrites } from '../provision/provision-plan.mjs';
 
 const CONTEXT = { customerId: 'company-x', integrationId: 'company-x-erp-assistant', hostApp: 'company-x-erp' };
 const POLICY = Object.freeze({ enabled: true, requiredRoles: [], requiredPermissionScopes: [] });
@@ -81,11 +81,28 @@ describe('deploy-kit provisioning plan', () => {
     assert.match(conflicts[0], /description 不同/);
   });
 
+  it('leaves a lower stored version of a bundled Tool unchanged as superseded, never a conflict', () => {
+    const bundle = loadBundle(writeBundle([{ definition: orders }]));
+    const older = stored({ ...orders, version: '0.9.0', description: 'Older.' }, [], false);
+    assert.deepEqual(toolConflicts([older, stored(orders)], bundle), []);
+    assert.deepEqual(supersededTools([older, stored(orders)], bundle), [`${orders.name}@0.9.0`]);
+    assert.deepEqual(toolWrites([older], bundle).map((write) => write.createDefinition), [true]);
+    assert.deepEqual(supersededTools([stored({ ...orders, version: '2.0.0' })], bundle), []);
+  });
+
+  it('orders versions semantically', () => {
+    assert.ok(compareVersions('1.1.0', '1.0.0') > 0);
+    assert.ok(compareVersions('1.10.0', '1.9.0') > 0);
+    assert.ok(compareVersions('1.0.0', '1.0.0-rc.1') > 0);
+    assert.equal(compareVersions('1.0.0', '1.0.0'), 0);
+    assert.ok(Number.isNaN(compareVersions('latest', '1.0.0')));
+  });
+
   it('refuses an inactive stored Tool, a stored version absent from the bundle, and a different Customer policy', () => {
     const managerPolicy = { ...POLICY, requiredRoles: ['manager'] };
     const bundle = loadBundle(writeBundle([{ definition: orders, policy: managerPolicy }]));
     assert.match(toolConflicts([stored(orders, [managerPolicy], false)], bundle).join(), /不是啟用狀態/);
-    assert.match(toolConflicts([stored({ ...orders, version: '0.9.0' })], bundle).join(), /不在 bundle 清單/);
+    assert.match(toolConflicts([stored({ ...orders, version: '2.0.0' })], bundle).join(), /不在 bundle 清單/);
     assert.match(toolConflicts([stored(orders, [POLICY])], bundle).join(), /Customer 政策內容不同/);
     assert.deepEqual(toolConflicts([stored(orders, [managerPolicy])], bundle), []);
   });

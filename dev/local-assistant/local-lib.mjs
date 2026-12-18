@@ -1,6 +1,6 @@
 import { createHash, generateKeyPairSync } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
-import { Resolver, lookup } from 'node:dns/promises';
+import { lookup } from 'node:dns/promises';
 import { networkInterfaces } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
@@ -18,6 +18,11 @@ export const HOSTS_BEGIN = '# BEGIN internal-ai-assistant-local';
 export const HOSTS_END = '# END internal-ai-assistant-local';
 export const HOSTNAMES = Object.freeze(['connector-runtime.local.test', 'customer-upstream.local.test']);
 export const PORTS = Object.freeze({ postgres: 5435, backend: 3000, connectorRuntime: 3100, connectorTls: 3443, upstreamTls: 3444, identityBridge: 3107, jwksProxy: 3110, gateway: 4000, admin: 3200 });
+/**
+ * The Identity Bridge JWKS the local Gateway trusts, read on this machine: the Gateway accepts it only with
+ * GATEWAY_LOCAL_LOOPBACK_JWKS_ENABLED and NODE_ENV=development, so no public tunnel is needed.
+ */
+export const LOCAL_JWKS_URI = `http://127.0.0.1:${PORTS.jwksProxy}/.well-known/jwks.json`;
 export const SECRET_KEY_PATTERN = /(?:access|refresh)[_-]?token|authorization|bearer|private[_-]?key|openai[_-]?api[_-]?key|canonical[_-]?jwt/i;
 
 export class LocalAssistantError extends Error {
@@ -104,8 +109,8 @@ export function prerequisiteReport({ needsMkcert = false } = {}) {
   return [...new Set(missing)];
 }
 
-export function missingPrerequisites({ available, dockerDaemon = true, dockerCompose = true, needsMkcert = false, needsCloudflared = true }) {
-  const required = ['node', 'npm', 'docker', ...(needsMkcert ? ['mkcert'] : []), ...(needsCloudflared ? ['cloudflared'] : [])];
+export function missingPrerequisites({ available, dockerDaemon = true, dockerCompose = true, needsMkcert = false }) {
+  const required = ['node', 'npm', 'docker', ...(needsMkcert ? ['mkcert'] : [])];
   const missing = required.filter((name) => !available.includes(name));
   if (available.includes('docker') && !dockerDaemon) missing.push('docker-daemon');
   if (available.includes('docker') && !dockerCompose) missing.push('docker-compose');
@@ -120,7 +125,6 @@ export function prerequisiteHint(name) {
     docker: 'Install Docker Desktop and enable Docker Compose, then rerun npm run local:start.',
     'docker-daemon': 'Start Docker Desktop and wait for the Docker daemon, then rerun npm run local:start.',
     'docker-compose': 'Install the Docker Compose v2 plugin, then rerun npm run local:start.',
-    cloudflared: 'Install cloudflared (for example: brew install cloudflared), then rerun npm run local:start.',
     mkcert: 'Install mkcert (for example: brew install mkcert); do not install its CA into a system trust store.'
   };
   return hints[name] ?? `Install ${name}, then rerun npm run local:start.`;
@@ -251,20 +255,6 @@ export async function verifyHostMappings(ip, resolver = lookup) {
     const result = await resolver(hostname, { family: 4 });
     if (result.address !== ip) throw new LocalAssistantError('LOCAL_HOST_MAPPING_STALE', `${hostname} does not resolve to the active LAN address.`);
   }
-}
-
-export function parseCloudflaredHostname(text) {
-  const matches = String(text).match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/gi) ?? [];
-  return matches.at(-1)?.toLowerCase();
-}
-
-/**
- * Asks the configured DNS server directly, bypassing the operating system's resolver cache. A new quick-tunnel
- * hostname takes tens of seconds to be published; a system lookup made before that is cached as "not found"
- * (macOS keeps it for minutes), so callers wait for this to succeed before the first system lookup.
- */
-export async function dnsPublished(hostname, resolver = new Resolver({ timeout: 2000, tries: 1 })) {
-  try { return (await resolver.resolve4(hostname)).length > 0; } catch { return false; }
 }
 
 export function processAction({ metadata, alive, healthy, configHash }) {
@@ -616,7 +606,7 @@ function localPackCustomerId(rawPaths, readPack) {
 }
 
 export function rootCauseFor(name) {
-  return ({ backend: 'BACKEND_UNAVAILABLE', connectorRuntime: 'CONNECTOR_RUNTIME_UNAVAILABLE', jwksProxy: 'JWKS_TUNNEL_UNAVAILABLE', cloudflared: 'JWKS_TUNNEL_UNAVAILABLE', gateway: 'GATEWAY_UNAVAILABLE', admin: 'ADMIN_API_UNAVAILABLE' })[name] ?? 'LOCAL_ENV_INVALID';
+  return ({ backend: 'BACKEND_UNAVAILABLE', connectorRuntime: 'CONNECTOR_RUNTIME_UNAVAILABLE', jwksProxy: 'JWKS_TUNNEL_UNAVAILABLE', gateway: 'GATEWAY_UNAVAILABLE', admin: 'ADMIN_API_UNAVAILABLE' })[name] ?? 'LOCAL_ENV_INVALID';
 }
 
 function validIpv4(value) {

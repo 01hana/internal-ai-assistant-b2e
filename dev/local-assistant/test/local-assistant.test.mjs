@@ -5,11 +5,11 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { DEFAULT_LOCAL_CUSTOMER_REPO, loadLocalCustomer, localCustomerSettings } from '../local-customer.mjs';
 import {
-  ADMIN_COMPILED_ENTRYPOINT, BACKEND_COMPILED_ENTRYPOINT, LocalAssistantError, PORTS, ROOT, assertSafeState, beginAppliedConfigReconciliation, beginNetworkReconciliation,
+  ADMIN_COMPILED_ENTRYPOINT, BACKEND_COMPILED_ENTRYPOINT, LOCAL_JWKS_URI, LocalAssistantError, PORTS, ROOT, assertSafeState, beginAppliedConfigReconciliation, beginNetworkReconciliation,
   compiledFiles, hashFilesAndValues,
   bridgeBindingDeploymentMatches, bridgeBindingRouteMatches, connectorTlsAction, connectorTlsBindingsMatch,
-  dnsPublished, doctorFailureRootCause, doctorRootCauseFor, hostsBlockMatches, identityBridgeAction, idxVerifierRootCause,
-  inspectDockerContainerEnvironment, inspectDockerPublishedBindings, localAdminEnvironment, missingPrerequisites, networkChanged, parseCloudflaredHostname, parseIpv4Routes,
+  doctorFailureRootCause, doctorRootCauseFor, hostsBlockMatches, identityBridgeAction, idxVerifierRootCause,
+  inspectDockerContainerEnvironment, inspectDockerPublishedBindings, localAdminEnvironment, missingPrerequisites, networkChanged, parseIpv4Routes,
   portDisposition, processAction, redact, renderHostsBlock, rollbackTargets, selectDockerSubnet, statusRecord,
   managedStopTargets, updateHostsContent,
   validateRootEnvironment
@@ -86,6 +86,8 @@ test('the local customer comes from a customer repo deploy profile, the company-
     connectorInstanceId: 'company-x-erp-connector-1' });
   assert.deepEqual(example.manifestSources, [join(ROOT, DEFAULT_LOCAL_CUSTOMER_REPO, 'connector/manifests/company-x-inventory.manifest.json')]);
   assert.ok(example.capabilityPackPaths.every((path) => existsSync(path)));
+  assert.equal(example.queryScopePolicyPaths.length, 1);
+  assert.ok(example.queryScopePolicyPaths.every((path) => existsSync(path)));
   const directory = mkdtempSync(join(tmpdir(), 'local-customer-'));
   try {
     assert.throws(() => loadLocalCustomer({ LOCAL_CUSTOMER_REPO: directory }),
@@ -112,13 +114,12 @@ test('a changed compiled child module invalidates managed Backend reuse', () => 
 });
 
 
-test('the tunnel health check waits for direct DNS before the first system lookup', async () => {
-  const published = { resolve4: async () => ['104.16.230.132'] };
-  const pending = { resolve4: async () => { throw Object.assign(new Error('not found'), { code: 'ENOTFOUND' }); } };
-  assert.equal(await dnsPublished('a.trycloudflare.com', published), true);
-  assert.equal(await dnsPublished('a.trycloudflare.com', pending), false);
+test('the local Gateway trusts the JWKS on this machine, with no public tunnel', () => {
   const localStart = readFileSync(join(ROOT, 'dev/local-assistant/local-start.mjs'), 'utf8');
-  assert.match(localStart, /if \(!\(await dnsPublished\(new URL\(hostname\)\.hostname\)\)\) return false;\n\s+return httpHealthy\(`\$\{hostname\}\/\.well-known\/jwks\.json`/);
+  assert.doesNotMatch(localStart, /command: 'cloudflared'|trycloudflare/);
+  assert.match(localStart, /GATEWAY_LOCAL_LOOPBACK_JWKS_ENABLED: 'true'/);
+  assert.match(localStart, /await reconcileFeature007\(LOCAL_JWKS_URI, commonGatewayEnv\)/);
+  assert.equal(LOCAL_JWKS_URI, 'http://127.0.0.1:3110/.well-known/jwks.json');
 });
 
 test('tunnel reconciliation uses the provisioning authority exported by the Gateway script', async () => {
@@ -330,7 +331,7 @@ test('/etc/hosts marker rendering changes only the managed block', () => {
 });
 
 test('missing prerequisites are reported exactly', () => {
-  assert.deepEqual(missingPrerequisites({ available: ['node', 'npm', 'docker'], dockerDaemon: false, dockerCompose: true, needsMkcert: true }), ['mkcert', 'cloudflared', 'docker-daemon']);
+  assert.deepEqual(missingPrerequisites({ available: ['node', 'npm', 'docker'], dockerDaemon: false, dockerCompose: true, needsMkcert: true }), ['mkcert', 'docker-daemon']);
 });
 
 test('missing or placeholder local env is rejected', () => {
@@ -353,11 +354,6 @@ test('diagnostic output redacts bearer, API key, private key and JWT material', 
 test('state files prohibit secret-like fields', () => {
   assert.throws(() => assertSafeState({ services: {}, accessToken: 'nope' }), LocalAssistantError);
   assert.doesNotThrow(() => assertSafeState({ services: { backend: { pid: 1, port: 3000 } } }));
-});
-
-test('cloudflared hostname parsing accepts only quick-tunnel HTTPS hostnames', () => {
-  assert.equal(parseCloudflaredHostname('INF + https://Calm-Tree-1.trycloudflare.com ready'), 'https://calm-tree-1.trycloudflare.com');
-  assert.equal(parseCloudflaredHostname('https://evil.example.test'), undefined);
 });
 
 test('already-provisioned Gateway process is reused when healthy', () => {

@@ -21,6 +21,11 @@ export interface CapabilityDefinitionV1 {
   readonly semanticProfiles: readonly CapabilitySemanticMetadataV1[];
   readonly followUpSemanticEvidence?: Readonly<{ readonly version: '1'; readonly targetTerms: readonly string[] }>;
   readonly parameters: readonly CapabilityParameterDefinitionV1[];
+  /**
+   * Feature 018 D10: at least one of these parameters must have a value (for example a record number or a date), so a
+   * list Tool is never asked for everything; otherwise the Assistant asks for one (`MISSING_REQUIRED_FILTER`).
+   */
+  readonly requireOneOf?: readonly string[];
 }
 
 export interface CapabilitySemanticMetadataV1 {
@@ -37,6 +42,11 @@ export interface CapabilitySemanticMetadataV1 {
 export interface EnumCapabilityParameterValueV1 {
   readonly value: string;
   readonly aliases: readonly string[];
+  /**
+   * Feature 018 D4, `timeRange` only: the Tool output for this period already compares it with this period (for
+   * example `this_week` with `last_week`), so a question naming both periods can be answered with this value.
+   */
+  readonly comparesWith?: string;
 }
 
 export interface EnumCapabilityParameterV1 {
@@ -46,6 +56,11 @@ export interface EnumCapabilityParameterV1 {
   readonly required: boolean;
   readonly semanticTerms: readonly string[];
   readonly values: readonly EnumCapabilityParameterValueV1[];
+  /**
+   * Feature 018 D9: the values are calendar periods (`DATE_RANGE_PERIODS`). The model and the rule-based matcher only
+   * choose a period; a binding's `DATE_RANGE` mappings turn it into dates the server computes.
+   */
+  readonly dateRange?: true;
 }
 
 export interface BoundedStringCapabilityParameterV1 {
@@ -90,9 +105,24 @@ export interface CapabilityBoundConstantMappingV1 {
   readonly value: string | number | boolean;
 }
 
+/**
+ * Feature 018 D9: the first (`start`) or last (`end`) day of a `dateRange` parameter's period in Asia/Taipei. `date`
+ * (default) sends `YYYY-MM-DD`; `datetime` sends `YYYY-MM-DDT00:00:00+08:00` for the start and
+ * `YYYY-MM-DDT23:59:59+08:00` for the end, for upstreams that read a bare date as UTC midnight.
+ */
+export interface CapabilityDateRangeMappingV1 {
+  readonly version: '1';
+  readonly targetArgument: string;
+  readonly source: 'DATE_RANGE';
+  readonly parameterName: string;
+  readonly bound: 'start' | 'end';
+  readonly format?: 'date' | 'datetime';
+}
+
 export type CapabilityBindingMappingV1 =
   | CapabilityParameterMappingV1
-  | CapabilityBoundConstantMappingV1;
+  | CapabilityBoundConstantMappingV1
+  | CapabilityDateRangeMappingV1;
 
 export interface CapabilityBindingV1 {
   readonly version: '1';
@@ -161,7 +191,9 @@ export type CapabilityResolutionResultV1 =
       readonly version: '1';
       readonly outcome: 'NEEDS_CLARIFICATION';
       /** LLM_CAPABILITY_DISCOVERY (Feature 013 US2): the model judged the question to ask what the Assistant can do. */
-      readonly reasonCode: 'LLM_NO_MATCH' | 'LLM_NO_ALLOWED_TOOL' | 'LLM_SELECTION_FAILED' | 'LLM_CAPABILITY_DISCOVERY';
+      readonly reasonCode: 'LLM_NO_MATCH' | 'LLM_NO_ALLOWED_TOOL' | 'LLM_SELECTION_FAILED' | 'LLM_CAPABILITY_DISCOVERY'
+        | 'LLM_OUT_OF_SCOPE_SUBJECT' | 'LLM_UNCLEAR_SUBJECT' | 'LLM_UNSUPPORTED_PERIOD' | 'LLM_UNSUPPORTED_COMPARISON'
+        | 'LLM_UNSUPPORTED_RECORD' | 'LLM_UNSUPPORTED_LIST';
       readonly missingParameters: readonly [];
       readonly invalidParameters: readonly [];
       readonly conflictingParameters: readonly [];
@@ -174,6 +206,16 @@ export type CapabilityResolutionResultV1 =
       readonly missingParameters: readonly string[];
       readonly invalidParameters: readonly { readonly parameterName: string; readonly reasonCode: string }[];
       readonly conflictingParameters: readonly { readonly parameterName: string; readonly candidateCount: number }[];
+    }
+  | {
+      readonly version: '1';
+      readonly outcome: 'NEEDS_CLARIFICATION';
+      readonly capability: CapabilityRefV1;
+      /** Feature 018 D10: none of the capability's `requireOneOf` parameters has a value; they are listed as missing. */
+      readonly reasonCode: 'MISSING_REQUIRED_FILTER';
+      readonly missingParameters: readonly string[];
+      readonly invalidParameters: readonly [];
+      readonly conflictingParameters: readonly [];
     }
   | {
       readonly version: '1';

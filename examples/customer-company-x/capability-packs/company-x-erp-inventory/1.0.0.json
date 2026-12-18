@@ -69,6 +69,99 @@
           ]
         }
       ]
+    },
+    {
+      "version": "1",
+      "capabilityKey": "inventory.reorders",
+      "active": true,
+      "kind": "READ_ONLY_TOOL",
+      "safeLabel": "補貨單清單（依預計到貨日或單號）",
+      "semanticProfiles": [
+        {
+          "version": "1",
+          "locale": "zh-TW",
+          "aliases": [
+            "補貨單",
+            "補貨進度"
+          ],
+          "examples": [
+            "下週會到貨的補貨單有哪些？",
+            "RO-1001 補貨單到哪了？"
+          ],
+          "resourceTerms": [
+            "補貨"
+          ],
+          "intentTerms": [
+            "列出",
+            "哪些",
+            "查詢"
+          ],
+          "metricTerms": [
+            "到貨",
+            "狀態"
+          ],
+          "requiredSignalGroups": [
+            "resource"
+          ]
+        }
+      ],
+      "parameters": [
+        {
+          "version": "1",
+          "parameterName": "arrival",
+          "type": "enum",
+          "required": false,
+          "semanticTerms": [
+            "預計到貨日"
+          ],
+          "dateRange": true,
+          "values": [
+            {
+              "value": "today",
+              "aliases": [
+                "今天"
+              ]
+            },
+            {
+              "value": "tomorrow",
+              "aliases": [
+                "明天"
+              ]
+            },
+            {
+              "value": "this_week",
+              "aliases": [
+                "本週",
+                "這週"
+              ]
+            },
+            {
+              "value": "next_week",
+              "aliases": [
+                "下週"
+              ]
+            }
+          ]
+        },
+        {
+          "version": "1",
+          "parameterName": "orderNo",
+          "type": "bounded_string",
+          "required": false,
+          "semanticTerms": [
+            "補貨單號"
+          ],
+          "maxLength": 32,
+          "tokenSyntax": "SAFE_IDENTIFIER",
+          "prefixes": [
+            "RO-"
+          ]
+        }
+      ],
+      "requireOneOf": [
+        "arrival",
+        "orderNo"
+      ]
     }
   ],
   "bindings": [
@@ -90,6 +183,41 @@
           "targetArgument": "warehouse",
           "source": "CANONICAL_PARAMETER",
           "parameterName": "warehouse"
+        }
+      ]
+    },
+    {
+      "version": "1",
+      "bindingId": "inventory.reorders",
+      "bindingVersion": "1.0.0",
+      "active": true,
+      "capabilityKey": "inventory.reorders",
+      "semanticConstraints": [],
+      "target": {
+        "kind": "TOOL",
+        "toolKey": "company-x.inventory.reorders",
+        "toolVersion": "1.0.0"
+      },
+      "mappings": [
+        {
+          "version": "1",
+          "targetArgument": "arrivalFrom",
+          "source": "DATE_RANGE",
+          "parameterName": "arrival",
+          "bound": "start"
+        },
+        {
+          "version": "1",
+          "targetArgument": "arrivalTo",
+          "source": "DATE_RANGE",
+          "parameterName": "arrival",
+          "bound": "end"
+        },
+        {
+          "version": "1",
+          "targetArgument": "orderNo",
+          "source": "CANONICAL_PARAMETER",
+          "parameterName": "orderNo"
         }
       ]
     }

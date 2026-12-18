@@ -1,3 +1,4 @@
+import type { ToolFieldMetadata } from './tool-field-display';
 import { RiskLevel, ToolOperation } from '../generated/prisma/enums';
 import type { ValidatedNamedOperation } from '../connectors/data-adapter.interface';
 
@@ -149,7 +150,7 @@ export interface SafeProjectedAdapterResult {
   readonly schemaVersion: string;
   readonly facts: Readonly<Record<string, unknown>>;
   readonly fieldPaths: readonly string[];
-  readonly fieldMetadata?: Readonly<Record<string, Readonly<{ description?: string; unit?: string; period?: string }>>>;
+  readonly fieldMetadata?: Readonly<Record<string, ToolFieldMetadata>>;
   readonly evidenceProvenance: Readonly<Record<string, SafeProjectedScalar>>;
 }
 

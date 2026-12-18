@@ -1,6 +1,8 @@
 // Pure planning for provision.mjs: load the delivered bundle, compare it with what the database already holds,
 // and decide what to create. Nothing here touches the database, so every rule is unit-testable.
 // Rule: identical → skip; any difference → conflict, and provisioning writes nothing (no update / disable / delete).
+// A stored Tool version the bundle replaces with a higher version of the same Tool is superseded: left unchanged
+// (the active Pack no longer binds it, and a rollback to the previous Pack still finds it), never a conflict.
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
@@ -60,6 +62,7 @@ export function toolConflicts(existingTools, bundle) {
   const conflicts = [];
   for (const stored of existingTools) {
     const entry = bundle.tools.find(({ definition }) => definition.name === stored.name && definition.version === stored.version);
+    if (!entry && isSuperseded(stored, bundle)) continue;
     if (!entry) { conflicts.push(`ToolDefinition ${stored.name}@${stored.version} 不在 bundle 清單`); continue; }
     for (const field of TOOL_FIELDS) {
       if (!isDeepStrictEqual(stored[field], entry.definition[field])) conflicts.push(`ToolDefinition ${stored.name}@${stored.version} 的 ${field} 不同（同一版本內容不可改，請提升版本號）`);
@@ -69,6 +72,30 @@ export function toolConflicts(existingTools, bundle) {
     if (policy && !samePolicy(policy, entry.policy)) conflicts.push(`${stored.name}@${stored.version} 的 Customer 政策內容不同`);
   }
   return conflicts;
+}
+
+/** Stored Tool versions the bundle replaces with a higher version of the same Tool (reported, left unchanged). */
+export function supersededTools(existingTools, bundle) {
+  return existingTools.filter((stored) => isSuperseded(stored, bundle)).map((stored) => `${stored.name}@${stored.version}`).sort();
+}
+
+function isSuperseded(stored, bundle) {
+  const sameTool = bundle.tools.filter(({ definition }) => definition.name === stored.name);
+  return !sameTool.some(({ definition }) => definition.version === stored.version) &&
+    sameTool.some(({ definition }) => compareVersions(definition.version, stored.version) > 0);
+}
+
+/** Semantic version order (x.y.z, a pre-release sorts before its release); NaN for anything else. */
+export function compareVersions(left, right) {
+  const parse = (value) => /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/.exec(value);
+  const a = parse(left);
+  const b = parse(right);
+  if (!a || !b) return Number.NaN;
+  for (let index = 1; index <= 3; index++) if (Number(a[index]) !== Number(b[index])) return Number(a[index]) - Number(b[index]);
+  if (a[4] === b[4]) return 0;
+  if (a[4] === undefined) return 1;
+  if (b[4] === undefined) return -1;
+  return a[4] < b[4] ? -1 : 1;
 }
 
 /** Which ToolDefinitions and CustomerToolPolicies still need to be created (call only when there are no conflicts). */

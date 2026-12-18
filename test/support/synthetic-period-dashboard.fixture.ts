@@ -20,6 +20,28 @@ export const periodDashboardMetrics = {
 } as const;
 
 export type PeriodDashboardMetric = keyof typeof periodDashboardMetrics;
+
+const DISPLAYED_FIELDS = { 本期: 'Current', 前期: 'Previous', 本期減前期: 'Change', 相對變化: 'ChangePercentage' } as const;
+
+/**
+ * Rebuilds the dashboard Data from the「名稱：值」lines the generation prompt shows (Feature 018 D5), for stub
+ * providers that answer from the evidence they were given. Undefined when the tool evidence is missing.
+ */
+export function periodDashboardDataFromPrompt(content: string | undefined):
+  Record<PeriodDashboardMetric, { Current: number; Previous: number; Change: number; ChangePercentage: number; Trend: string }> | undefined {
+  if (!content?.includes('SERVER_PROJECTED_TOOL_EVIDENCE')) return undefined;
+  const data = Object.fromEntries(periodDashboardMetricNames.map((name) => [name, {}])) as Record<string, Record<string, number | string>>;
+  for (const line of content.split('\n')) {
+    const match = /^- ([^：]+)：(.+)$/.exec(line);
+    if (!match) continue;
+    const [metricLabel, fieldLabel] = match[1].split('／');
+    const name = periodDashboardMetricNames.find((metric) => periodDashboardMetrics[metric] === metricLabel);
+    if (!name) continue;
+    if (fieldLabel === undefined) data[name].Trend = match[2];
+    else if (fieldLabel in DISPLAYED_FIELDS) data[name][DISPLAYED_FIELDS[fieldLabel as keyof typeof DISPLAYED_FIELDS]] = Number.parseFloat(match[2]);
+  }
+  return data as ReturnType<typeof periodDashboardDataFromPrompt>;
+}
 export const periodDashboardMetricNames = Object.keys(periodDashboardMetrics) as PeriodDashboardMetric[];
 export const PERIOD_DASHBOARD_SCOPE = 'dashboard:read';
 export const periodDashboardToolKey = (suffix: string) => `synthetic.dashboard.period.${suffix}`;

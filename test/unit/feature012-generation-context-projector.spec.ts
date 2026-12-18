@@ -1,5 +1,6 @@
 import { GenerationContextProjectorService } from '../../src/assistant/generation/generation-context-projector.service';
 import type { GroundedContextBundleV1 } from '../../src/assistant/grounding/grounded-context-bundle.types';
+import { ConversationSourceGuard } from '../../src/assistant/conversation/conversation-source-guard';
 
 const scope = { customerId: 'customer-a', sessionId: 'session-1', integrationId: 'integration-a', organizationId: 'same-org', hostApp: 'erp', actorId: 'same-actor' };
 const projector = new GenerationContextProjectorService();
@@ -37,6 +38,18 @@ function context(exchanges: unknown[]) {
 }
 
 describe('Feature 012 bounded generation context', () => {
+  // Feature 018 D8: a summarized list (10 items × 12 fields) is Tool evidence, not conversation text.
+  it('accepts a list of ten twelve-field items as Tool evidence while conversation text keeps its item limit', () => {
+    const row = (index: number) => Object.fromEntries(Array.from({ length: 12 }, (_, field) => [`field${field}`, `v${index}-${field}`]));
+    const facts = { totalCount: 30, items: Array.from({ length: 10 }, (_, index) => row(index)) };
+    const result = projector.project({ scope, context: context([]) as never, bundle: bundle({ evidence: [{ kind: 'TOOL', needId: 'need-1',
+      evidenceRefId: 'evidence-1', toolCallId: 'call-1', canonicalToolKey: 'records.list', projectedFacts: facts,
+      fieldPaths: ['items', 'totalCount'], observedAt: '2026-10-03T00:00:00.000Z' }] }) });
+    expect((result.toolEvidence[0].facts as { items: unknown[] }).items).toHaveLength(10);
+    expect(new ConversationSourceGuard().guard(facts)).toEqual({ accepted: false, reasonCode: 'CONTEXT_ITEM_LIMIT_EXCEEDED' });
+    expect(new ConversationSourceGuard().guard(facts, { maxItems: 400 }).accepted).toBe(true);
+  });
+
   it('T009 excludes foreign or unprovable integration context, even with colliding IDs', () => {
     const input = context([
       exchange(1),

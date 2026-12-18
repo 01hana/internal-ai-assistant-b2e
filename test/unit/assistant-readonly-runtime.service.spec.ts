@@ -489,6 +489,19 @@ describe('AssistantReadonlyRuntimeService', () => {
     expect(result.connectorErrorCode).toBe('TOOL_EXECUTION_FAILED');
   });
 
+  it('keeps the too-large code so the answer can ask for a narrower query', async () => {
+    const failToolCall = jest.fn().mockResolvedValue({ toolCall: { id: 'tool-call-too-large' } });
+    const service = createRuntimeService({
+      connectorExecute: jest.fn().mockResolvedValue({ status: 'failed', error: { code: 'CONNECTOR_RESPONSE_TOO_LARGE', message: 'x' } }),
+      failToolCall
+    });
+
+    const result = await service.execute(runtimeInput());
+
+    expect(failToolCall).toHaveBeenCalledWith(expect.objectContaining({ errorCode: 'CONNECTOR_RESPONSE_TOO_LARGE' }));
+    expect(result.connectorErrorCode).toBe('CONNECTOR_RESPONSE_TOO_LARGE');
+  });
+
   it('preserves the bounded public connector-unavailable code without releasing connector details', async () => {
     const failToolCall = jest.fn().mockResolvedValue({ toolCall: { id: 'tool-call-unavailable' } });
     const service = createRuntimeService({

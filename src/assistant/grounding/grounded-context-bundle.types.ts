@@ -1,3 +1,4 @@
+import type { ToolFieldMetadata } from '../../tools/tool-field-display';
 import type {
   ConversationSemanticFrame,
   SafeCompletedConversationExchange as SafeConversationTurn
@@ -31,7 +32,7 @@ export interface GroundedToolEvidence {
   readonly canonicalToolKey: string;
   readonly projectedFacts: Readonly<Record<string, unknown>>;
   readonly fieldPaths: readonly string[];
-  readonly fieldMetadata?: Readonly<Record<string, Readonly<{ description?: string; unit?: string; period?: string }>>>;
+  readonly fieldMetadata?: Readonly<Record<string, ToolFieldMetadata>>;
   readonly observedAt: string;
 }
 

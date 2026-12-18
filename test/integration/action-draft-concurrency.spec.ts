@@ -17,6 +17,8 @@ describe('Action Draft concurrent confirmation characterization', () => {
       internalIdentity: { issuer: TEST_GATEWAY_ISSUER, audience: TEST_BACKEND_AUDIENCE, jwks: jwt.jwks }
     }));
     connector = app.get(MockConnectorAdapter);
+    // Concurrent requests share one listening server; an unbound server is bound once per request and can race.
+    await app.listen(0, '127.0.0.1');
   });
   afterEach(async () => app?.close());
 

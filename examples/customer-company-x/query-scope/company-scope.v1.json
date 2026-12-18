@@ -123,6 +123,15 @@
       "bindingId": "inventory.low-stock-by-warehouse",
       "toolKey": "company-x.inventory.low-stock",
       "toolVersion": "1.0.0"
+    },
+    {
+      "customerId": "company-x",
+      "integrationId": "company-x-erp-assistant",
+      "hostApp": "erp-portal",
+      "capabilityKey": "inventory.reorders",
+      "bindingId": "inventory.reorders",
+      "toolKey": "company-x.inventory.reorders",
+      "toolVersion": "1.0.0"
     }
   ]
 }

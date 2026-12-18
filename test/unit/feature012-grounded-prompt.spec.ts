@@ -35,6 +35,24 @@ describe('Feature 012 grounded prompt', () => {
     expect(Buffer.byteLength(JSON.stringify(input), 'utf8')).toBeLessThanOrEqual(16 * 1024);
   });
 
+  it('shows each item of a list on its own line with the item labels, value labels and formats (Feature 018 D8)', () => {
+    const listContext: GroundedGenerationContextV1 = { ...context, toolEvidence: [{ ...context.toolEvidence[0], facts: {
+      totalCount: 2, items: [{ no: 'R-1', status: 'open', due: '2026-12-14' }, { no: 'R-2', status: 'late', due: '2026-12-15' }],
+      tags: ['a', 'b'], empty: [] },
+    fieldMetadata: {
+      totalCount: { labels: ['符合條件的單據'], unit: '張' },
+      items: { labels: ['單據'], itemLabels: { no: '單號', status: '狀態', due: '到期日' },
+        itemFields: { status: { valueLabels: { open: '處理中', late: '已逾期' } }, due: { format: 'date' } } }
+    } }] };
+    const content = new GroundedGenerationPromptService().build(listContext, {
+      requestId: 'req-prompt', sessionId: 'session-prompt', messageId: 'message-prompt'
+    }).messages.map((message) => message.content).join('\n');
+    expect(content).toContain('- 符合條件的單據：2 張');
+    expect(content).toContain('- 單據：\n  1. 單號 R-1，狀態 處理中，到期日 2026/12/14\n  2. 單號 R-2，狀態 已逾期，到期日 2026/12/15');
+    expect(content).toContain('- tags：a、b');
+    expect(content).toContain('- empty：（無）');
+  });
+
   it('projects only current approved evidence and excludes raw bundle-only authority fields', () => {
     const sentinel = 'bundle-only-authority-sentinel';
     const scope = { customerId: 'customer-a', integrationId: 'integration-a', sessionId: 'session-a',

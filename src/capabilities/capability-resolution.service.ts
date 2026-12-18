@@ -104,6 +104,15 @@ export class CapabilityResolutionService {
     return closed;
   }
 
+  /** Feature 018 D10: the customer's name for each parameter (its first semantic term), for a clarification question. */
+  parameterLabels(scope: CapabilityCatalogScope, capabilityKey: string, parameterNames: readonly string[]): readonly string[] {
+    const selected = this.registry.resolveCatalog(scope);
+    const capability = selected.available
+      ? selected.catalog.capabilities.find((entry) => entry.active && entry.capabilityKey === capabilityKey) : undefined;
+    return parameterNames.map((name) =>
+      capability?.parameters.find((parameter) => parameter.parameterName === name)?.semanticTerms[0] ?? name);
+  }
+
   /** Reuses current-turn scoped semantics without resolving or releasing a Tool candidate. */
   resolvePreCandidateScopeApplicability(input: Readonly<{
     scope: CapabilityCatalogScope; text: string; sourceMessageId: string;

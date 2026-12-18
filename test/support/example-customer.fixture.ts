@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import type { PrismaClient } from '../../src/generated/prisma/client';
+import type { RegisteredToolDefinition } from '../../src/tools/tool-registry.types';
 
 /**
  * The fictional company-x customer repo example (examples/customer-company-x), read from its own files so core
@@ -43,6 +44,22 @@ export function examplePackPaths(): string[] {
 export function exampleManifestPaths(): string[] {
   const profile = exampleProfile();
   return profile.connector.manifestFiles.map((file) => resolve(EXAMPLE_CUSTOMER_REPO, 'connector', 'manifests', file.split('/').at(-1)!));
+}
+
+/** The example's provisioned Tool definitions as registry entries (customer policy: the Tool's own permissions). */
+export function exampleTools(): RegisteredToolDefinition[] {
+  const bundlePath = resolve(EXAMPLE_CUSTOMER_REPO, 'provision', `${EXAMPLE_ENVIRONMENT}.json`);
+  return readJson<Bundle>(bundlePath).tools.map((entry) => {
+    const { requiredPermissions, ...tool } = readJson<Omit<RegisteredToolDefinition, 'id' | 'key' | 'active' | 'requiredPermissionScopes'> &
+      { requiredPermissions: string[] }>(resolve(dirname(bundlePath), entry.definition));
+    return { ...tool, id: `example-${tool.name}`, key: tool.name, active: true, requiredPermissionScopes: requiredPermissions };
+  });
+}
+
+/** `additionalTools` for the Feature 011 direct harness: every example Tool, owned by the example customer. */
+export function exampleAdditionalTools(): Record<string, { customerId: string; tool: RegisteredToolDefinition }> {
+  const { customerId } = exampleContext();
+  return Object.fromEntries(exampleTools().map((tool) => [tool.key, { customerId, tool }]));
 }
 
 /** Writes the example's provisioning bundle to a Core database the way deploy-kit's provision.mjs does. */

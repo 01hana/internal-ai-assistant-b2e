@@ -222,13 +222,29 @@ check("connector.env 的 CONNECTOR_MANIFEST_FILES", same_json(connector.get("CON
 check("connector.env 的 CONNECTOR_CREDENTIAL_PROFILES_JSON", same_json(connector.get("CONNECTOR_CREDENTIAL_PROFILES_JSON"), profile["connector"]["credentialProfiles"]))
 for key, value in profile["connector"]["environment"].items():
     check(f"connector.env 的 {key}", connector.get(key) == value, f"{key}={value}")
+# Core calls only the Connector operations listed in its adapter binding; a profile with new operations needs them here.
+operations = [{"key": op["key"], "version": op["version"]} for op in profile["connector"]["operations"]]
+def binding_operations(raw):
+    try:
+        bindings = json.loads(raw)
+        return [{"key": op["key"], "version": op["version"]} for op in bindings[0]["operations"]] if len(bindings) == 1 else None
+    except (TypeError, ValueError, KeyError, IndexError): return None
+check("core.env 的 ASSISTANT_PRODUCTIZED_ADAPTER_BINDINGS_JSON operations",
+      binding_operations(core.get("ASSISTANT_PRODUCTIZED_ADAPTER_BINDINGS_JSON")) == operations,
+      "這一行 JSON 中的 operations 應為 " + json.dumps(operations, separators=(",", ":")) + "（只改 operations，其他欄位不動）")
 packs = [pack["file"] for pack in profile["core"]["capabilityPacks"]]
+scopes = [policy["file"] for policy in profile["core"].get("queryScopePolicies", [])]
 check("core.env 的 ASSISTANT_CAPABILITY_PACK_PATHS_JSON", same_json(core.get("ASSISTANT_CAPABILITY_PACK_PATHS_JSON"),
       [f"/app/customer-capability-packs/{name}" for name in packs]))
-for name in packs:
+expected_scopes = [f"/app/customer-capability-packs/{name}" for name in scopes]
+# A host configured before company scope policies existed has no entry, which Core reads as none.
+check("core.env 的 ASSISTANT_QUERY_SCOPE_POLICY_PATHS_JSON",
+      same_json(core.get("ASSISTANT_QUERY_SCOPE_POLICY_PATHS_JSON", "[]"), expected_scopes),
+      "ASSISTANT_QUERY_SCOPE_POLICY_PATHS_JSON=" + json.dumps(expected_scopes, separators=(",", ":")))
+for label, name in [("Active Pack", name) for name in packs] + [("公司範圍規則", name) for name in scopes]:
     uploaded, delivered = f"{pack_dir}/{name}", f"{delivered_packs}/{name}"
-    if not os.path.isfile(uploaded): check(f"Active Pack {name}", False, f"尚未上傳到 {pack_dir}"); continue
-    check(f"Active Pack {name} 與交付版本相同", os.path.isfile(delivered) and filecmp.cmp(uploaded, delivered, shallow=False),
+    if not os.path.isfile(uploaded): check(f"{label} {name}", False, f"尚未上傳到 {pack_dir}"); continue
+    check(f"{label} {name} 與交付版本相同", os.path.isfile(delivered) and filecmp.cmp(uploaded, delivered, shallow=False),
           f"請以交付目錄的 packs/{name} 覆蓋 {uploaded}")
 sys.exit(1 if failed else 0)
 PY

@@ -4,6 +4,52 @@ import type { CanonicalParameterValueV1, CapabilityParameterDefinitionV1 } from 
 
 const SAFE_IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;
 
+/**
+ * Period codes of the `timeRange` parameter that the time-range parser recognizes. Some (tomorrow, next_week,
+ * recent_days, …) are recognized only so a question naming them is never answered with a Tool for another period
+ * (Feature 018 D3); recognizing a period never means a Tool provides it. Capability Packs may compare two of them
+ * (`comparesWith`, D4).
+ */
+export const TIME_RANGE_PERIODS = Object.freeze(['today', 'yesterday', 'tomorrow', 'this_week', 'last_week', 'next_week',
+  'this_month', 'last_month', 'next_month', 'last_three_months', 'recent_days'] as const);
+export type TimeRangePeriod = (typeof TIME_RANGE_PERIODS)[number];
+
+/** Calendar periods a `dateRange` parameter may offer (Feature 018 D9): weeks start on Monday, in Asia/Taipei. */
+export const DATE_RANGE_PERIODS = Object.freeze(['today', 'yesterday', 'tomorrow', 'this_week', 'last_week', 'next_week',
+  'this_month', 'last_month', 'next_month'] as const);
+export type DateRangePeriod = (typeof DATE_RANGE_PERIODS)[number];
+
+const TAIPEI_OFFSET_MS = 8 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The first and last day (`YYYY-MM-DD`, Asia/Taipei) of a period; whole weeks and months, not "to date". */
+export function dateRangeBounds(period: string, now: Date): Readonly<{ start: string; end: string }> | undefined {
+  const today = new Date(Math.floor((now.getTime() + TAIPEI_OFFSET_MS) / DAY_MS) * DAY_MS);
+  const days = (count: number) => new Date(today.getTime() + count * DAY_MS);
+  const monday = days(-((today.getUTCDay() + 6) % 7));
+  const week = (offset: number) => [new Date(monday.getTime() + offset * 7 * DAY_MS), new Date(monday.getTime() + (offset * 7 + 6) * DAY_MS)];
+  const month = (offset: number) => [new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + offset, 1)),
+    new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + offset + 1, 0))];
+  const ranges: Record<DateRangePeriod, Date[]> = {
+    today: [today, today], yesterday: [days(-1), days(-1)], tomorrow: [days(1), days(1)],
+    this_week: week(0), last_week: week(-1), next_week: week(1),
+    this_month: month(0), last_month: month(-1), next_month: month(1)
+  };
+  const range = (DATE_RANGE_PERIODS as readonly string[]).includes(period) ? ranges[period as DateRangePeriod] : undefined;
+  return range ? Object.freeze({ start: isoDate(range[0]), end: isoDate(range[1]) }) : undefined;
+}
+
+/** A date bound as the mapping's format: `YYYY-MM-DD`, or the first or last second of that day in Asia/Taipei. */
+export function formatDateBound(date: string, bound: 'start' | 'end', format: 'date' | 'datetime' = 'date'): string {
+  if (format === 'date') return date;
+  // Whole seconds: SQL Server datetime rounds .999 up to the next day.
+  return `${date}T${bound === 'start' ? '00:00:00' : '23:59:59'}+08:00`;
+}
+
+function isoDate(value: Date): string {
+  return value.toISOString().slice(0, 10);
+}
+
 export function validateCapabilityCanonicalValue(
   definition: CapabilityParameterDefinitionV1,
   value: unknown

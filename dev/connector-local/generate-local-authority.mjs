@@ -105,6 +105,7 @@ const runtimeEnvironment = {
 
 const backendEnvironment = {
   ASSISTANT_CAPABILITY_PACK_PATHS_JSON: json(customer.capabilityPackPaths),
+  ASSISTANT_QUERY_SCOPE_POLICY_PATHS_JSON: json(customer.queryScopePolicyPaths),
   ASSISTANT_PRODUCTIZED_ADAPTER_BINDINGS_JSON: json([{
     version: '1', active: true, ...context, connectorKey,
     operations: profileConnector.operations.map(({ key, version }) => ({ key, version }))

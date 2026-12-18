@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { LlmInputSanitizerService } from '../permissions/llm-input-sanitizer.service';
 import { applyFieldPathMasks } from '../permissions/masking.util';
+import { toolFieldDisplay, type ToolFieldMetadata } from '../tools/tool-field-display';
 import { isResultPolicyProjectableForActor } from '../tools/tool-result-policy';
 import {
   AdapterResultProjectionResult,
@@ -70,15 +71,17 @@ export class AdapterResultProjectorService {
       const facts = narrowForPresentation(minimized, input.presentationFieldPaths);
       if (!withinTotalBytes({ facts, evidenceProvenance }, policy.limits.maxTotalBytes)) return PROJECTION_FAILED;
       const fieldPaths = Object.freeze(leafFieldPaths(facts).sort());
-      const fieldMetadata: Record<string, { description?: string; unit?: string; period?: string }> = {};
+      const fieldMetadata: Record<string, ToolFieldMetadata> = {};
       for (const path of fieldPaths) {
         const schema = schemaAtPath(input.tool.outputSchema, path);
         if (!isRecord(schema)) return PROJECTION_FAILED;
         const description = metadataText(schema.description, 160);
         const unit = metadataText(schema['x-unit'], 48);
         const period = metadataText(schema['x-period'], 160);
-        if (description || unit || period) fieldMetadata[path] = { ...(description ? { description } : {}),
-          ...(unit ? { unit } : {}), ...(period ? { period } : {}) };
+        // Feature 018 D5: labels, value labels and format the Tool definition declares for display (throws if invalid).
+        const display = toolFieldDisplay(input.tool.outputSchema, path);
+        if (description || unit || period || Object.keys(display).length > 0) fieldMetadata[path] = {
+          ...(description ? { description } : {}), ...(unit ? { unit } : {}), ...(period ? { period } : {}), ...display };
       }
       if (!withinTotalBytes({ facts, evidenceProvenance, fieldMetadata }, policy.limits.maxTotalBytes)) return PROJECTION_FAILED;
       const result: SafeProjectedAdapterResult = Object.freeze({

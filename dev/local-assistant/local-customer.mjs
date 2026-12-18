@@ -1,5 +1,5 @@
 // The customer repo the local stack runs. Its deploy profile provides every customer-specific value (context,
-// Connector binding and credential profiles, upstreams, Active Packs, manifests), so the local tooling itself holds
+// Connector binding and credential profiles, upstreams, Active Packs, company scope policies, manifests), so the local tooling itself holds
 // none. Defaults to the fictional company-x example; set LOCAL_CUSTOMER_REPO / LOCAL_CUSTOMER_ENVIRONMENT (in the
 // ignored dev/connector-local/.env, or the shell environment, which wins) to run another customer repo, for example
 // a customer's assistant/ folder in its own repository.
@@ -36,6 +36,7 @@ export function loadLocalCustomer(environment = localCustomerSettings()) {
     context: Object.freeze({ customerId, integrationId, hostApp, connectorInstanceId }),
     connector: profile.connector,
     capabilityPackPaths: Object.freeze(profile.core.capabilityPacks.map((pack) => join(repo, pack.source))),
+    queryScopePolicyPaths: Object.freeze((profile.core.queryScopePolicies ?? []).map((policy) => join(repo, policy.source))),
     connectorSource: join(repo, 'connector'),
     manifestSources: Object.freeze(profile.connector.manifestFiles.map((file) => join(repo, 'connector', 'manifests', basename(file))))
   });

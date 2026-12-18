@@ -157,7 +157,7 @@ function statusFor(code: ConnectorErrorCode): number {
   if (code === 'CONNECTOR_REQUEST_INVALID') return 400; if (code === 'CONNECTOR_AUTH_FAILED') return 401;
   if (code === 'CONNECTOR_CONTEXT_MISMATCH' || code === 'CONNECTOR_BINDING_INVALID') return 403;
   if (code === 'CONNECTOR_REPLAY_REJECTED' || code === 'CONNECTOR_BINDING_BUSY') return 409;
-  if (code === 'CONNECTOR_OPERATION_UNAVAILABLE' || code === 'CONNECTOR_RESPONSE_INVALID') return 422;
+  if (code === 'CONNECTOR_OPERATION_UNAVAILABLE' || code === 'CONNECTOR_RESPONSE_INVALID' || code === 'CONNECTOR_RESPONSE_TOO_LARGE') return 422;
   if (code === 'CONNECTOR_UPSTREAM_AUTH_FAILED' || code === 'CONNECTOR_UPSTREAM_FAILED') return 502;
   if (code === 'CONNECTOR_TIMEOUT') return 504; return 503;
 }
