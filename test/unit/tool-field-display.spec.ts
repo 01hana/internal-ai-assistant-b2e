@@ -43,6 +43,15 @@ describe('Tool field display metadata', () => {
     const stored = { type: 'array', items: { type: 'object', required: ['orderNo', 'sku', 'status'],
       properties: { sku: { type: 'string' }, status: { type: 'string' }, orderNo: { type: 'string' }, note: { type: 'string' } } } };
     expect(toolFieldDisplay({ type: 'object', properties: { list: stored } }, 'list').itemOrder).toEqual(['orderNo', 'sku', 'status', 'note']);
+    // Feature 019: x-list-fields picks the fields of one list line, in its own order.
+    const short = { ...stored, 'x-list-fields': ['status', 'orderNo'] };
+    expect(toolFieldDisplay({ type: 'object', properties: { list: short } }, 'list').listFields).toEqual(['status', 'orderNo']);
+    for (const listFields of [[], ['orderNo', 'orderNo'], ['missing'], 'orderNo']) {
+      expect(toolFieldDisplayProblems({ type: 'object', properties: { list: { ...stored, 'x-list-fields': listFields } } })
+        .map((problem) => problem.pointer)).toEqual(['/properties/list/x-list-fields']);
+    }
+    expect(toolFieldDisplayProblems({ type: 'object', properties: { total: { type: 'integer', 'x-list-fields': ['orderNo'] } } })
+      .map((problem) => problem.pointer)).toEqual(['/properties/total/x-list-fields']);
     expect(fieldDisplayValue(true, undefined)).toBe('是');
     expect(fieldDisplayValue(false, undefined)).toBe('否');
     expect(internalTermReplacements({ 'Data.Rows': rows }).get('late')).toBe('已逾期');

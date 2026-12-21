@@ -130,6 +130,8 @@ describe('Feature 012 final grounded-answer acceptance', () => {
   });
 
   it('answers from current approved inventory 80 rather than completed prior Assistant wording 100', async () => {
+    // Feature 019: the opening may only state numbers the data holds, so the prior answer is seeded from data that said 100.
+    mockInventoryAvailability[0].availableQuantity = 100;
     generatedText = (input) => `庫存是 100。[${firstCitation(input)}]`;
     const seed = await accepted('req-f012-accept-prior-100', '查詢庫存可用量 料號 SKU-DEMO-RED', inventoryPage);
     expect(seed.assistant?.content).toContain('100');

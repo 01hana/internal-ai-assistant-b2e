@@ -52,7 +52,8 @@ export class GroundedCitationStreamRenderer {
     return delta;
   }
 
-  finish(): { readonly tail: string; readonly text: string } {
+  /** `body` is the model's text as presented; `suffix` the closing the stream adds (partial-coverage note, sources). */
+  finish(): { readonly tail: string; readonly text: string; readonly body: string; readonly suffix: string } {
     const scan = this.scan(true);
     if (!this.raw.trim()) invalid();
     const single = scan.sources.size === 1;
@@ -72,7 +73,7 @@ export class GroundedCitationStreamRenderer {
       ? `\n\n資料來源：${[...scan.sources.values()].map((label, index) => single ? label : `〔${index + 1}〕${label}`).join('；')}` : '';
     const text = body + disclosure + sourceLine;
     if (Buffer.byteLength(text, 'utf8') > MAX_OUTPUT_BYTES) invalid();
-    return { tail: text.slice(this.emitted.length), text };
+    return { tail: text.slice(this.emitted.length), text, body, suffix: disclosure + sourceLine };
   }
 
   private register(id: string, evidenceRefId: string, label: string, allowedIds: Set<string>, allowedRefs: Set<string>): void {

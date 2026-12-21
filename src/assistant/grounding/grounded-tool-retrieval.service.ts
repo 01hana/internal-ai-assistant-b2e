@@ -82,6 +82,7 @@ export class GroundedToolRetrievalService {
       projectionStatus: 'succeeded', evidenceAttached: true, projectedFacts: runtime.projectedResult.facts,
       declaredFieldPaths: runtime.projectedResult.fieldPaths,
       ...(runtime.projectedResult.fieldMetadata ? { fieldMetadata: runtime.projectedResult.fieldMetadata } : {}),
+      ...plannedPeriods(input.executionPlan.candidateTools),
       observedAt: attached.observedAt ?? new Date().toISOString()
     });
     return deepFreeze({
@@ -92,6 +93,13 @@ export class GroundedToolRetrievalService {
       ...lifecycle
     });
   }
+}
+
+/** Feature 019 D2: the periods the planner kept on the one candidate (checked again by the normalizer). */
+function plannedPeriods(candidateTools: unknown): { periods?: unknown } {
+  const candidate = Array.isArray(candidateTools) ? candidateTools[0] : undefined;
+  return candidate && typeof candidate === 'object' && Array.isArray((candidate as { periods?: unknown }).periods)
+    ? { periods: (candidate as { periods: unknown }).periods } : {};
 }
 
 function hasExactlyOneCurrentCandidate(value: unknown): boolean {

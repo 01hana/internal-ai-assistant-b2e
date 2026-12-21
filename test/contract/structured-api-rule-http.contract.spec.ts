@@ -125,8 +125,9 @@ describe('structured API evidence through rule-based HTTP path', () => {
     const response = await send('req-structured-rule-success');
     const events = parseSseResponse(response.text);
     expect(response.status).toBe(200);
+    // Feature 019: the model's opening, then the server's data block, each as its own delta.
     expect(events.map((item) => item.event)).toEqual(['tool_call_started', 'tool_call_completed',
-      'evidence_attached', 'answer_delta', 'final']);
+      'evidence_attached', 'answer_delta', 'answer_delta', 'final']);
     expect(adapter.calls).toEqual(['req-structured-rule-success']);
     const evidence = state.evidenceRefs.find((item) => item.requestId === 'req-structured-rule-success');
     expect(evidence).toEqual(expect.objectContaining({ sourceType: 'structured_record',

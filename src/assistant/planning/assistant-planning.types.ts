@@ -1,4 +1,5 @@
 import { Prisma } from '../../generated/prisma/client';
+import type { QueryPeriodV1 } from '../../capabilities/capability-pack.types';
 import { ExecutionDecision, RiskLevel } from '../../generated/prisma/enums';
 import { CustomerScope } from '../../identity/customer-scope.types';
 import type { RequestIdentityContext } from '../../identity/identity-context.types';
@@ -41,6 +42,8 @@ export interface PlannedOperationCandidate {
   bindingId?: string;
   arguments: Record<string, unknown>;
   reason: string;
+  /** Feature 019 D2: the calendar periods of the query with their dates, for the answer to state. */
+  periods?: QueryPeriodV1[];
 }
 
 export interface PersistedExecutionPlan {

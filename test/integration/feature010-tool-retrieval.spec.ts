@@ -34,7 +34,8 @@ describe('Feature 010 Tool-only grounded retrieval (T055)', () => {
     const before = { tools: state.toolCalls.length, retrievals: state.retrievalRuns.length };
     const response = await send('req-f010-tool-lane', '查詢庫存可用量 料號 SKU-DEMO-RED');
     expect(parseSseResponse(response.text).map((event) => event.event)).toEqual([
-      'tool_call_started', 'tool_call_completed', 'evidence_attached', 'answer_delta', 'final'
+      // Feature 019: the model's opening, then the server's data block, each as its own delta.
+      'tool_call_started', 'tool_call_completed', 'evidence_attached', 'answer_delta', 'answer_delta', 'final'
     ]);
     expect(state.toolCalls).toHaveLength(before.tools + 1);
     expect(state.retrievalRuns).toHaveLength(before.retrievals);

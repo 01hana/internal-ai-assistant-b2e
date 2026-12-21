@@ -42,6 +42,8 @@ describe('message history evidence link integration', () => {
       'tool_call_started',
       'tool_call_completed',
       'evidence_attached',
+      // Feature 019: the model's opening, then the server's data block, each as its own delta.
+      'answer_delta',
       'answer_delta',
       'final'
     ]);

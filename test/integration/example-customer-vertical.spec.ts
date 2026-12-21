@@ -241,7 +241,8 @@ describe('company-x customer repo example vertical slice', () => {
       expect(response.status).toBe(200);
       const events = parseSseResponse(response.text);
       expect(events.map(({ event }) => event)).toEqual([
-        'tool_call_started', 'tool_call_completed', 'evidence_attached', 'answer_delta', 'final'
+        // Feature 019: the model's opening, then the server's data block, each as its own delta.
+        'tool_call_started', 'tool_call_completed', 'evidence_attached', 'answer_delta', 'answer_delta', 'final'
       ]);
       // The example's credential strategy sends the bound user's token as X-Api-Key, never as Authorization.
       expect(upstreamRequests).toEqual([{
@@ -260,7 +261,8 @@ describe('company-x customer repo example vertical slice', () => {
       expect(south.status).toBe(200);
       const southEvents = parseSseResponse(south.text);
       expect(southEvents.map(({ event }) => event)).toEqual([
-        'tool_call_started', 'tool_call_completed', 'evidence_attached', 'answer_delta', 'final'
+        // Feature 019: the model's opening, then the server's data block, each as its own delta.
+        'tool_call_started', 'tool_call_completed', 'evidence_attached', 'answer_delta', 'answer_delta', 'final'
       ]);
       expect(upstreamRequests.at(-1)).toEqual({
         method: 'GET', url: '/company-x-api/inventory/low-stock?warehouse=south', apiKey: nativeAccessToken, authorization: undefined
@@ -279,7 +281,8 @@ describe('company-x customer repo example vertical slice', () => {
       expect(list.status).toBe(200);
       const listEvents = parseSseResponse(list.text);
       expect(listEvents.map(({ event }) => event)).toEqual([
-        'tool_call_started', 'tool_call_completed', 'evidence_attached', 'answer_delta', 'final'
+        // Feature 019: the model's opening, then the server's data block, each as its own delta.
+        'tool_call_started', 'tool_call_completed', 'evidence_attached', 'answer_delta', 'answer_delta', 'final'
       ]);
       expect(upstreamRequests.at(-1)).toEqual({ method: 'GET', apiKey: nativeAccessToken, authorization: undefined,
         url: `/company-x-api/inventory/reorders?arrival_from=${nextWeek.start}&arrival_to=${nextWeek.end}` });

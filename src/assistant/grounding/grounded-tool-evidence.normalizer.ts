@@ -1,10 +1,11 @@
 import { MAX_FIELD_LABEL_LENGTH, MAX_VALUE_LABEL_LENGTH, MAX_VALUE_LABELS, TOOL_FIELD_FORMATS, type ToolFieldMetadata } from '../../tools/tool-field-display';
 import { Injectable } from '@nestjs/common';
 import type { GroundedCitation, GroundedToolEvidence } from './grounded-context-bundle.types';
+import type { QueryPeriodV1 } from '../../capabilities/capability-pack.types';
 
 const ALLOWED_KEYS = new Set([
   'needId', 'evidenceRefId', 'toolCallId', 'canonicalToolKey', 'status', 'executionStatus',
-  'projectionStatus', 'evidenceAttached', 'projectedFacts', 'declaredFieldPaths', 'fieldMetadata', 'observedAt'
+  'projectionStatus', 'evidenceAttached', 'projectedFacts', 'declaredFieldPaths', 'fieldMetadata', 'periods', 'observedAt'
 ]);
 
 export class GroundedToolEvidenceNormalizationError extends Error {
@@ -26,6 +27,7 @@ export interface GroundedToolEvidenceNormalizationInput {
   readonly projectedFacts: Readonly<Record<string, unknown>>;
   readonly declaredFieldPaths: readonly string[];
   readonly fieldMetadata?: Readonly<Record<string, ToolFieldMetadata>>;
+  readonly periods?: readonly QueryPeriodV1[];
   readonly observedAt: string;
 }
 
@@ -60,10 +62,11 @@ export class GroundedToolEvidenceNormalizer {
     }
     const projectedFacts = cloneSafeFacts(input.projectedFacts);
     const fieldMetadata = validateFieldMetadata(input.fieldMetadata, declared);
+    const periods = validatePeriods(input.periods);
     return deepFreeze({
       kind: 'TOOL', needId, evidenceRefId, toolCallId, canonicalToolKey,
       projectedFacts, fieldPaths: Object.freeze(declared),
-      ...(fieldMetadata ? { fieldMetadata } : {}), observedAt
+      ...(fieldMetadata ? { fieldMetadata } : {}), ...(periods ? { periods } : {}), observedAt
     });
   }
 
@@ -75,10 +78,25 @@ export class GroundedToolEvidenceNormalizer {
   }
 }
 
-const METADATA_KEYS: readonly string[] = ['description', 'unit', 'period', 'labels', 'format', 'valueLabels', 'itemLabels', 'itemFields', 'itemOrder'];
+const METADATA_KEYS: readonly string[] = ['description', 'unit', 'period', 'labels', 'format', 'valueLabels', 'itemLabels', 'itemFields', 'itemOrder', 'listFields'];
 
 function safeMetadataText(value: unknown, maximum: number): boolean {
   return typeof value === 'string' && value.length > 0 && value.length <= maximum && ![...value].some((character) => character.charCodeAt(0) < 32);
+}
+
+const PERIOD_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Feature 019 D2: periods as the planner kept them; any other shape is rejected, never repaired. */
+function validatePeriods(value: unknown): readonly QueryPeriodV1[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.length === 0 || value.length > 4 || value.some((period) => !isPlainObject(period) ||
+    Object.keys(period).some((key) => !['term', 'label', 'start', 'end', 'toDate'].includes(key)) ||
+    !safeMetadataText(period.term, MAX_FIELD_LABEL_LENGTH) || !safeMetadataText(period.label, MAX_FIELD_LABEL_LENGTH) ||
+    typeof period.start !== 'string' || !PERIOD_DATE.test(period.start) || typeof period.end !== 'string' ||
+    !PERIOD_DATE.test(period.end) || period.start > period.end || (period.toDate !== undefined && period.toDate !== true))) {
+    throw rejected('TOOL_METADATA_INVALID');
+  }
+  return deepFreeze(value.map((period) => ({ ...period }))) as readonly QueryPeriodV1[];
 }
 
 function validateFieldMetadata(value: unknown, paths: readonly string[]): GroundedToolEvidence['fieldMetadata'] {
@@ -120,8 +138,12 @@ function validateFieldMetadata(value: unknown, paths: readonly string[]): Ground
     const itemOrder = item.itemOrder;
     if (itemOrder !== undefined && (!Array.isArray(itemOrder) || itemOrder.length > 64 ||
       itemOrder.some((name) => typeof name !== 'string' || !/^[A-Za-z][A-Za-z0-9_]{0,127}$/.test(name)))) throw rejected('TOOL_METADATA_INVALID');
+    const listFields = item.listFields;
+    if (listFields !== undefined && (!Array.isArray(listFields) || listFields.length === 0 || listFields.length > 64 ||
+      listFields.some((name) => typeof name !== 'string' || !/^[A-Za-z][A-Za-z0-9_]{0,127}$/.test(name)))) throw rejected('TOOL_METADATA_INVALID');
     result[path] = { ...safe, ...(labels ? { labels: [...labels] as string[] } : {}),
       ...(itemOrder ? { itemOrder: [...itemOrder] as string[] } : {}),
+      ...(listFields ? { listFields: [...listFields] as string[] } : {}),
       ...(itemLabels ? { itemLabels: { ...itemLabels } as Record<string, string> } : {}),
       ...(itemFields ? { itemFields: deepFreeze(JSON.parse(JSON.stringify(itemFields))) as ToolFieldMetadata['itemFields'] } : {}),
       ...(format ? { format: format as ToolFieldMetadata['format'] } : {}),

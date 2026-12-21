@@ -19,6 +19,27 @@ export const DATE_RANGE_PERIODS = Object.freeze(['today', 'yesterday', 'tomorrow
   'this_month', 'last_month', 'next_month'] as const);
 export type DateRangePeriod = (typeof DATE_RANGE_PERIODS)[number];
 
+/** Feature 019 D2: calendar periods in words, as answers state them. */
+export const DATE_RANGE_PERIOD_LABELS: Readonly<Record<DateRangePeriod, string>> = Object.freeze({
+  today: '今天', yesterday: '昨天', tomorrow: '明天', this_week: '本週', last_week: '上週', next_week: '下週',
+  this_month: '本月', last_month: '上個月', next_month: '下個月'
+});
+const CURRENT_PERIODS: readonly string[] = ['today', 'this_week', 'this_month'];
+
+/**
+ * Feature 019 D2: the period a query covered for one canonical value, with the dates an answer states. A `to_date`
+ * current period ends today; any other period keeps its last day.
+ */
+export function queryPeriod(term: string, period: string, toDate: boolean, now: Date):
+  Readonly<{ term: string; label: string; start: string; end: string; toDate?: true }> | undefined {
+  const bounds = dateRangeBounds(period, now);
+  if (!bounds) return undefined;
+  const runsToToday = toDate && CURRENT_PERIODS.includes(period);
+  const today = dateRangeBounds('today', now)!.start;
+  return Object.freeze({ term, label: DATE_RANGE_PERIOD_LABELS[period as DateRangePeriod], start: bounds.start,
+    end: runsToToday ? today : bounds.end, ...(runsToToday && period !== 'today' ? { toDate: true as const } : {}) });
+}
+
 const TAIPEI_OFFSET_MS = 8 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 

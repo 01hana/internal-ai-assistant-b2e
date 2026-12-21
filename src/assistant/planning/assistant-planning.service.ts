@@ -6,6 +6,7 @@ import { createRuntimeDecisionMetadata } from '../../observability/observability
 import { PrismaService } from '../../prisma/prisma.service';
 import { QueryUnderstandingService } from '../../query-understanding/query-understanding.service';
 import { QueryUnderstandingOutput } from '../../query-understanding/query-understanding.types';
+import type { QueryPeriodV1 } from '../../capabilities/capability-pack.types';
 import {
   AssistantPlanningInput,
   AssistantPlanningResult,
@@ -281,15 +282,34 @@ function normalizePlannedCandidates(value: unknown): PlannedOperationCandidate[]
     if (version && JSON.stringify(normalizedArguments) !== JSON.stringify(candidate.arguments)) {
       throw new Error('TOOL_CONTRACT_MISMATCH');
     }
+    const periods = normalizePlannedPeriods(candidate.periods);
     return [
       {
         key,
         ...(version ? { version } : {}),
         arguments: normalizedArguments,
-        reason
+        reason,
+        ...(periods ? { periods } : {})
       }
     ];
   });
+}
+
+const PLANNED_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Feature 019 D2: the periods the server computed at resolution; anything malformed is dropped, never repaired. */
+function normalizePlannedPeriods(value: unknown): QueryPeriodV1[] | undefined {
+  if (!Array.isArray(value) || value.length === 0 || value.length > 4) return undefined;
+  const periods = value.flatMap((period): QueryPeriodV1[] => {
+    if (!isRecord(period) || Object.keys(period).some((key) => !['term', 'label', 'start', 'end', 'toDate'].includes(key))) return [];
+    const term = boundedText(period.term);
+    const label = boundedText(period.label);
+    if (!term || !label || typeof period.start !== 'string' || !PLANNED_DATE.test(period.start) ||
+      typeof period.end !== 'string' || !PLANNED_DATE.test(period.end) || period.start > period.end ||
+      (period.toDate !== undefined && period.toDate !== true)) return [];
+    return [{ term, label, start: period.start, end: period.end, ...(period.toDate === true ? { toDate: true as const } : {}) }];
+  });
+  return periods.length === value.length ? periods : undefined;
 }
 
 function normalizePlannedArguments(value: unknown): Record<string, unknown> {

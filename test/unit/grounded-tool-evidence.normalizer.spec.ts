@@ -38,6 +38,26 @@ describe('Feature 010 grounded Tool evidence normalization RED (T007)', () => {
   });
 });
 
+// Feature 019 D1: the list fields a Tool definition declares reach the answer renderer; malformed ones are rejected.
+describe('grounded Tool evidence display metadata', () => {
+  const list = { ...validInput(), projectedFacts: { items: [{ sku: 'SKU-001', quantity: 17 }] }, declaredFieldPaths: ['items'] };
+  it('keeps list fields', () => {
+    const result = normalizer().normalize({ ...list, fieldMetadata: { items: { itemOrder: ['sku', 'quantity'], listFields: ['quantity'] } } });
+    expect(result.fieldMetadata).toEqual({ items: { itemOrder: ['sku', 'quantity'], listFields: ['quantity'] } });
+  });
+  it.each([[[]], [['bad field']], ['quantity']])('rejects list fields %j', (listFields) => {
+    expect(() => normalizer().normalize({ ...list, fieldMetadata: { items: { listFields } } })).toThrow();
+  });
+  // Feature 019 D2: the periods the planner kept, checked again; malformed ones are rejected.
+  it('keeps the query periods and rejects malformed ones', () => {
+    const periods = [{ term: '到期日', label: '本週', start: '2026-12-14', end: '2026-12-20' }];
+    expect(normalizer().normalize({ ...list, periods }).periods).toEqual(periods);
+    for (const bad of [[{ ...periods[0], start: '2026/12/14' }], [{ ...periods[0], end: '2026-12-01' }], [{ ...periods[0], extra: 1 }], []]) {
+      expect(() => normalizer().normalize({ ...list, periods: bad })).toThrow();
+    }
+  });
+});
+
 function normalizer(): Normalizer {
   const Target = loadFeature010Export<NormalizerConstructor>({
     taskId: 'T007', fromTestDirectory: __dirname,

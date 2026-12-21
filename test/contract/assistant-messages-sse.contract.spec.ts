@@ -126,7 +126,8 @@ describe('assistant message SSE contract', () => {
     expect(state.toolCalls.at(-1)?.toolName).toBe('mock.orders.status.lookup');
     expect(state.toolCalls.at(-1)?.requestId).toBe('req-us1-sse-success');
 
-    expect(events.map((event) => event.event)).toEqual(['tool_call_started', 'tool_call_completed', 'evidence_attached', 'answer_delta', 'final']);
+    // Feature 019: the model's opening, then the server's data block, each as its own delta.
+    expect(events.map((event) => event.event)).toEqual(['tool_call_started', 'tool_call_completed', 'evidence_attached', 'answer_delta', 'answer_delta', 'final']);
     expect(events.map((event) => event.event)).not.toContain('error');
     expect(events).toEqual(
       expect.arrayContaining([
@@ -231,8 +232,9 @@ describe('assistant message SSE contract', () => {
     let providerCompleted = false;
     const llm = app.get(LlmExecutionService, { strict: false });
     jest.spyOn(llm, 'streamAnswer').mockImplementation(async function* () {
-      yield { type: 'text_delta', text: '甲' };
-      yield { type: 'text_delta', text: '乙' };
+      // Feature 019: an opening streams clause by clause, so each delta ends a clause.
+      yield { type: 'text_delta', text: '甲，' };
+      yield { type: 'text_delta', text: '乙，' };
       await completion;
       providerCompleted = true;
       yield { type: 'text_delta', text: '丙' };
@@ -283,7 +285,7 @@ describe('assistant message SSE contract', () => {
   it('emits a safe error and no final after a provider fails following a provisional delta', async () => {
     const llm = app.get(LlmExecutionService, { strict: false });
     jest.spyOn(llm, 'streamAnswer').mockImplementation(async function* () {
-      yield { type: 'text_delta', text: 'provisional-only' };
+      yield { type: 'text_delta', text: 'provisional-only，' };
       throw new Error('raw provider detail must stay private');
     });
     const response = await request(app.getHttpServer())
@@ -309,7 +311,7 @@ describe('assistant message SSE contract', () => {
       key: 'controlled-provider', getMetadata: () => ({ provider: 'controlled-provider', model: 'test-model', fallbackUsed: false }),
       generateAnswer: jest.fn(), classifyIntent: jest.fn(), summarize: jest.fn(),
       async *streamAnswer(_input: unknown, options: { signal: AbortSignal }) {
-        yield { type: 'text_delta' as const, text: 'provisional-only' };
+        yield { type: 'text_delta' as const, text: 'provisional-only，' };
         await new Promise<void>((resolve) => options.signal.addEventListener('abort', () => { signalAbort(); resolve(); }, { once: true }));
         throw new Error('LLM_STREAM_ABORTED');
       }
@@ -370,7 +372,7 @@ describe('assistant message SSE contract', () => {
       key: 'controlled-provider', getMetadata: () => ({ provider: 'controlled-provider', model: 'test-model', fallbackUsed: false }),
       generateAnswer: jest.fn(), classifyIntent: jest.fn(), summarize: jest.fn(),
       async *streamAnswer() {
-        yield { type: 'text_delta' as const, text: 'provisional-only' };
+        yield { type: 'text_delta' as const, text: 'provisional-only，' };
         yield { type: 'text_delta' as const, text: '' };
       }
     } as LlmProvider;

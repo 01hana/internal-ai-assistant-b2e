@@ -32,6 +32,7 @@ Tool 的輸出已包含與上一期的比較時，在 `timeRange` 參數的期�
 | `x-label` | 欄位中文名稱（1–48 字）；沒有時用 `description` | `"x-label": "準時出貨率"` |
 | `x-value-labels` | enum 值的中文；鍵必須是該欄位 enum 的值 | `"x-value-labels": { "up": "上升", "down": "下降" }` |
 | `x-format` | `datetime`、`date`（轉為台北時間）、`ratio`（0.8 顯示為 80%） | `"x-format": "datetime"` |
+| `x-list-fields` | 寫在清單（項目為物件的 array）上：回答中每筆一行只顯示這些欄位，依此順序；未設定時顯示全部欄位。查到只有 1 筆時仍顯示全部欄位 | `"x-list-fields": ["orderNo", "status", "arrivalDate"]` |
 
 建議：
 

@@ -1,4 +1,5 @@
 import type { ToolFieldMetadata } from '../../tools/tool-field-display';
+import type { QueryPeriodV1 } from '../../capabilities/capability-pack.types';
 import type {
   ConversationSemanticFrame,
   SafeCompletedConversationExchange as SafeConversationTurn
@@ -33,6 +34,8 @@ export interface GroundedToolEvidence {
   readonly projectedFacts: Readonly<Record<string, unknown>>;
   readonly fieldPaths: readonly string[];
   readonly fieldMetadata?: Readonly<Record<string, ToolFieldMetadata>>;
+  /** Feature 019 D2: the calendar periods the query covered, computed by the server when the Tool was resolved. */
+  readonly periods?: readonly QueryPeriodV1[];
   readonly observedAt: string;
 }
 

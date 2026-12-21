@@ -24,6 +24,11 @@ export interface ToolFieldMetadata {
    * keys do not keep their order once a Tool definition is stored (Postgres jsonb sorts them); arrays do.
    */
   readonly itemOrder?: readonly string[];
+  /**
+   * For a list of objects: the item fields one line of the list shows, in this order, from `x-list-fields` (Feature 019
+   * D1). Absent: every field. A list holding one record still shows every field.
+   */
+  readonly listFields?: readonly string[];
 }
 
 export interface ToolItemFieldDisplay {
@@ -34,6 +39,7 @@ export interface ToolItemFieldDisplay {
 export const MAX_FIELD_LABEL_LENGTH = 48;
 export const MAX_VALUE_LABEL_LENGTH = 32;
 export const MAX_VALUE_LABELS = 32;
+export const MAX_LIST_FIELDS = 64;
 const LABEL_SEPARATOR = '／';
 
 export class ToolFieldDisplayError extends Error {
@@ -67,6 +73,16 @@ export function toolFieldDisplayProblems(schema: unknown, pointer = ''): ToolFie
         `x-value-labels 只能用於有 enum 的欄位，每個鍵必須是 enum 的值，中文名稱 1–${MAX_VALUE_LABEL_LENGTH} 字`));
     }
   }
+  const listFields = schema['x-list-fields'];
+  if (listFields !== undefined) {
+    const itemProperties = isRecord(schema.items) && isRecord(schema.items.properties) ? schema.items.properties : undefined;
+    if (!itemProperties || !Array.isArray(listFields) || listFields.length === 0 || listFields.length > MAX_LIST_FIELDS ||
+      new Set(listFields).size !== listFields.length ||
+      listFields.some((name) => typeof name !== 'string' || !Object.prototype.hasOwnProperty.call(itemProperties, name))) {
+      problems.push(new ToolFieldDisplayError(`${pointer}/x-list-fields`,
+        `x-list-fields 只能用於清單（項目為物件），必須是 1–${MAX_LIST_FIELDS} 個不重複、且存在於項目欄位中的名稱`));
+    }
+  }
   if (isRecord(schema.properties)) {
     for (const [name, child] of Object.entries(schema.properties)) {
       problems.push(...toolFieldDisplayProblems(child, `${pointer}/properties/${name}`));
@@ -78,7 +94,7 @@ export function toolFieldDisplayProblems(schema: unknown, pointer = ''): ToolFie
 
 /** Display metadata of one leaf field path; undefined parts are left out. Throws on invalid display keywords. */
 export function toolFieldDisplay(schema: unknown, fieldPath: string):
-  Pick<ToolFieldMetadata, 'labels' | 'format' | 'valueLabels' | 'itemLabels' | 'itemFields' | 'itemOrder'> {
+  Pick<ToolFieldMetadata, 'labels' | 'format' | 'valueLabels' | 'itemLabels' | 'itemFields' | 'itemOrder' | 'listFields'> {
   const labels: string[] = [];
   let current = schema;
   for (const segment of fieldPath.split('.')) {
@@ -107,6 +123,7 @@ export function toolFieldDisplay(schema: unknown, fieldPath: string):
     ...(Object.keys(itemLabels).length > 0 ? { itemLabels: Object.freeze(itemLabels) } : {}),
     ...(Object.keys(itemFields).length > 0 ? { itemFields: Object.freeze(itemFields) } : {}),
     ...(itemProperties && Object.keys(itemProperties).length > 1 ? { itemOrder: Object.freeze(itemOrder(leaf.items as Record<string, unknown>)) } : {}),
+    ...(Array.isArray(leaf['x-list-fields']) ? { listFields: Object.freeze([...leaf['x-list-fields'] as string[]]) } : {}),
     ...(labels.some(Boolean) ? { labels: Object.freeze(labels) } : {}),
     ...(leaf['x-format'] !== undefined ? { format: leaf['x-format'] as ToolFieldFormat } : {}),
     ...(isRecord(leaf['x-value-labels']) ? { valueLabels: Object.freeze({ ...leaf['x-value-labels'] as Record<string, string> }) } : {})

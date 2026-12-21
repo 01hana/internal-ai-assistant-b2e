@@ -1,10 +1,11 @@
-import { dateRangeBounds, formatDateBound, validateCapabilityCanonicalValue } from './capability-parameter-values';
+import { dateRangeBounds, formatDateBound, queryPeriod, validateCapabilityCanonicalValue } from './capability-parameter-values';
 import type {
   CanonicalParameterValueV1,
   CapabilityBindingV1,
   CapabilityDefinitionV1,
   CapabilityParameterDefinitionV1,
   CapabilityResolutionResultV1,
+  QueryPeriodV1,
   ScopedCapabilityCatalogV1
 } from './capability-pack.types';
 import type { NamedOperationValidationResult, RegisteredToolDefinition, ToolRegistryResolveResult } from '../tools/tool-registry.types';
@@ -88,8 +89,22 @@ export async function resolveCapabilityBinding(
   return Object.freeze({
     version: '1', outcome: 'RESOLVED', capability: reference, parameters: Object.freeze({ ...parameters }),
     bindingRef: Object.freeze({ bindingId: binding.bindingId, bindingVersion: binding.bindingVersion }),
-    toolCandidate: Object.freeze({ key: resolved.tool.key, version: resolved.tool.version, arguments: validation.operation.arguments, reason: 'customer_capability_binding' })
+    toolCandidate: Object.freeze({ key: resolved.tool.key, version: resolved.tool.version, arguments: validation.operation.arguments,
+      reason: 'customer_capability_binding' as const, ...periodsOf(capability, parameters, now) })
   });
+}
+
+/** Feature 019 D2: the calendar periods the query covers, for the answer to state with their dates. */
+function periodsOf(capability: CapabilityDefinitionV1, parameters: Readonly<Record<string, CanonicalParameterValueV1>>, now: Date):
+  { periods?: readonly QueryPeriodV1[] } {
+  const periods = capability.parameters.flatMap((definition) => {
+    if (definition.type !== 'enum' || (!definition.dateRange && !definition.periodDates) ||
+      !Object.prototype.hasOwnProperty.call(parameters, definition.parameterName)) return [];
+    const period = queryPeriod(definition.semanticTerms[0], String(parameters[definition.parameterName]),
+      !definition.dateRange && definition.periodDates === 'to_date', now);
+    return period ? [period] : [];
+  });
+  return periods.length > 0 ? { periods: Object.freeze(periods) } : {};
 }
 
 /** Feature 018 D10: the capability names conditions of which none has a value. */

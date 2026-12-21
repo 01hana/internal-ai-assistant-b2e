@@ -129,7 +129,8 @@ describe('non-functional safety boundaries', () => {
 
   it('returns a safe no-answer when the connector fails without attaching structured evidence', async () => {
     const connector = app.get(MockConnectorAdapter);
-    jest.spyOn(connector, 'execute').mockResolvedValueOnce({
+    // The runtime retries a transient connector failure once, so the connector keeps failing for this request.
+    jest.spyOn(connector, 'execute').mockResolvedValue({
       toolKey: 'mock.orders.status.lookup',
       status: 'failed',
       error: {

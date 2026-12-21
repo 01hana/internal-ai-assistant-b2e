@@ -1,6 +1,6 @@
 import { parseCustomerCapabilityPackV1 } from '../../src/capabilities/capability-pack.parser';
 import { resolveCapabilityBinding, validateCapabilityCatalogBindings } from '../../src/capabilities/capability-binding.rules';
-import { dateRangeBounds } from '../../src/capabilities/capability-parameter-values';
+import { dateRangeBounds, queryPeriod } from '../../src/capabilities/capability-parameter-values';
 import type { CapabilityBindingV1, CapabilityDefinitionV1, ScopedCapabilityCatalogV1 } from '../../src/capabilities/capability-pack.types';
 import type { RegisteredToolDefinition } from '../../src/tools/tool-registry.types';
 import { RiskLevel, ToolOperation } from '../../src/generated/prisma/enums';
@@ -92,7 +92,9 @@ describe('Capability Pack date range and requireOneOf fields', () => {
     ['an undeclared condition', packInput({ requireOneOf: ['dueDate', 'missing'] })],
     ['a required condition', packInput({ parameters: [dueDate({ required: true }), recordNo()] })],
     ['a bound other than start or end', packInput({}, [{ version: '1', targetArgument: 'dueFrom', source: 'DATE_RANGE', parameterName: 'dueDate', bound: 'middle' }])],
-    ['an unknown date format', packInput({}, [{ version: '1', targetArgument: 'dueFrom', source: 'DATE_RANGE', parameterName: 'dueDate', bound: 'start', format: 'epoch' }])]
+    ['an unknown date format', packInput({}, [{ version: '1', targetArgument: 'dueFrom', source: 'DATE_RANGE', parameterName: 'dueDate', bound: 'start', format: 'epoch' }])],
+    ['period dates on a date range', packInput({ parameters: [dueDate({ periodDates: 'full' }), recordNo()] })],
+    ['period dates of an unknown kind', packInput({ parameters: [dueDate({ dateRange: undefined, periodDates: 'week' }), recordNo()] })]
   ])('rejects %s', (_name, input) => {
     expect(() => parseCustomerCapabilityPackV1(input)).toThrow('CAPABILITY_PACK_INVALID');
   });
@@ -122,8 +124,34 @@ function tools(selected: RegisteredToolDefinition = tool) {
   };
 }
 
+describe('query periods (Feature 019 D2)', () => {
+  const now = taipei('2026-12-09T10:00:00');
+  it('ends a current period at today when the data runs to date, and keeps whole past periods', () => {
+    expect(queryPeriod('期間', 'this_month', true, now)).toEqual({ term: '期間', label: '本月', start: '2026-12-01', end: '2026-12-09', toDate: true });
+    expect(queryPeriod('期間', 'this_month', false, now)).toEqual({ term: '期間', label: '本月', start: '2026-12-01', end: '2026-12-31' });
+    expect(queryPeriod('期間', 'last_week', true, now)).toEqual({ term: '期間', label: '上週', start: '2026-11-30', end: '2026-12-06' });
+    expect(queryPeriod('期間', 'today', true, now)).toEqual({ term: '期間', label: '今天', start: '2026-12-09', end: '2026-12-09' });
+    expect(queryPeriod('期間', 'recent_days', true, now)).toBeUndefined();
+  });
+
+  it('accepts period dates on a calendar period parameter that is not a date range', () => {
+    const { dateRange: _dateRange, ...period } = dueDate();
+    const parsed = parseCustomerCapabilityPackV1(packInput({ parameters: [{ ...period, periodDates: 'to_date' }, recordNo()] }));
+    expect(parsed.capabilities[0].parameters[0]).toMatchObject({ periodDates: 'to_date' });
+    expect(parsed.capabilities[0].parameters[0]).not.toHaveProperty('dateRange');
+  });
+});
+
 describe('date range bindings', () => {
   const now = taipei('2026-12-09T10:00:00');
+
+  // Feature 019 D2: the query's period with its dates goes with the Tool candidate, for the answer to state.
+  it('states the dates of a date range period it queried', async () => {
+    await expect(resolveCapabilityBinding(scoped(), 'records.list', { dueDate: 'this_week' }, tools() as never, now)).resolves.toMatchObject({
+      toolCandidate: { periods: [{ term: expect.any(String), label: '本週', start: '2026-12-07', end: '2026-12-13' }] } });
+    const byNumber = await resolveCapabilityBinding(scoped(), 'records.list', { recordNo: 'R-1' }, tools() as never, now);
+    expect(byNumber.outcome === 'RESOLVED' && byNumber.toolCandidate.periods).toBeFalsy();
+  });
 
   it('fills the start and end arguments with the dates of the chosen period', async () => {
     const result = await resolveCapabilityBinding(scoped(), 'records.list', { dueDate: 'next_week' }, tools() as never, now);

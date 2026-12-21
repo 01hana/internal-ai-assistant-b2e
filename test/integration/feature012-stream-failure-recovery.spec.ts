@@ -191,7 +191,8 @@ describe('Feature 012 streaming failure recovery', () => {
       key: 'controlled-provider', getMetadata: () => metadata,
       generateAnswer: jest.fn(), classifyIntent: jest.fn(), summarize: jest.fn(),
       async *streamAnswer(_input: unknown, options: { signal: AbortSignal }) {
-        yield { type: 'text_delta' as const, text: 'provisional-only' };
+        // Feature 019: an opening streams clause by clause, so the delta ends a clause.
+        yield { type: 'text_delta' as const, text: 'provisional-only，' };
         await new Promise<void>((resolve) => options.signal.addEventListener('abort', () => { notifyAbort(); resolve(); }, { once: true }));
         throw new Error('LLM_STREAM_ABORTED');
       }
@@ -368,7 +369,8 @@ describe('Feature 012 streaming failure recovery', () => {
       const final = state.messages.find((item) => item.requestId === requestId && item.role === 'assistant');
       expect(decision?.status).toBe('answered');
       expect(grounding?.covered).toBe(true);
-      expect(final?.content).toBe('核准證據顯示訂單狀態。');
+      // Feature 019: the server's data block follows the model's opening.
+      expect(final?.content).toBe('核准證據顯示訂單狀態。\n\nstatus：picking');
       expect(observed).not.toContain('event: final');
       client.destroy();
       releaseTerminal();

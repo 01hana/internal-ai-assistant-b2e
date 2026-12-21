@@ -1,4 +1,4 @@
-import { GenerationContextProjectorService } from '../../src/assistant/generation/generation-context-projector.service';
+import { formatPeriod, GenerationContextProjectorService } from '../../src/assistant/generation/generation-context-projector.service';
 import type { GroundedContextBundleV1 } from '../../src/assistant/grounding/grounded-context-bundle.types';
 import { ConversationSourceGuard } from '../../src/assistant/conversation/conversation-source-guard';
 
@@ -137,5 +137,15 @@ describe('Feature 012 bounded generation context', () => {
       citations: [{ citationId: 'citation-document', evidenceRefId: 'document-1', needId: 'need-1', sourceKind: 'DOCUMENT', safeLabel: 'Doc' }]
     });
     expect(() => projector.project({ scope, context: context([]) as never, bundle: badDocument })).toThrow();
+  });
+});
+
+// Feature 019 D2: a period line states the dates the query covered.
+describe('formatPeriod', () => {
+  it('states the period, its dates and whether it runs to today', () => {
+    expect(formatPeriod({ term: '到期日', label: '本週', start: '2026-12-14', end: '2026-12-20' })).toBe('到期日：本週（2026-12-14～2026-12-20）');
+    expect(formatPeriod({ term: '統計期間', label: '本月', start: '2026-12-01', end: '2026-12-18', toDate: true }))
+      .toBe('統計期間：本月（2026-12-01～2026-12-18，到今天為止）');
+    expect(formatPeriod({ term: '出貨日', label: '今天', start: '2026-12-18', end: '2026-12-18' })).toBe('出貨日：今天（2026-12-18）');
   });
 });

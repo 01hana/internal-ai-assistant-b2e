@@ -37,7 +37,7 @@ const FOLLOW_UP_EVIDENCE_KEYS = keys('version', 'targetTerms');
 const PROFILE_KEYS = keys('version', 'locale', 'aliases', 'examples', 'resourceTerms', 'intentTerms', 'metricTerms', 'requiredSignalGroups');
 const ENUM_PARAMETER_KEYS = keys('version', 'parameterName', 'type', 'required', 'semanticTerms', 'values');
 const BOUNDED_STRING_PARAMETER_KEYS = keys('version', 'parameterName', 'type', 'required', 'semanticTerms', 'maxLength', 'tokenSyntax', 'prefixes');
-const ENUM_PARAMETER_OPTIONAL_KEYS = keys('dateRange');
+const ENUM_PARAMETER_OPTIONAL_KEYS = keys('dateRange', 'periodDates');
 const ENUM_VALUE_KEYS = keys('value', 'aliases');
 const ENUM_VALUE_OPTIONAL_KEYS = keys('comparesWith');
 const BINDING_KEYS = keys('version', 'bindingId', 'bindingVersion', 'active', 'capabilityKey', 'semanticConstraints', 'target', 'mappings');
@@ -152,7 +152,8 @@ function parseParameter(input: unknown): CapabilityParameterDefinitionV1 {
 
 function parseEnumParameter(input: Record<string, unknown>): EnumCapabilityParameterV1 {
   if (!hasKeys(input, ENUM_PARAMETER_KEYS, ENUM_PARAMETER_OPTIONAL_KEYS) || input.version !== '1' || input.type !== 'enum' ||
-    typeof input.required !== 'boolean' || (input.dateRange !== undefined && input.dateRange !== true)) invalid();
+    typeof input.required !== 'boolean' || (input.dateRange !== undefined && input.dateRange !== true) ||
+    (input.periodDates !== undefined && input.periodDates !== 'full' && input.periodDates !== 'to_date')) invalid();
   const parsed: EnumCapabilityParameterV1 = {
     version: '1',
     parameterName: identifier(input.parameterName),
@@ -160,12 +161,16 @@ function parseEnumParameter(input: Record<string, unknown>): EnumCapabilityParam
     required: input.required,
     semanticTerms: stringList(input.semanticTerms, 1, MAX_TERMS_PER_LIST, MAX_TEXT_LENGTH),
     values: objectList(input.values, 1, MAX_ENUM_VALUES_PER_PARAMETER, parseEnumValue),
-    ...(input.dateRange === true ? { dateRange: true as const } : {})
+    ...(input.dateRange === true ? { dateRange: true as const } : {}),
+    ...(input.periodDates !== undefined ? { periodDates: input.periodDates as 'full' | 'to_date' } : {})
   };
   assertUnique(parsed.semanticTerms, normalizeSemanticText);
   // A date range offers calendar periods only, and never a comparison.
   if (parsed.dateRange && parsed.values.some((value) => value.comparesWith !== undefined ||
     !(DATE_RANGE_PERIODS as readonly string[]).includes(value.value))) invalid();
+  // Dates are stated for calendar periods only; a date range states its own dates.
+  if (parsed.periodDates && (parsed.dateRange || !parsed.values.some((value) =>
+    (DATE_RANGE_PERIODS as readonly string[]).includes(value.value)))) invalid();
   assertUnique(parsed.values, (value) => value.value);
   for (const value of parsed.values) {
     // A comparison is only meaningful between two known periods of the time range parameter.

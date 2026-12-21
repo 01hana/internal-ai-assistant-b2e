@@ -174,7 +174,8 @@ describe('Synthetic acceptance: HR Customer through Assistant HTTP runtime', () 
     const response = await send(app, 'req-hr-full-success');
     expect(response.status).toBe(200);
     expect(parseSseResponse(response.text).map((event) => event.event)).toEqual([
-      'tool_call_started', 'tool_call_completed', 'evidence_attached', 'answer_delta', 'final'
+      // Feature 019: the model's opening, then the server's data block, each as its own delta.
+      'tool_call_started', 'tool_call_completed', 'evidence_attached', 'answer_delta', 'answer_delta', 'final'
     ]);
     expect(state.executionPlans.at(-1)?.candidateTools).toEqual([expect.objectContaining({
       key: toolKey, version: '1.0.0', arguments: {}, capabilityKey: 'leave.request-count'

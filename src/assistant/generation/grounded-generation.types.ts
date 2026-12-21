@@ -56,6 +56,8 @@ export interface GroundedGenerationContextV1 {
     trustClass: 'SERVER_PROJECTED_TOOL_EVIDENCE';
     facts: Readonly<Record<string, SafeConversationValue>>;
     fieldMetadata?: Readonly<Record<string, ToolFieldMetadata>>;
+    /** Feature 019 D2: the periods the data covers with their dates, as one display line. */
+    periodLine?: string;
   }>[];
   readonly unsupportedNeeds: readonly Readonly<{ needId: string; reasonCode: string }>[];
   readonly allowedCitationIds: readonly string[];

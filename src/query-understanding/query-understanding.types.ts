@@ -1,4 +1,5 @@
 import type { CanonicalParameterValueV1 } from '../capabilities/capability-pack.types';
+import type { QueryPeriodV1 } from '../capabilities/capability-pack.types';
 import { Prisma } from '../generated/prisma/client';
 import { RiskLevel } from '../generated/prisma/enums';
 import type { RequestIdentityContext } from '../identity/identity-context.types';
@@ -111,6 +112,8 @@ export interface QueryUnderstandingToolCandidate {
   readonly version?: string;
   readonly arguments: Readonly<Record<string, unknown>>;
   readonly reason: string;
+  /** Feature 019 D2: the calendar periods of the query with their dates, for the answer to state. */
+  readonly periods?: readonly QueryPeriodV1[];
 }
 
 export interface QueryUnderstandingOutput {

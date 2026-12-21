@@ -38,6 +38,7 @@ import { GenerationEligibilityService } from '../generation/generation-eligibili
 import { GenerationContextProjectorService } from '../generation/generation-context-projector.service';
 import { GroundedGenerationPromptService } from '../generation/grounded-generation-prompt.service';
 import { GroundedAnswerFinalizerService } from '../generation/grounded-answer-finalizer.service';
+import { ToolAnswerComposer } from '../generation/tool-answer-composer';
 import { LlmExecutionService } from '../../llm/llm-execution.service';
 import type { LlmProviderMetadata } from '../../llm/llm-provider.interface';
 import { createSseEvent } from '../../common/sse/sse-event.helper';
@@ -1277,12 +1278,15 @@ export class AssistantMessageService {
         let accumulated = '';
         let completed = false;
         const citationStream = this.groundedAnswerFinalizer.createStream(generationContext);
+        // Feature 019 D1/D3: with Tool evidence, the opening streams sentence by sentence after its numbers are checked,
+        // then the server's data block follows. Without Tool evidence the composer passes the stream through.
+        const composer = new ToolAnswerComposer(generationContext);
         for await (const event of this.llmExecution.streamAnswer(prompt, {
           identityContext: input.identityContext, sessionId, messageId: assistantMessageId
         }, { signal: input.abortSignal ?? new AbortController().signal })) {
           if (event.type === 'text_delta') {
             accumulated += event.text;
-            const delta = citationStream.push(event.text);
+            const delta = composer.push(citationStream.push(event.text));
             if (delta) await emit(makeEvent('answer_delta', ++sequence, { delta }));
           } else {
             providerMetadata = event.metadata;
@@ -1291,10 +1295,18 @@ export class AssistantMessageService {
         }
         if (!completed) throw new Error('LLM_STREAM_INCOMPLETE');
         failureReason = 'INVALID_OUTPUT';
-        const text = this.groundedAnswerFinalizer.finalize({ content: accumulated, finishReason: 'stop', metadata: providerMetadata }, generationContext);
+        const checked = this.groundedAnswerFinalizer.finalize({ content: accumulated, finishReason: 'stop', metadata: providerMetadata }, generationContext);
         const rendered = citationStream.finish();
-        if (rendered.text !== text) throw new Error('GENERATION_OUTPUT_INVALID');
-        if (rendered.tail) await emit(makeEvent('answer_delta', ++sequence, { delta: rendered.tail }));
+        if (rendered.text !== checked) throw new Error('GENERATION_OUTPUT_INVALID');
+        const composed = composer.finish(rendered);
+        const text = composed.text;
+        if (composed.tail) await emit(makeEvent('answer_delta', ++sequence, { delta: composed.tail }));
+        if (composed.outcome !== 'MODEL') {
+          // Counts only: neither the model's sentence nor the data is recorded.
+          await this.auditWriter.append({ customerScope, requestId: input.requestId, sessionId, messageId: assistantMessageId,
+            eventType: 'grounded_answer_lead_replaced',
+            metadata: toJsonInput({ reason: composed.outcome, numbers: composed.numbers, unsupportedNumbers: composed.unsupported }) });
+        }
         failureReason = 'CORE_PERSISTENCE_FAILED';
         const answerDecision = await this.answerDecisionService.completeGeneratedAnswer({
           customerScope, requestId: input.requestId, sessionId, messageId: assistantMessageId, text,

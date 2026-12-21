@@ -74,7 +74,8 @@ describe('Citation presentation over Assistant HTTP', () => {
     jest.spyOn(llm, 'streamAnswer').mockImplementation(async function* (input) {
       prompt = input;
       const citation = citations(input)[0];
-      for (const text of ['目前是 *', '*80 件**。 [', citation.slice(0, 4), citation.slice(4), ']']) {
+      // Feature 019: the opening may only state what the data holds (here the status), and the data block follows it.
+      for (const text of ['目前是 *', '*揀貨中**。 [', citation.slice(0, 4), citation.slice(4), ']']) {
         yield { type: 'text_delta', text };
       }
       yield { type: 'completed', finishReason: 'stop', metadata };
@@ -83,7 +84,7 @@ describe('Citation presentation over Assistant HTTP', () => {
     const response = await send(requestId, '查詢訂單目前狀態 訂單號 SO-10001', orderPage);
     const result = answer(response);
     expect(response.status).toBe(200);
-    expect(result.final).toBe('目前是 80 件。\n\n資料來源：內部資料查詢');
+    expect(result.final).toBe('目前是 揀貨中。\n\nstatus：picking\n\n資料來源：內部資料查詢');
     expect(result.deltas).toBe(result.final);
     expect(response.text).not.toMatch(/\*\*|〔1〕|\[citation-/u);
     const toolCalls = state.toolCalls.filter((item) => item.requestId === requestId);
@@ -112,7 +113,7 @@ describe('Citation presentation over Assistant HTTP', () => {
       prompt = input;
       const [first, second] = citations(input);
       if (!second) throw new Error('TEST_SECOND_CITATION_MISSING');
-      yield { type: 'text_delta', text: `數量 80 [${first}]` };
+      yield { type: 'text_delta', text: `數量 36 [${first}]` };
       yield { type: 'text_delta', text: `；流程見文件 [${second}]` };
       yield { type: 'completed', finishReason: 'stop', metadata };
     });
@@ -122,7 +123,8 @@ describe('Citation presentation over Assistant HTTP', () => {
     const result = answer(response);
     expect(response.status).toBe(200);
     expect(result.deltas).toBe(result.final);
-    expect(result.final).toContain('數量 80〔1〕；流程見文件〔2〕');
+    expect(result.final).toContain('數量 36〔1〕；流程見文件〔2〕');
+    expect(result.final).toContain('availableQuantity：36');
     expect(result.final).toContain('資料來源：〔1〕內部資料查詢；〔2〕文件');
     expect(state.evidenceRefs.filter((item) => item.requestId === requestId).map((item) => item.sourceType).sort())
       .toEqual(['document_chunk', 'structured_record']);

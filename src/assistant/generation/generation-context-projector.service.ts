@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { QueryPeriodV1 } from '../../capabilities/capability-pack.types';
 import { ConversationSourceGuard } from '../conversation/conversation-source-guard';
 import type { SafeConversationValue } from '../conversation/conversation.types';
 import type { BoundedConversationContext, ConversationScope } from '../conversation/conversation.types';
@@ -139,8 +140,15 @@ function projectTool(guard: ConversationSourceGuard, evidence: GroundedToolEvide
   // count for a whole dashboard. Every field path must be one of the projected facts; total size is bounded below.
   if (fieldMetadata && (Object.keys(fieldMetadata).some((path) => !evidence.fieldPaths.includes(path)) ||
     Object.values(fieldMetadata).some((entry) => !guard.guard(entry, { maxItems: TOOL_EVIDENCE_ITEMS }).accepted))) invalid();
+  const periodLine = evidence.periods?.map(formatPeriod).join('；');
   return { evidenceRefId: evidence.evidenceRefId, citationId, trustClass: 'SERVER_PROJECTED_TOOL_EVIDENCE' as const,
-    facts, ...(fieldMetadata ? { fieldMetadata } : {}) };
+    facts, ...(fieldMetadata ? { fieldMetadata } : {}), ...(periodLine ? { periodLine } : {}) };
+}
+
+/** Feature 019 D2: 「出貨日：本週（2026-12-14～2026-12-20）」; a current period that runs to today says so. */
+export function formatPeriod(period: QueryPeriodV1): string {
+  const dates = period.start === period.end ? period.start : `${period.start}～${period.end}`;
+  return `${period.term}：${period.label}（${dates}${period.toDate ? '，到今天為止' : ''}）`;
 }
 
 function valueAtPath(root: Readonly<Record<string, unknown>>, path: string): unknown {

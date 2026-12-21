@@ -246,6 +246,11 @@ describe('structured API evidence through HTTP Message, Tool, SSE, and History',
     expect(adapter.connectorStages).toHaveLength(0);
   });
 
+  const STRUCTURED_DATA_BLOCK = [
+    '完工率：87.25 %', '滿意度：4.5 分', '逾期訂單統計／本期件數：2 件', '逾期訂單統計／前期件數：3 件',
+    '新增訂單統計／本期件數：8 件', '新增訂單統計／前期件數：5 件', '選填備註，null 表示未提供：未提供', '統計期間：today',
+    'ReportId：synthetic-report-1', '分類統計：共 2 筆', '1. Name A，Count 4', '2. Name B，Count 6'
+  ].join('\n');
   it.each([
     ['請查本期新增數量', '新增 8 件。'],
     ['請查本期逾期數量', '逾期 2 件。'],
@@ -281,7 +286,8 @@ describe('structured API evidence through HTTP Message, Tool, SSE, and History',
     expect(adapter.connectorStages).toEqual(['manifest', 'operation', 'bounded_json', 'extracted']);
     expect(state.evidenceRefs.filter((item) => item.requestId === requestId)).toHaveLength(1);
     expect(prompt).toBeDefined();
-    expect(final).toBe(`${expected}\n\n資料來源：內部資料查詢`);
+    // Feature 019: the model's opening, then every approved field laid out by the server.
+    expect(final).toBe(`${expected}\n\n${STRUCTURED_DATA_BLOCK}\n\n資料來源：內部資料查詢`);
     expect(deltas).toBe(final);
     expect(state.auditEvents.find((event) => event.requestId === requestId && event.eventType === 'llm_tool_selection_completed')?.metadata)
       .toEqual(expect.objectContaining({ modelCalled: true, reason: 'SELECTED' }));

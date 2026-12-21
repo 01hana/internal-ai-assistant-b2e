@@ -58,7 +58,8 @@ describe('Feature 010 unified grounded retrieval integration RED (T010)', () => 
     const response = await send('req-f010-tool-proof', '請查 SKU-DEMO-RED 庫存可用量', inventoryPage('SKU-DEMO-RED'));
     expect(response.status).toBe(200);
     expect(parseSseResponse(response.text).map((event) => event.event)).toEqual([
-      'tool_call_started', 'tool_call_completed', 'evidence_attached', 'answer_delta', 'final'
+      // Feature 019: the model's opening, then the server's data block, each as its own delta.
+      'tool_call_started', 'tool_call_completed', 'evidence_attached', 'answer_delta', 'answer_delta', 'final'
     ]);
     expect(state.toolCalls).toHaveLength(before.toolCalls + 1);
     expect(state.retrievalRuns).toHaveLength(before.retrievalRuns);

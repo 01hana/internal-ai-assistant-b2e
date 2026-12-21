@@ -50,6 +50,13 @@ function displayFacts(item: GroundedGenerationContextV1['toolEvidence'][number])
   }).join('\n');
 }
 
+// Feature 019 D1: with Tool evidence the server appends the data itself; the model writes only the opening.
+const TOOL_OPENING_INSTRUCTIONS = [
+  '系統會在你的回答之後，自動附上查到的資料（每個欄位、清單每一筆）。',
+  '你只寫一兩句直接回答問題的結論，總共不超過 100 字；不要條列、不要逐項重複資料（例如逐一寫出每一筆的單號）、不要換行列出清單。',
+  '結論中的數字、日期只能照抄資料中出現的值；資料有期間的日期時，可以寫出起訖日。'
+].join('\n');
+
 @Injectable()
 export class GroundedGenerationPromptService {
   build(context: GroundedGenerationContextV1, ids: Pick<GenerateAnswerInput, 'requestId' | 'sessionId' | 'messageId'>): GenerateAnswerInput {
@@ -62,10 +69,12 @@ export class GroundedGenerationPromptService {
       ...context.documentEvidence.map((item) => ({ role: 'tool' as const,
         content: delimit('UNTRUSTED_DOCUMENT_EVIDENCE', `${item.citationId} ${item.evidenceRefId}\n${item.text}`) })),
       ...context.toolEvidence.map((item) => ({ role: 'tool' as const,
-        content: delimit('SERVER_PROJECTED_TOOL_EVIDENCE', `${item.citationId} ${item.evidenceRefId}\n${displayFacts(item)}`) }))
+        content: delimit('SERVER_PROJECTED_TOOL_EVIDENCE',
+          `${item.citationId} ${item.evidenceRefId}\n${item.periodLine ? `- 期間：${item.periodLine}\n` : ''}${displayFacts(item)}`) }))
     ];
     const result: GenerateAnswerInput = {
-      ...ids, messages, evidence: [], instructions: `${INSTRUCTIONS}\ncoverage=${context.coverage}\nallowedCitations=${context.allowedCitationIds.join(',')}`,
+      ...ids, messages, evidence: [],
+      instructions: `${INSTRUCTIONS}${context.toolEvidence.length > 0 ? `\n${TOOL_OPENING_INSTRUCTIONS}` : ''}\ncoverage=${context.coverage}\nallowedCitations=${context.allowedCitationIds.join(',')}`,
       responseFormat: 'text', maxOutputTokens: 1024
     };
     if (Buffer.byteLength(JSON.stringify(result), 'utf8') > MAX_PROVIDER_INPUT_BYTES) throw new Error('GENERATION_CONTEXT_INVALID');

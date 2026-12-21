@@ -122,7 +122,8 @@ describe('Feature 010 grounded bundle cross-boundary leak prevention (T077)', ()
 
   it('releases only an allowlisted connector error code and never its failure message or raw payload', async () => {
     const connector = app.get(MockConnectorAdapter);
-    jest.spyOn(connector, 'execute').mockResolvedValueOnce({ toolKey: 'mock.orders.status.lookup', status: 'failed',
+    // The runtime retries a transient connector failure once, so the connector keeps failing for this request.
+    jest.spyOn(connector, 'execute').mockResolvedValue({ toolKey: 'mock.orders.status.lookup', status: 'failed',
       error: { code: 'CONNECTOR_UNAVAILABLE', message: 'LEAK_CONNECTOR_SENTINEL LEAK_RAW_RESPONSE_SENTINEL' },
       metadata: { rawResponse: 'LEAK_RAW_RESPONSE_SENTINEL' } });
     const response = await send('req-f010-leak-connector', '查詢訂單目前狀態 訂單號 SO-10001', {

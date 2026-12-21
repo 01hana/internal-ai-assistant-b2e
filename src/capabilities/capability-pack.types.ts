@@ -49,6 +49,18 @@ export interface EnumCapabilityParameterValueV1 {
   readonly comparesWith?: string;
 }
 
+/** Feature 019 D2: one calendar period a query covered, with the dates the answer states (Asia/Taipei). */
+export interface QueryPeriodV1 {
+  /** The parameter's first semantic term (for example a date field's name). */
+  readonly term: string;
+  /** The period's name in words (今天、本週…). */
+  readonly label: string;
+  readonly start: string;
+  readonly end: string;
+  /** The period is current and its data runs to today, not to its last day. */
+  readonly toDate?: true;
+}
+
 export interface EnumCapabilityParameterV1 {
   readonly version: '1';
   readonly parameterName: string;
@@ -61,6 +73,12 @@ export interface EnumCapabilityParameterV1 {
    * choose a period; a binding's `DATE_RANGE` mappings turn it into dates the server computes.
    */
   readonly dateRange?: true;
+  /**
+   * Feature 019 D2: the dates an answer states for this parameter's calendar period when it is not a `dateRange`
+   * (for example the period of a statistic): `full` for the whole period, `to_date` to stop a current period at today.
+   * Absent: no dates are stated. A `dateRange` parameter always states the dates it queried.
+   */
+  readonly periodDates?: 'full' | 'to_date';
 }
 
 export interface BoundedStringCapabilityParameterV1 {
@@ -177,6 +195,8 @@ export type CapabilityResolutionResultV1 =
         readonly version: string;
         readonly arguments: Readonly<Record<string, unknown>>;
         readonly reason: 'customer_capability_binding';
+        /** Feature 019 D2: the calendar periods of the query with their dates, for the answer to state. */
+        readonly periods?: readonly QueryPeriodV1[];
       };
     }
   | {
