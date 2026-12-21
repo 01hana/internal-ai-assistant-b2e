@@ -27,7 +27,8 @@
 | 014 | admin-foundation | 完成 | 2026-11-17 – 11-19 | 2026-11-21（與 015 一起） | — |
 | 015 | admin-operations | 完成 | 2026-11-19 – 11-21 | 2026-11-21（與 014 一起） | — |
 | 016 | admin-experience-config | 完成 | 2026-11-21 – 11-23 | 2026-11-23 | — |
-| 017 | customer-repo-separation | 進行中 | 2026-11-30 – | — | — |
-| 018 | conversation-quality | 完成 | 2026-12-08 – 2026-12-14 | — | — |
+| 017 | customer-repo-separation | 完成 | 2026-11-30 – 12-07 | 2026-12-18（與 018 一起） | `1.0.0` 正式版移出（T028） |
+| 018 | conversation-quality | 完成 | 2026-12-08 – 12-14 | 2026-12-18 | — |
+| 019 | answer-consistency | 進行中 | 2026-12-18 – | — | — |
 
 新 feature 開始時在表格新增一列；合併回 main 時更新狀態與日期。
