@@ -31,7 +31,10 @@ import { decodeSessionCursor, parseSessionListLimit } from "./session/session-cu
 import { AssistantHistoryService } from "./history/assistant-history.service";
 import { AssistantMessageService } from "./message/assistant-message.service";
 import { AssistantSessionService } from "./session/assistant-session.service";
-import { AssistantExperienceService } from "../assistant-experience/assistant-experience.service";
+import { AssistantExperienceService, type ResolvedExperienceChoice } from "../assistant-experience/assistant-experience.service";
+import { ClarificationQuestionService, isPeriodChoiceId } from "./answer/clarification-question.service";
+import type { CustomerScope } from "../identity/customer-scope.types";
+import type { HostIntegrationContext } from "../host-integration/host-integration.types";
 
 @Controller("assistant")
 @UseGuards(IdentityGuard)
@@ -43,6 +46,7 @@ export class AssistantController {
     private readonly hostIntegrationRequestFactory: HostIntegrationRequestFactory,
     /** Always injected by Nest; optional only so hand-built unit-test controllers stay valid. */
     @Optional() private readonly experience?: AssistantExperienceService,
+    @Optional() private readonly clarifications?: ClarificationQuestionService,
   ) {}
 
   @Post("sessions")
@@ -155,6 +159,7 @@ export class AssistantController {
     // known to be visible, a choice that is no longer offered (edited in the admin, or no longer permitted) is a 409 the
     // client acts on by showing the current choices; it reveals nothing beyond "not available".
     const experienceChoice = body.choiceId === undefined || !this.experience ? undefined
+      : isPeriodChoiceId(body.choiceId) ? await this.periodChoice(host, customerScope, sessionId, body.choiceId)
       : await this.experience.resolveChoice(host, body.choiceId);
     if (body.choiceId !== undefined && !experienceChoice) {
       throw new ConflictException({ error: "EXPERIENCE_CHOICE_UNAVAILABLE", message: "這個選項已更新，請重新選擇。" });
@@ -200,6 +205,13 @@ export class AssistantController {
       response.off('close', onClose);
       if (!response.writableEnded) response.end();
     }
+  }
+
+  /** Feature 019 D4: a period offered by a clarification in this session, re-checked against what the actor may query now. */
+  private async periodChoice(host: HostIntegrationContext, customerScope: CustomerScope, sessionId: string,
+    choiceId: string): Promise<ResolvedExperienceChoice | null> {
+    const stored = this.clarifications ? await this.clarifications.findPeriodChoice(customerScope, sessionId, choiceId) : undefined;
+    return stored && this.experience ? this.experience.resolvePeriodChoice(host, stored) : null;
   }
 
   @Get("sessions/:id/messages")

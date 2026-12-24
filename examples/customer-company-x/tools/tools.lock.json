@@ -1,0 +1,7 @@
+{
+  "version": "1",
+  "tools": {
+    "company-x.inventory.low-stock@1.0.0": "de9cc3a4ad0d5b3a6460b330c57e72046011e910bc557e00a68c3eacbf953e11",
+    "company-x.inventory.reorders@1.0.0": "eb15d9800f666a7a13b5377494d3095f5f38735fe5a701ea7e38a18f2df2db13"
+  }
+}

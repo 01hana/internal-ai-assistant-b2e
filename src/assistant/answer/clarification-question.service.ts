@@ -5,6 +5,30 @@ import { ClarificationQuestionStatus } from '../../generated/prisma/enums';
 import { RequestIdentityContext } from '../../identity/identity-context.types';
 import { CustomerScope } from '../../identity/customer-scope.types';
 import { PrismaService } from '../../prisma/prisma.service';
+import type { CanonicalParameterValueV1 } from '../../capabilities/capability-pack.types';
+
+/**
+ * Feature 019 D4: one period the user may choose after a `PERIOD_UNSPECIFIED` clarification. The server stores the
+ * whole query (capability and parameters) with the question; the client only sends the choice's ID back.
+ */
+export interface StoredPeriodChoiceV1 {
+  readonly id: string;
+  readonly label: string;
+  readonly capabilityKey: string;
+  readonly parameters: Readonly<Record<string, CanonicalParameterValueV1>>;
+}
+
+const PERIOD_CHOICE_PREFIX = 'period.';
+const PERIOD_CHOICE_ID = /^period\.([a-z0-9][a-z0-9_-]{0,48})\.(\d{1,2})$/;
+
+/** The ID of the index-th period choice offered by an assistant message (fits the choice ID pattern for cuid IDs). */
+export function periodChoiceId(messageId: string, index: number): string {
+  return `${PERIOD_CHOICE_PREFIX}${messageId}.${index}`;
+}
+
+export function isPeriodChoiceId(choiceId: string): boolean {
+  return choiceId.startsWith(PERIOD_CHOICE_PREFIX);
+}
 
 export interface CreateClarificationQuestionInput {
   customerScope: CustomerScope;
@@ -17,6 +41,8 @@ export interface CreateClarificationQuestionInput {
   candidateRefs: unknown[];
   blocking: boolean;
   confidence?: number;
+  /** Feature 019 D4: the periods offered with the question. */
+  periodChoices?: readonly StoredPeriodChoiceV1[];
 }
 
 @Injectable()
@@ -39,7 +65,8 @@ export class ClarificationQuestionService {
           reason: input.reason,
           candidateRefs: input.candidateRefs,
           blocking: input.blocking,
-          confidence: input.confidence ?? null
+          confidence: input.confidence ?? null,
+          ...(input.periodChoices ? { periodChoices: input.periodChoices } : {})
         })
       }
     });
@@ -59,6 +86,27 @@ export class ClarificationQuestionService {
     });
 
     return question;
+  }
+
+  /**
+   * Feature 019 D4: the period choice with this ID, offered by an assistant message of this session and Customer;
+   * undefined when the ID is malformed, belongs to another session, or names no stored choice.
+   */
+  async findPeriodChoice(customerScope: CustomerScope, sessionId: string, choiceId: string): Promise<StoredPeriodChoiceV1 | undefined> {
+    const match = PERIOD_CHOICE_ID.exec(choiceId);
+    if (!match) return undefined;
+    const [, messageId, index] = match;
+    const message = await this.prisma.db.assistantMessage.findFirst({
+      where: { id: messageId, customerId: customerScope.customerId, sessionId }
+    });
+    if (!message) return undefined;
+    const question = await this.prisma.db.clarificationQuestion.findFirst({
+      where: { customerId: customerScope.customerId, messageId }
+    });
+    const metadata = question?.metadata as { periodChoices?: unknown } | null | undefined;
+    const choices = Array.isArray(metadata?.periodChoices) ? metadata.periodChoices as StoredPeriodChoiceV1[] : [];
+    const choice = choices[Number(index)];
+    return choice && choice.id === choiceId ? choice : undefined;
   }
 }
 

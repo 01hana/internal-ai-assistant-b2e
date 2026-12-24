@@ -17,6 +17,8 @@
 assistant validate .
 ```
 
+新增 Tool 定義（或新版本）後執行 `assistant lock .`，把它加入 `tools/tools.lock.json` 並一起 commit。已鎖定的版本不能再改內容，要改請建立新的版本；`assistant validate` 會把內容不同的已鎖定定義列為錯誤。
+
 ## Connector
 
 `connector/src/index.ts` 匯出 `createIntegration()`，回傳 bootstrap provider、credential provider、credential 套用方式、credential profile 與 manifest。這些值必須與 `deploy/<environment>/deploy-profile.json` 的 `connector.binding`、`connector.credentialProfiles`、`connector.manifestFiles` 一致，否則 Runtime 拒絕啟動。

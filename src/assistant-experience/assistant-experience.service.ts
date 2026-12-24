@@ -17,8 +17,9 @@ export interface AssistantOpeningV1 {
 
 export interface ResolvedExperienceChoice {
   readonly choiceId: string;
-  readonly source: 'quick_reply' | 'suggestion';
-  readonly configVersion: string;
+  /** `period`: a period offered by a clarification (Feature 019 D4), not part of the experience configuration. */
+  readonly source: 'quick_reply' | 'suggestion' | 'period';
+  readonly configVersion: string | null;
   /** Stored as the user's message. */
   readonly message: string;
   readonly declared: DeclaredChoiceV1;
@@ -85,6 +86,15 @@ export class AssistantExperienceService {
       .map((item) => Object.freeze({ id: item.id, label: item.label })));
   }
 
+  /** Feature 019 D4: a stored period choice as a declared query; null when the actor may no longer run it. */
+  async resolvePeriodChoice(host: HostIntegrationContext, choice: PeriodChoiceToResolve): Promise<ResolvedExperienceChoice | null> {
+    const { bindings } = await this.available.resolveAvailableBindings(host);
+    if (!acceptsDeclared(bindings, choice.capabilityKey, choice.parameters)) return null;
+    return Object.freeze({ choiceId: choice.id, source: 'period' as const, configVersion: null, message: choice.label,
+      declared: Object.freeze({ kind: 'capability' as const, capabilityKey: choice.capabilityKey,
+        parameters: Object.freeze({ ...choice.parameters }) }) });
+  }
+
   /** Returns null when the ID is unknown, not in the active configuration, or no longer permitted. */
   async resolveChoice(host: HostIntegrationContext, choiceId: string): Promise<ResolvedExperienceChoice | null> {
     const active = await this.configs.findActive(host.customerId, host.integrationId);
@@ -109,6 +119,14 @@ export class AssistantExperienceService {
 }
 
 const MAX_FOLLOW_UPS = 3;
+
+/** Feature 019 D4: a period stored with a clarification, re-checked against what the actor may query now. */
+export interface PeriodChoiceToResolve {
+  readonly id: string;
+  readonly label: string;
+  readonly capabilityKey: string;
+  readonly parameters: Readonly<Record<string, CanonicalParameterValueV1>>;
+}
 
 function sameParameters(left: Readonly<Record<string, CanonicalParameterValueV1>>,
   right: Readonly<Record<string, CanonicalParameterValueV1>>): boolean {

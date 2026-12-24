@@ -79,6 +79,21 @@ export interface EnumCapabilityParameterV1 {
    * Absent: no dates are stated. A `dateRange` parameter always states the dates it queried.
    */
   readonly periodDates?: 'full' | 'to_date';
+  /**
+   * Feature 019 D4, period parameters only (`timeRange` or `dateRange`): what to do when the question names no period.
+   * `{ default }` queries that period; `'ask'` asks the user to choose one of the declared periods. At most one
+   * parameter of a capability declares it.
+   */
+  readonly whenUnspecified?: WhenUnspecifiedV1;
+}
+
+/** Feature 019 D4: the period to use, or to ask for, when a question names none. */
+export type WhenUnspecifiedV1 = Readonly<{ default: string }> | 'ask';
+
+/** Feature 019 D4: one period the user may choose when asked (its canonical value and its name in words). */
+export interface PeriodChoiceV1 {
+  readonly value: string;
+  readonly label: string;
 }
 
 export interface BoundedStringCapabilityParameterV1 {
@@ -236,6 +251,21 @@ export type CapabilityResolutionResultV1 =
       readonly missingParameters: readonly string[];
       readonly invalidParameters: readonly [];
       readonly conflictingParameters: readonly [];
+    }
+  | {
+      readonly version: '1';
+      readonly outcome: 'NEEDS_CLARIFICATION';
+      readonly capability: CapabilityRefV1;
+      /**
+       * Feature 019 D4: the question names no period and the period parameter declares `whenUnspecified: 'ask'`. The
+       * other parameters are already validated; choosing one of `choices` completes the query without the model.
+       */
+      readonly reasonCode: 'PERIOD_UNSPECIFIED';
+      readonly missingParameters: readonly [string];
+      readonly invalidParameters: readonly [];
+      readonly conflictingParameters: readonly [];
+      readonly parameters: Readonly<Record<string, CanonicalParameterValueV1>>;
+      readonly choices: readonly PeriodChoiceV1[];
     }
   | {
       readonly version: '1';

@@ -15,7 +15,7 @@ import { AnswerDecisionStatus, AssistantMessageRole, NoAnswerReason, RiskLevel }
 import { ReviewItemService } from '../../feedback/review-item.service';
 import { RetrievalService } from '../../retrieval/retrieval.service';
 import { AnswerDecisionService, toSafeBundleMetadata } from '../answer/answer-decision.service';
-import { ClarificationQuestionService } from '../answer/clarification-question.service';
+import { ClarificationQuestionService, periodChoiceId } from '../answer/clarification-question.service';
 import { EvidenceConflictDetectorService, NormalizedEvidenceFact } from '../answer/evidence-conflict-detector.service';
 import { NoAnswerGateService } from '../answer/no-answer-gate.service';
 import { AssistantContextStateService } from '../context/assistant-context-state.service';
@@ -159,7 +159,8 @@ export class AssistantMessageService {
         requestId: input.requestId,
         sessionId: session.id,
         messageId: userMessage.id,
-        eventType: input.experienceChoice.source === 'quick_reply' ? 'quick_reply_selected' : 'suggestion_selected',
+        eventType: input.experienceChoice.source === 'quick_reply' ? 'quick_reply_selected'
+          : input.experienceChoice.source === 'period' ? 'period_choice_selected' : 'suggestion_selected',
         metadata: toJsonInput({ choiceId: input.experienceChoice.choiceId,
           experienceConfigVersion: input.experienceChoice.configVersion, declaredKind: input.experienceChoice.declared.kind })
       });
@@ -299,8 +300,18 @@ export class AssistantMessageService {
       preRuntimeGate?.kind === 'clarification' &&
       shouldApplyPreRuntimeClarificationGate(planningResult.executionPlan.riskAssessment, input.pageContext, preRuntimeGate.clarificationReason)
     ) {
-      // Page-selection clarifications stay as they are; every other one also says what can be queried.
-      const guidance = PAGE_CLARIFICATION_REASONS.has(preRuntimeGate.clarificationReason)
+      // Page-selection clarifications stay as they are; every other one also says what can be queried. A question that
+      // names no period offers the declared periods as choices instead (Feature 019 D4).
+      const unspecified = planningResult.queryUnderstanding.capabilityResolution;
+      const periodChoices = unspecified?.outcome === 'NEEDS_CLARIFICATION' && unspecified.reasonCode === 'PERIOD_UNSPECIFIED' &&
+        preRuntimeGate.clarificationReason === 'PERIOD_UNSPECIFIED'
+        ? unspecified.choices.map((choice, index) => Object.freeze({ id: periodChoiceId(assistantMessage.id, index), label: choice.label,
+          capabilityKey: unspecified.capability.capabilityKey,
+          parameters: Object.freeze({ ...unspecified.parameters, [unspecified.missingParameters[0]]: choice.value }) }))
+        : undefined;
+      const guidance = periodChoices
+        ? { text: preRuntimeGate.question, suggestions: periodChoices.map(({ id, label }) => ({ id, label })) }
+        : PAGE_CLARIFICATION_REASONS.has(preRuntimeGate.clarificationReason)
         ? { text: preRuntimeGate.question, suggestions: undefined }
         : await this.guidance(input.hostIntegrationContext, preRuntimeGate.question);
       const question = guidance.text;
@@ -314,7 +325,8 @@ export class AssistantMessageService {
         reason: preRuntimeGate.clarificationReason,
         candidateRefs: preRuntimeGate.candidateRefs,
         blocking: preRuntimeGate.blocking,
-        confidence: planningResult.queryUnderstanding.confidence
+        confidence: planningResult.queryUnderstanding.confidence,
+        ...(periodChoices ? { periodChoices } : {})
       });
 
       const clarificationBundle = this.createClarificationBundle(input.message, userMessage.id, planningResult);

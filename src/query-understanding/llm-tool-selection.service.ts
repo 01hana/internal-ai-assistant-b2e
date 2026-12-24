@@ -5,7 +5,8 @@ import { AvailableCapabilityService } from '../capabilities/available-capability
 import { CapabilityCatalogRegistry } from '../capabilities/capability-catalog.registry';
 import { CapabilityBindingResolverService } from '../capabilities/capability-binding-resolver.service';
 import { serverFilledArguments } from '../capabilities/capability-binding.rules';
-import { validateCapabilityCanonicalValue } from '../capabilities/capability-parameter-resolver.service';
+import { periodUnspecifiedResult, validateCapabilityCanonicalValue } from '../capabilities/capability-parameter-resolver.service';
+import { unspecifiedPeriod, whenUnspecifiedParameter, type UnspecifiedPeriodV1 } from '../capabilities/capability-when-unspecified';
 import { DATE_RANGE_PERIODS } from '../capabilities/capability-parameter-values';
 import type { CapabilityParameterDefinitionV1, CapabilityResolutionResultV1, EnumCapabilityParameterV1, CanonicalParameterValueV1, ScopedCapabilityCatalogV1 } from '../capabilities/capability-pack.types';
 import { Prisma } from '../generated/prisma/client';
@@ -152,6 +153,7 @@ export class LlmToolSelectionService {
     let subjectScope: SubjectScope | undefined;
     let modelOutputKeys: readonly string[] | undefined;
     let subjectNamed = false;
+    let periodDefaulted = false;
     let selectionAttempts = 0;
     let result: CapabilityResolutionResultV1 = noMatch('LLM_NO_ALLOWED_TOOL');
     try {
@@ -280,9 +282,32 @@ export class LlmToolSelectionService {
                 else if (choice?.decision === 'capability_discovery') reason = 'MODEL_CAPABILITY_DISCOVERY';
                 else if (choice?.decision === 'select') {
                   subjectScope = choice.subjectScope;
-                  const offer = candidates.find((item) => item.toolKey === choice.toolKey && item.toolVersion === choice.toolVersion);
+                  let offer = candidates.find((item) => item.toolKey === choice.toolKey && item.toolVersion === choice.toolVersion);
                   const capability = catalog.capabilities.find((item) => item.active && item.capabilityKey === offer?.capabilityKey);
                   if (offer) Object.assign(choice, canonicalFromArguments(catalog, offer.bindingId, choice));
+                  // Feature 019 D4: with no period in the question, a period the model filled in (other than the one
+                  // carried over from the previous question) gives way to the declared default or to asking.
+                  let askPeriod: Extract<UnspecifiedPeriodV1, { kind: 'ASK' }> | undefined;
+                  let periodChanged = false;
+                  const declaredPeriod = capability ? whenUnspecifiedParameter(capability) : undefined;
+                  if (capability && declaredPeriod && explicitTimeRanges.length === 0) {
+                    const name = declaredPeriod.parameterName;
+                    const modelPeriod = choice.parameters[name];
+                    if (Object.prototype.hasOwnProperty.call(choice.parameters, name) &&
+                      !(currentPrevious?.capabilityKey === capability.capabilityKey && currentPrevious.parameters[name] === choice.parameters[name])) {
+                      delete choice.parameters[name];
+                    }
+                    const period = unspecifiedPeriod(capability, choice.parameters);
+                    if (period.kind === 'DEFAULT') {
+                      choice.parameters[period.parameterName] = period.value;
+                      periodDefaulted = true;
+                    } else if (period.kind === 'ASK') {
+                      // Validated with the first offered period; the user's choice replaces it.
+                      askPeriod = period;
+                      choice.parameters[period.parameterName] = period.choices[0].value;
+                    }
+                    periodChanged = choice.parameters[name] !== modelPeriod;
+                  }
                   if (!offer || !capability) {
                     reason = 'TOOL_OR_PARAMETER_REJECTED';
                     selectionFailureStage = 'TOOL_AUTHORITY';
@@ -321,11 +346,29 @@ export class LlmToolSelectionService {
                     // Feature 018 B2: the binding writes the Tool arguments from the canonical parameters. The model sees
                     // none of them; any it writes anyway must be the value the binding produces.
                     const bound = await this.bindings.resolve(catalog, capability.capabilityKey, choice.parameters);
+                    // Feature 019 D4: a capability may bind each period to its own Tool; the period the server chose
+                    // selects that Tool among the offered ones, and the model's arguments for its own Tool are dropped.
+                    const retarget = periodChanged && bound.outcome === 'RESOLVED' ? candidates.find((item) =>
+                      item.bindingId === bound.bindingRef.bindingId && item.toolKey === bound.toolCandidate.key &&
+                      item.toolVersion === bound.toolCandidate.version) : undefined;
+                    if (retarget) {
+                      offer = retarget;
+                      choice.toolKey = retarget.toolKey;
+                      choice.toolVersion = retarget.toolVersion;
+                      choice.arguments = {};
+                    }
+                    const askedParameters = askPeriod ? Object.fromEntries(Object.entries(choice.parameters)
+                      .filter(([name]) => name !== askPeriod!.parameterName)) : {};
                     const bindingMatches = bound.outcome === 'RESOLVED' && bound.bindingRef.bindingId === offer.bindingId &&
                       bound.toolCandidate.key === choice.toolKey && bound.toolCandidate.version === choice.toolVersion;
                     if (bound.outcome === 'NEEDS_CLARIFICATION' && bound.reasonCode === 'MISSING_REQUIRED_FILTER') {
                       result = bound;
                       reason = 'MISSING_REQUIRED_FILTER';
+                    } else if (askPeriod && bindingMatches) {
+                      result = periodUnspecifiedResult({ packId: catalog.packId, packVersion: catalog.packVersion,
+                        capabilityKey: capability.capabilityKey, safeLabel: capability.safeLabel },
+                      askPeriod.parameterName, askedParameters, askPeriod.choices);
+                      reason = 'PERIOD_UNSPECIFIED';
                     } else if (bindingMatches && !Object.entries(choice.arguments).every(([name, value]) =>
                       isDeepStrictEqual(bound.toolCandidate.arguments[name], value))) {
                       reason = 'BINDING_OR_SCHEMA_REJECTED';
@@ -362,7 +405,8 @@ export class LlmToolSelectionService {
       selectionFailureStage = reason === 'MODEL_TIMEOUT' ? 'MODEL_CALL' : 'SELECTION_RUNTIME';
       selectionFailureReason = reason === 'MODEL_TIMEOUT' ? 'TIMEOUT' : 'UNEXPECTED_ERROR';
     }
-    if (result.outcome !== 'RESOLVED' && result.reasonCode !== 'PARAMETER_ISSUES' && result.reasonCode !== 'MISSING_REQUIRED_FILTER') {
+    if (result.outcome !== 'RESOLVED' && result.reasonCode !== 'PARAMETER_ISSUES' && result.reasonCode !== 'MISSING_REQUIRED_FILTER' &&
+      result.reasonCode !== 'PERIOD_UNSPECIFIED') {
       result = noMatch(reason === 'NO_ALLOWED_TOOL' ? 'LLM_NO_ALLOWED_TOOL'
         : reason === 'MODEL_NO_MATCH' ? 'LLM_NO_MATCH'
         : reason === 'UNSUPPORTED_RECORD' ? 'LLM_UNSUPPORTED_RECORD'
@@ -387,6 +431,7 @@ export class LlmToolSelectionService {
         ...(jsonParseSucceeded !== undefined ? { jsonParseSucceeded } : {}),
         ...(subjectScope ? { subjectScope } : {}),
         ...(subjectNamed ? { subjectNamed } : {}),
+        ...(periodDefaulted && selectedTool ? { periodDefaulted } : {}),
         ...(explicitTimeRanges.length > 0 ? { explicitTimeRanges } : {}),
         ...(namesRecord ? { namesRecord } : {}),
         ...(asksForList ? { asksForList } : {}),

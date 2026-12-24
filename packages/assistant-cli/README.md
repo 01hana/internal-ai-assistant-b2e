@@ -2,18 +2,32 @@
 
 在客戶 repo 離線檢查 AI 助理的設定檔。使用的是核心本身的 parser 與規則（編譯時直接帶入核心的純函式，不另寫一份），所以通過 `assistant validate` 的設定，部署後核心也會接受。不連資料庫、不連網路、不載入 Nest。
 
-017 只提供 `validate`；`init`、`dev`、`eval` 屬於 Feature 018。
+提供 `validate` 與 `lock`（Feature 019 D5）。
 
 ## 用法
 
 ```bash
 assistant validate [目錄] [--json]
+assistant lock [目錄] [--json]
 ```
 
 - `目錄`：客戶 repo 根目錄（含 `assistant.config.json`），預設為目前目錄。
-- 每個錯誤一行：`<檔案>:<JSON pointer> <錯誤碼> <訊息>`，檔案路徑相對於 `目錄`。
-- `--json`：輸出 `{ ok, directory, files, diagnostics[] }`，供 CI 使用。
+- 每個錯誤一行：`<檔案>:<JSON pointer> <錯誤碼> <訊息>`，檔案路徑相對於 `目錄`；警告前面加上「警告」，不影響結束代碼。
+- `--json`：`validate` 輸出 `{ ok, directory, files, diagnostics[], warnings[] }`；`lock` 輸出 `{ ok, file, added[], changed[], directory, diagnostics[] }`，供 CI 使用。
 - 結束代碼：`0` 通過、`1` 有錯誤、`2` 用法錯誤。
+
+### Tool 定義鎖定清單（`tools/tools.lock.json`）
+
+已部署的 Tool 版本不能再改內容，要改就建立新的版本。鎖定清單記錄每個 `<name>@<version>` 定義檔的 SHA-256（以 key 排序、不含空白的 JSON 計算，所以重新排版不影響）。
+
+| 情況 | `assistant validate` |
+| --- | --- |
+| 已鎖定的定義內容不同 | 錯誤 `TOOL_DEFINITION_CHANGED` |
+| 已鎖定的定義檔不見了 | 錯誤 `TOOL_DEFINITION_REMOVED` |
+| 定義檔尚未鎖定 | 警告 `TOOL_DEFINITION_UNLOCKED` |
+| 沒有鎖定清單 | 警告 `TOOLS_LOCK_MISSING` |
+
+`assistant lock` 只把尚未鎖定的定義加入清單，從不改寫已鎖定的項目；內容已變更的項目會列出並以結束代碼 `1` 結束。建議流程：新增或修改 Tool 版本 → `assistant validate` → `assistant lock` → 把定義檔與鎖定清單一起 commit。
 
 ## `assistant.config.json`
 

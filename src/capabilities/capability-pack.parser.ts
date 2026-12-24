@@ -9,7 +9,8 @@ import type {
   CustomerCapabilityPackV1,
   EnumCapabilityParameterV1,
   EnumCapabilityParameterValueV1,
-  SemanticSignalGroup
+  SemanticSignalGroup,
+  WhenUnspecifiedV1
 } from './capability-pack.types';
 import { DATE_RANGE_PERIODS, TIME_RANGE_PERIODS } from './capability-parameter-values';
 
@@ -37,7 +38,8 @@ const FOLLOW_UP_EVIDENCE_KEYS = keys('version', 'targetTerms');
 const PROFILE_KEYS = keys('version', 'locale', 'aliases', 'examples', 'resourceTerms', 'intentTerms', 'metricTerms', 'requiredSignalGroups');
 const ENUM_PARAMETER_KEYS = keys('version', 'parameterName', 'type', 'required', 'semanticTerms', 'values');
 const BOUNDED_STRING_PARAMETER_KEYS = keys('version', 'parameterName', 'type', 'required', 'semanticTerms', 'maxLength', 'tokenSyntax', 'prefixes');
-const ENUM_PARAMETER_OPTIONAL_KEYS = keys('dateRange', 'periodDates');
+const WHEN_UNSPECIFIED_KEYS = keys('default');
+const ENUM_PARAMETER_OPTIONAL_KEYS = keys('dateRange', 'periodDates', 'whenUnspecified');
 const ENUM_VALUE_KEYS = keys('value', 'aliases');
 const ENUM_VALUE_OPTIONAL_KEYS = keys('comparesWith');
 const BINDING_KEYS = keys('version', 'bindingId', 'bindingVersion', 'active', 'capabilityKey', 'semanticConstraints', 'target', 'mappings');
@@ -106,7 +108,15 @@ function parseCapability(input: unknown): CapabilityDefinitionV1 {
     assertUnique(parsed.requireOneOf, (value) => value);
     if (!parsed.requireOneOf.every((name) => parsed.parameters.some((parameter) => parameter.parameterName === name && !parameter.required))) invalid();
   }
+  // Feature 019 D4: one period may be filled in or asked for when the question names none.
+  if (parsed.parameters.filter((parameter) => parameter.type === 'enum' && parameter.whenUnspecified !== undefined).length > 1) invalid();
   return parsed;
+}
+
+function parseWhenUnspecified(input: unknown): WhenUnspecifiedV1 {
+  if (input === 'ask') return 'ask';
+  if (!isExactObject(input, WHEN_UNSPECIFIED_KEYS) || typeof input.default !== 'string') invalid();
+  return { default: input.default };
 }
 
 function parseFollowUpSemanticEvidence(input: unknown): NonNullable<CapabilityDefinitionV1['followUpSemanticEvidence']> {
@@ -162,7 +172,8 @@ function parseEnumParameter(input: Record<string, unknown>): EnumCapabilityParam
     semanticTerms: stringList(input.semanticTerms, 1, MAX_TERMS_PER_LIST, MAX_TEXT_LENGTH),
     values: objectList(input.values, 1, MAX_ENUM_VALUES_PER_PARAMETER, parseEnumValue),
     ...(input.dateRange === true ? { dateRange: true as const } : {}),
-    ...(input.periodDates !== undefined ? { periodDates: input.periodDates as 'full' | 'to_date' } : {})
+    ...(input.periodDates !== undefined ? { periodDates: input.periodDates as 'full' | 'to_date' } : {}),
+    ...(input.whenUnspecified !== undefined ? { whenUnspecified: parseWhenUnspecified(input.whenUnspecified) } : {})
   };
   assertUnique(parsed.semanticTerms, normalizeSemanticText);
   // A date range offers calendar periods only, and never a comparison.
@@ -178,6 +189,11 @@ function parseEnumParameter(input: Record<string, unknown>): EnumCapabilityParam
       !(TIME_RANGE_PERIODS as readonly string[]).includes(value.value) ||
       !(TIME_RANGE_PERIODS as readonly string[]).includes(value.comparesWith))) invalid();
   }
+  // Feature 019 D4: only a period parameter has an unspecified period; its default is one of its periods, and asking
+  // offers at least two.
+  if (parsed.whenUnspecified !== undefined && (!(parsed.dateRange || parsed.parameterName === 'timeRange') ||
+    (parsed.whenUnspecified === 'ask' ? parsed.values.length < 2
+      : !parsed.values.some((value) => value.value === (parsed.whenUnspecified as { default: string }).default)))) invalid();
   const aliasOwners = new Map<string, string>();
   for (const value of parsed.values) {
     for (const alias of value.aliases) {

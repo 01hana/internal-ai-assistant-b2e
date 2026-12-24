@@ -5,9 +5,11 @@ import type {
   CapabilityDefinitionV1,
   CapabilityParameterDefinitionV1,
   CapabilityRefV1,
-  CapabilityResolutionResultV1
+  CapabilityResolutionResultV1,
+  PeriodChoiceV1
 } from './capability-pack.types';
 import { normalizeCandidate, normalizeSemantic, validateCapabilityCanonicalValue } from './capability-parameter-values';
+import { unspecifiedPeriod } from './capability-when-unspecified';
 
 export { validateCapabilityCanonicalValue };
 
@@ -28,7 +30,7 @@ export type CapabilityParameterResolutionResult =
     }>
   | Readonly<{
       status: 'ISSUES';
-      result: Extract<CapabilityResolutionResultV1, { outcome: 'NEEDS_CLARIFICATION'; reasonCode: 'PARAMETER_ISSUES' }>;
+      result: Extract<CapabilityResolutionResultV1, { outcome: 'NEEDS_CLARIFICATION'; reasonCode: 'PARAMETER_ISSUES' | 'PERIOD_UNSPECIFIED' }>;
       validatedParameterNames: readonly string[];
     }>;
 
@@ -57,7 +59,8 @@ export class CapabilityParameterResolverService {
           reasonCode: definition.type === 'enum' ? 'VALUE_NOT_DECLARED' : 'VALUE_INVALID'
         });
       } else if (valid.size === 0) {
-        if (definition.required) missing.push(definition.parameterName);
+        // Feature 019 D4: a period declared for an unspecified question is filled in or asked for below.
+        if (definition.required && !(definition.type === 'enum' && definition.whenUnspecified)) missing.push(definition.parameterName);
       } else {
         parameters[definition.parameterName] = [...valid][0];
       }
@@ -67,6 +70,13 @@ export class CapabilityParameterResolverService {
     if (conflicts.length > 0) return issues(input, names, [], [], conflicts);
     if (invalid.length > 0) return issues(input, names, [], invalid, []);
     if (missing.length > 0) return issues(input, names, missing, [], []);
+    // Feature 019 D4: the question names no period. The default does not count as a validated signal of the text.
+    const period = unspecifiedPeriod(input.capability, parameters);
+    if (period.kind === 'DEFAULT') parameters[period.parameterName] = period.value;
+    if (period.kind === 'ASK') {
+      return Object.freeze({ status: 'ISSUES' as const, validatedParameterNames: names,
+        result: periodUnspecifiedResult(input.capabilityRef, period.parameterName, parameters, period.choices) });
+    }
     return Object.freeze({ status: 'VALID' as const, parameters: Object.freeze(parameters), validatedParameterNames: names });
   }
 
@@ -156,6 +166,16 @@ function issues(
   });
 }
 
+/** Feature 019 D4: the question names no period and the user is asked to choose one; the other values are kept. */
+export function periodUnspecifiedResult(capability: CapabilityRefV1, parameterName: string,
+  parameters: Readonly<Record<string, CanonicalParameterValueV1>>, choices: readonly PeriodChoiceV1[]):
+  Extract<CapabilityResolutionResultV1, { reasonCode: 'PERIOD_UNSPECIFIED' }> {
+  return Object.freeze({ version: '1' as const, outcome: 'NEEDS_CLARIFICATION' as const, capability,
+    reasonCode: 'PERIOD_UNSPECIFIED' as const, missingParameters: Object.freeze([parameterName]) as readonly [string],
+    invalidParameters: Object.freeze([]) as readonly [], conflictingParameters: Object.freeze([]) as readonly [],
+    parameters: Object.freeze({ ...parameters }), choices: Object.freeze(choices.map((choice) => Object.freeze({ ...choice }))) });
+}
+
 function byParameterName(left: CapabilityParameterDefinitionV1, right: CapabilityParameterDefinitionV1): number {
   return compareText(left.parameterName, right.parameterName);
 }
@@ -174,6 +194,9 @@ export function freezeCapabilityResolutionResultV1(input: CapabilityResolutionRe
         ? ['version', 'outcome', 'reasonCode', 'candidates']
         : input.reasonCode === 'CAPABILITY_NOT_RECOGNIZED'
           ? ['version', 'outcome', 'reasonCode', 'missingParameters', 'invalidParameters', 'conflictingParameters']
+          : input.reasonCode === 'PERIOD_UNSPECIFIED'
+          ? ['version', 'outcome', 'capability', 'reasonCode', 'missingParameters', 'invalidParameters', 'conflictingParameters',
+            'parameters', 'choices']
           : ['version', 'outcome', 'capability', 'reasonCode', 'missingParameters', 'invalidParameters', 'conflictingParameters'];
   if (!exactKeys(input, allowed)) invalidResult();
   if (containsProhibitedKey(input)) invalidResult();

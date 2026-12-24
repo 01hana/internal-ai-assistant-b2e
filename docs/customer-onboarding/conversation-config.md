@@ -102,3 +102,8 @@ Tool 的 `outputSchema` 描述上面的摘要形狀；`assistant validate` 會�
 - 一個 Capability 可以有多個 `dateRange` 參數（例如出貨日與交貨日），各自宣告可用的期間；問題提到的期間只要其中一個參數提供即可回答。
 
 - Capability 的 `requireOneOf`（至少兩個選填參數）要求至少提供其中一個條件；都沒有時，AI 助理列出這些條件請使用者補充，條件名稱取自各參數 `semanticTerms` 的第一個。清單類 Capability 建議都加上，避免查詢全部資料。
+- 期間參數（`timeRange` 或 `dateRange`）可以宣告 `whenUnspecified`，決定問題沒有提到期間時怎麼做（一個 Capability 最多一個參數宣告）：
+  - `"whenUnspecified": { "default": "this_week" }`：直接查這個期間，回答的期間行會寫出實際的起訖日。`default` 必須是該參數宣告的期間。
+  - `"whenUnspecified": "ask"`：不查詢，回覆「要查詢哪一段期間（出貨日）？可選擇：今天、本週、本月。」並附上這些期間的選項；使用者點選後直接查詢，不再經過模型。至少要宣告兩個期間。
+  - 問題提到期間，或接續上一題沿用上一題的期間時，都以問題為準。模型自行填入、問題卻沒有提到的期間，一律改用這裡的宣告。
+  - 參數屬於 `requireOneOf` 時，只有其他條件都沒有值才套用；例如問題給了單號，就不會再預設或詢問期間。

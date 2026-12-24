@@ -1,6 +1,9 @@
 // HTTP, SSE and History behaviour of fixed-period dashboard Tools on synthetic data (origin: design appendix A).
 import type { INestApplication } from '@nestjs/common';
 import request = require('supertest');
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { parseConnectorInvocationRequestV1, parseConnectorOperationManifestV1 } from '@ideaxpress/connector-runtime-contract';
 import { OperationManifestRegistry } from '../../apps/customer-connector-runtime/src/manifest/operation-manifest.registry';
 import { BoundedJsonResponse } from '../../apps/customer-connector-runtime/src/upstream/bounded-json-response';
@@ -22,6 +25,9 @@ import {
 } from '../support/synthetic-period-dashboard.fixture';
 
 const metadata = { provider: 'stub', model: 'synthetic-dashboard', fallbackUsed: false };
+const DASHBOARD_PACK = 'test/fixtures/capability-packs/customer-a-dashboard-periods.v1.json';
+// Feature 019 D4: a test may load the dashboard pack with its period declaring `whenUnspecified`.
+let dashboardPack = DASHBOARD_PACK;
 const permission = PERIOD_DASHBOARD_SCOPE;
 
 class PeriodDashboardAdapter implements DataAdapter {
@@ -128,7 +134,7 @@ describe('synthetic period dashboard through HTTP, SSE and History', () => {
     adapter = new PeriodDashboardAdapter();
     inventoryAdapter = new IsolatedInventoryAdapter();
     ({ app, state } = await createUs1TestAppWithState({
-      capabilityPackPaths: ['test/fixtures/capability-packs/customer-a-dashboard-periods.v1.json',
+      capabilityPackPaths: [dashboardPack,
         'test/fixtures/capability-packs/customer-b-context-isolation.v1.json'],
       augmentStateBeforeInit: (fixture) => {
         const prototype = fixture.toolDefinitions.find((item) => item.name === 'mock.orders.status.lookup');
@@ -761,5 +767,64 @@ describe('synthetic period dashboard through HTTP, SSE and History', () => {
     expect(history.body.data.messages).toEqual(expect.arrayContaining([
       expect.objectContaining({ content: expect.stringContaining(String(periodDashboardResponse('thisMonth').Data.ReturnedOrders.Current)) })
     ]));
+  });
+
+  describe('a question naming no period, with whenUnspecified ask (Feature 019 D4)', () => {
+    beforeAll(() => {
+      const pack = JSON.parse(readFileSync(DASHBOARD_PACK, 'utf8'));
+      pack.capabilities[0].parameters[0].whenUnspecified = 'ask';
+      dashboardPack = join(mkdtempSync(join(tmpdir(), 'dashboard-ask-pack-')), 'pack.json');
+      writeFileSync(dashboardPack, JSON.stringify(pack));
+    });
+    afterAll(() => { dashboardPack = DASHBOARD_PACK; });
+
+    async function choose(choiceId: string, requestId: string, sessionId = 'session-owned-001') {
+      const response = await request(app.getHttpServer()).post(`/api/v1/assistant/sessions/${sessionId}/messages`)
+        .set(createAuthorizedInternalIdentityHeaders(DEFAULT_INTERNAL_IDENTITY_JWT_FIXTURE, { claims, requestId }))
+        .send({ choiceId, pageContext: { module: 'dashboard' } });
+      return { response, events: response.status === 200 ? parseSseResponse(response.text) : [] };
+    }
+
+    it('asks for the period with the declared periods as choices, then queries the chosen one without the model', async () => {
+      stubSelection(periodDashboardPeriods[0].suffix, periodDashboardPeriods[0].canonical);
+      const asked = await ask('未出貨訂單有多少？', 'req-period-ask');
+      expect(asked.response.status).toBe(200);
+      expect(asked.events.map((event) => event.event)).toEqual(['answer_delta', 'final']);
+      const final = asked.events.at(-1)?.data.data as { answerDecision: string; answer: string; suggestions: { id: string; label: string }[] };
+      expect(final.answerDecision).toBe('clarification_required');
+      expect(final.answer).toBe('要查詢哪一段期間（期間）？可選擇：今天、本週、本月。');
+      expect(final.suggestions.map((item) => item.label)).toEqual(['今天', '本週', '本月']);
+      expect(final.suggestions.every((item) => /^period\.[a-z0-9-]+\.\d$/.test(item.id))).toBe(true);
+      expect(adapter.calls).toEqual([]);
+      expect(JSON.stringify(final)).not.toContain('timeRange');
+
+      const selections = jest.mocked(llm.generateAnswer).mock.calls.length;
+      stubGroundedAnswer('OpenOrders');
+      const week = periodDashboardPeriods[1];
+      const chosen = await choose(final.suggestions[1].id, 'req-period-chosen');
+      expect(chosen.response.status).toBe(200);
+      expect(chosen.events.at(-1)?.data.data).toEqual(expect.objectContaining({ answerDecision: 'answered' }));
+      expect(adapter.calls).toEqual([week.wire]);
+      expect(jest.mocked(llm.generateAnswer).mock.calls).toHaveLength(selections);
+      expect(state.messages.find((message) => message.requestId === 'req-period-chosen' && message.role === 'user')?.content).toBe('本週');
+      expect(state.auditEvents.find((event) => event.requestId === 'req-period-chosen' && event.eventType === 'period_choice_selected')?.metadata)
+        .toEqual(expect.objectContaining({ choiceId: final.suggestions[1].id, experienceConfigVersion: null }));
+      expect(state.auditEvents.find((event) => event.requestId === 'req-period-chosen' &&
+        event.eventType === 'capability_resolution_completed')?.metadata).toEqual(expect.objectContaining({ reasonCode: 'DECLARED_CHOICE' }));
+    });
+
+    it('rejects a period choice that this session never offered', async () => {
+      stubSelection(periodDashboardPeriods[0].suffix, periodDashboardPeriods[0].canonical);
+      const asked = await ask('未出貨訂單有多少？', 'req-period-ask-other');
+      const id = (asked.events.at(-1)?.data.data as { suggestions: { id: string }[] }).suggestions[0].id;
+      const other = await request(app.getHttpServer()).post('/api/v1/assistant/sessions')
+        .set(createAuthorizedInternalIdentityHeaders(DEFAULT_INTERNAL_IDENTITY_JWT_FIXTURE, { claims, requestId: 'req-period-new-session' }))
+        .send({ pageContext: { module: 'dashboard' } });
+      expect(other.status).toBe(201);
+      expect((await choose(id, 'req-period-other-session', other.body.data.sessionId as string)).response.status).toBe(409);
+      expect((await choose(id.replace(/\.0$/, '.9'), 'req-period-unknown-index')).response.status).toBe(409);
+      expect((await choose('period.message-unknown.0', 'req-period-unknown-message')).response.status).toBe(409);
+      expect(adapter.calls).toEqual([]);
+    });
   });
 });

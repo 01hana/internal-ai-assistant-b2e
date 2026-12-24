@@ -56,6 +56,7 @@ describe('assistant validate: valid repos', () => {
   it('accepts the synthetic customer', async () => {
     const report = await validateProject(COMPANY_X);
     assert.deepEqual(report.diagnostics, []);
+    assert.deepEqual(report.warnings, []);
     assert.equal(report.ok, true);
     assert.equal(report.files.tools, 2);
     assert.equal(report.files.connectorManifests, 1);
@@ -150,6 +151,74 @@ describe('assistant validate: environment cross-checks', () => {
     }), { file: PACK, pointer: '', code: 'CAPABILITY_PACK_INVALID' }]
   ];
   for (const [name, change, expected] of cases) it(name, () => expectFinding(change, expected));
+});
+
+describe('Tool definition lock (Feature 019 D5)', () => {
+  const LOCK = 'tools/tools.lock.json';
+  const codes = (items) => items.map((item) => `${item.file} ${item.code}`);
+
+  it('fails a locked definition whose content changed, but not one only reformatted', async () => {
+    const changed = companyXCopy();
+    edit(changed, TOOL, (v) => { v.description = `${v.description} (changed)`; });
+    const report = await validateProject(changed);
+    assert.equal(report.ok, false);
+    assert.ok(codes(report.diagnostics).includes(`${TOOL} TOOL_DEFINITION_CHANGED`));
+
+    const reformatted = companyXCopy();
+    const path = join(reformatted, TOOL);
+    const value = JSON.parse(readFileSync(path, 'utf8'));
+    writeFileSync(path, JSON.stringify(Object.fromEntries(Object.entries(value).reverse()), null, 4));
+    assert.equal((await validateProject(reformatted)).ok, true);
+  });
+
+  it('fails a locked definition whose file was removed', async () => {
+    const directory = companyXCopy();
+    renameSync(join(directory, TOOL), join(directory, `${TOOL}.removed`));
+    const report = await validateProject(directory);
+    assert.ok(report.diagnostics.some((item) => item.file === LOCK && item.code === 'TOOL_DEFINITION_REMOVED' &&
+      item.pointer === '/tools/company-x.inventory.low-stock@1.0.0'));
+  });
+
+  it('warns about a definition not yet locked and about a missing lock, without failing', async () => {
+    const unlocked = companyXCopy();
+    edit(unlocked, LOCK, (v) => { delete v.tools['company-x.inventory.reorders@1.0.0']; });
+    const report = await validateProject(unlocked);
+    assert.equal(report.ok, true);
+    assert.deepEqual(codes(report.warnings), [`${LIST_TOOL} TOOL_DEFINITION_UNLOCKED`]);
+
+    const missing = companyXCopy();
+    renameSync(join(missing, LOCK), join(missing, `${LOCK}.old`));
+    const without = await validateProject(missing);
+    assert.equal(without.ok, true);
+    assert.deepEqual(codes(without.warnings), [`${LOCK} TOOLS_LOCK_MISSING`]);
+  });
+
+  it('rejects a malformed lock', async () => {
+    const directory = companyXCopy();
+    edit(directory, LOCK, (v) => { v.tools['company-x.inventory.low-stock@1.0.0'] = 'not-a-hash'; });
+    const report = await validateProject(directory);
+    assert.ok(report.diagnostics.some((item) => item.file === LOCK && item.code === 'TOOLS_LOCK_INVALID'));
+  });
+
+  it('assistant lock adds only missing entries and never rewrites a locked one', () => {
+    const directory = companyXCopy();
+    const lockPath = join(directory, LOCK);
+    const original = JSON.parse(readFileSync(lockPath, 'utf8'));
+    edit(directory, LOCK, (v) => { delete v.tools['company-x.inventory.reorders@1.0.0']; });
+    edit(directory, TOOL, (v) => { v.description = `${v.description} (changed)`; });
+    const result = spawnSync(process.execPath, [MAIN, 'lock', directory, '--json'], { encoding: 'utf8' });
+    assert.equal(result.status, 1);
+    const report = JSON.parse(result.stdout);
+    assert.deepEqual(report.added, ['company-x.inventory.reorders@1.0.0']);
+    assert.deepEqual(report.changed, ['company-x.inventory.low-stock@1.0.0']);
+    assert.deepEqual(JSON.parse(readFileSync(lockPath, 'utf8')), original);
+
+    const fresh = companyXCopy();
+    renameSync(join(fresh, LOCK), join(fresh, `${LOCK}.old`));
+    const created = spawnSync(process.execPath, [MAIN, 'lock', fresh], { encoding: 'utf8' });
+    assert.equal(created.status, 0, created.stderr);
+    assert.deepEqual(JSON.parse(readFileSync(join(fresh, LOCK), 'utf8')), original);
+  });
 });
 
 describe('assistant command', () => {
