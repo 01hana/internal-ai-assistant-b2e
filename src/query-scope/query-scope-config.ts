@@ -44,9 +44,12 @@ export function parseQueryScopePolicyConfigV1(value: unknown): QueryScopePolicyC
   if (root.version !== '1' || root.kind !== 'CURRENT_COMPANY_ONLY' || root.locale !== 'zh-TW') invalid();
   if (typeof root.policyId !== 'string' || !POLICY_ID.test(root.policyId)) invalid();
   if (root.description !== undefined && (typeof root.description !== 'string' || root.description.length > 500)) invalid();
-  const vocabularyInput = closedObject(root.vocabulary, VOCABULARY_KEYS, []);
-  const vocabulary = Object.freeze(Object.fromEntries(VOCABULARY_KEYS.map((key) =>
-    [key, terms(vocabularyInput[key])]))) as unknown as CompanyScopeVocabularyV1;
+  const vocabularyInput = closedObject(root.vocabulary, VOCABULARY_KEYS, ['nonTargetPhrases']);
+  const vocabulary = Object.freeze(Object.fromEntries([
+    ...VOCABULARY_KEYS.map((key) => [key, terms(vocabularyInput[key])]),
+    ...(Object.prototype.hasOwnProperty.call(vocabularyInput, 'nonTargetPhrases')
+      ? [['nonTargetPhrases', terms(vocabularyInput.nonTargetPhrases)]] : [])
+  ])) as unknown as CompanyScopeVocabularyV1;
   if (!Array.isArray(root.applyTo) || root.applyTo.length < 1 || root.applyTo.length > MAX_ACTIVATIONS) invalid();
   const seen = new Set<string>();
   const applyTo = Object.freeze(root.applyTo.map((entry) => {

@@ -30,6 +30,12 @@ export interface CompanyScopeVocabularyV1 {
   readonly timeModifiers: readonly string[];
   /** Words that may follow 「<target>的」 when the user names a query target. */
   readonly scopeAnchorTerms: readonly string[];
+  /**
+   * Feature 019: phrases that contain a company word but name a state or role, not a query target (for example a
+   * record status that starts with a supplier noun). They are ignored when the scope is judged, unless the question
+   * also qualifies a company with an other or vague qualifier.
+   */
+  readonly nonTargetPhrases?: readonly string[];
 }
 
 export interface CompanyScopePolicy {
@@ -66,14 +72,18 @@ export function createCompanyScopePolicy(vocabulary: CompanyScopeVocabularyV1): 
     timeModifier: new RegExp(`^(?:${alt(v.timeModifiers)})$`, 'u'),
     unverifiedScope: new RegExp(`(?:${alt(v.unverifiedScopeTerms)})`, 'iu'),
     excludedCurrent: new RegExp(`(?:${currentTerms})(?:${alt(v.exclusionSuffixes)})`, 'u'),
-    clauseSplit: new RegExp(`[${CLAUSE_PUNCTUATION}]|(?:${alt(v.clauseSwitchTerms)})`, 'u')
+    clauseSplit: new RegExp(`[${CLAUSE_PUNCTUATION}]|(?:${alt(v.clauseSwitchTerms)})`, 'u'),
+    nonTarget: v.nonTargetPhrases?.length
+      ? new RegExp(`(?:${alt(v.nonTargetPhrases.map((phrase) => phrase.normalize('NFKC').toLocaleLowerCase('en-US')))})`, 'gu') : undefined
   });
 
   return Object.freeze({
     evaluate(input: Pick<QueryScopePolicyInput, 'query' | 'previousTurnScopeOutcome'>): QueryScopeDecision {
       const normalized = typeof input?.query === 'string' ? input.query.normalize('NFKC').toLocaleLowerCase('en-US') : '';
       if (normalized.length === 0 || normalized.length > MAX_QUERY_LENGTH) return decision('DENY', 'QUERY_SCOPE_POLICY_UNAVAILABLE');
-      const clauses = normalized.split(re.clauseSplit).map((part) => part.trim()).filter(Boolean);
+      const judged = re.nonTarget && !re.other.test(normalized) && !re.vague.test(normalized)
+        ? normalized.replace(re.nonTarget, ' ') : normalized;
+      const clauses = judged.split(re.clauseSplit).map((part) => part.trim()).filter(Boolean);
       let current = false;
       let otherCompany = false;
       let vagueCompany = false;

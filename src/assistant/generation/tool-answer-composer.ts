@@ -41,8 +41,11 @@ export class ToolAnswerComposer {
   private pending = '';
   /** Accepted opening text (what has been or will be sent), without a comma still held back. */
   private lead = '';
-  /** A clause's trailing comma, sent only with the next accepted clause so the opening never ends on a comma. */
-  private heldComma = '';
+  /**
+   * A clause's trailing comma and line break, sent only with the next accepted clause: the opening never ends on a comma,
+   * and the period the server may add after the last clause still follows text already sent.
+   */
+  private held = '';
   /** Everything sent so far. */
   private sent = '';
   private stopped: LeadOutcome | undefined;
@@ -103,7 +106,7 @@ export class ToolAnswerComposer {
   private accept(clause: string): string {
     if (this.stopped || !clause.trim()) return '';
     const listed = LIST_LINE.test(clause) || this.namedRecords(clause) >= INLINE_LIST_RECORDS;
-    if (listed || (this.lead + this.heldComma + clause).trim().length > MAX_LEAD_CHARACTERS) {
+    if (listed || (this.lead + this.held + clause).trim().length > MAX_LEAD_CHARACTERS) {
       this.stopped = listed ? 'LISTED_DATA' : 'TOO_LONG';
       return '';
     }
@@ -114,9 +117,10 @@ export class ToolAnswerComposer {
       this.stopped = 'NUMBER_NOT_IN_DATA';
       return '';
     }
-    const comma = CLAUSE_COMMA.exec(clause)?.[0] ?? '';
-    const text = this.heldComma + (comma ? clause.slice(0, -1) : clause);
-    this.heldComma = comma;
+    const core = clause.replace(/\s+$/u, '');
+    const comma = CLAUSE_COMMA.exec(core)?.[0] ?? '';
+    const text = this.held + (comma ? core.slice(0, -1) : core);
+    this.held = comma + clause.slice(core.length);
     this.lead += text;
     return text;
   }

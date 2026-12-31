@@ -64,6 +64,16 @@ describe('ToolAnswerComposer', () => {
     expect(long.done.text.startsWith('以下是這段期間的查詢結果。')).toBe(true);
   });
 
+  it('holds back a line break so the period added after an unfinished last line follows the sent text', () => {
+    const broken = stream(['本週共 25 筆\n', '其中 2 筆處理中\n']);
+    expect(broken.done.text).toBe(`本週共 25 筆\n其中 2 筆處理中。\n\n${DATA}${SOURCES}`);
+    expect(broken.sentText).toBe(broken.done.text);
+    expect(broken.deltas).toEqual(['本週共 25 筆', '\n其中 2 筆處理中']);
+    const stopped = stream(['本週共 25 筆\n', '共 99 筆。']);
+    expect(stopped.done.text).toBe(`本週共 25 筆。\n\n${DATA}${SOURCES}`);
+    expect(stopped.sentText).toBe(stopped.done.text);
+  });
+
   it('ends the opening when one clause names three or more records of the list, such as every record number', () => {
     const base = context();
     const three = context({ toolEvidence: [{ ...base.toolEvidence[0], facts: { totalCount: 25, truncated: true, items: [

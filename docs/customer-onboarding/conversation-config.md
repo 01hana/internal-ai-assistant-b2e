@@ -13,6 +13,7 @@
 - 本機 `local:start` 與 deploy-kit 交付都會載入，不需手動掛載或設定環境變數。部署時規則檔與 Active Pack 一起放在主機的 `DEMO_CAPABILITY_PACK_DIR`，檔名不可重複。
 - 既有主機升級時，`deploy.sh preflight` 會提示在 `core.env` 補上 `ASSISTANT_QUERY_SCOPE_POLICY_PATHS_JSON`。
 - `assistant validate` 檢查：來源存在、`applyTo` 的 customer／integration／hostApp 與 profile 相同、指向 Active Pack 中啟用的 binding、不同規則檔的套用對象不重複。
+- 詞彙 `vocabulary.nonTargetPhrases`（選填）：含有公司詞、但說的是狀態或角色而不是查詢對象的說法，例如工單狀態「廠商待收貨」。判斷範圍時忽略這些說法；問題同時用了其他或不明確的限定詞（「別家廠商已出貨」「某家廠商待收貨」）時不忽略，仍會拒答或請使用者確認。
 
 ## 期間比較（Capability Pack）
 

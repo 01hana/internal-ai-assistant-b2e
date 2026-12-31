@@ -69,6 +69,32 @@ describe('[CORE_CONTRACT] company scope policy engine', () => {
   });
 });
 
+describe('[CORE_CONTRACT] non-target phrases (Feature 019)', () => {
+  const vocabulary = parseQueryScopePolicyConfigV1({ ...fixture(),
+    vocabulary: { ...fixture().vocabulary, nonTargetPhrases: ['廠商待收貨', '廠商已出貨'] } }).vocabulary;
+  const policy = createCompanyScopePolicy(vocabulary);
+
+  it.each([
+    ['廠商已出貨、我們還沒收的工單有哪些', 'ALLOW', 'QUERY_SCOPE_VALIDATED'],
+    ['本月廠商待收貨的工單數', 'ALLOW', 'QUERY_SCOPE_VALIDATED'],
+    // A qualified company is still a target, even inside the phrase.
+    ['查別家廠商已出貨的工單', 'DENY', 'QUERY_SCOPE_OUTSIDE_AUTHORIZED_SCOPE'],
+    ['查某家廠商待收貨的工單', 'CLARIFY', 'QUERY_SCOPE_AMBIGUOUS'],
+    ['查乙廠商的本月新增工單數', 'DENY', 'QUERY_SCOPE_TARGET_UNVERIFIED']
+  ])('classifies %s', (query, outcome, reason) => {
+    expect(policy.evaluate({ query })).toEqual({ outcome, reason });
+  });
+
+  it('is optional, and its phrases follow the term rules', () => {
+    expect(parseQueryScopePolicyConfigV1(fixture()).vocabulary).not.toHaveProperty('nonTargetPhrases');
+    expect(vocabulary.nonTargetPhrases).toEqual(['廠商待收貨', '廠商已出貨']);
+    expect(() => parseQueryScopePolicyConfigV1({ ...fixture(), vocabulary: { ...fixture().vocabulary, nonTargetPhrases: [] } }))
+      .toThrow();
+    expect(() => parseQueryScopePolicyConfigV1({ ...fixture(), vocabulary: { ...fixture().vocabulary, nonTargetPhrases: ['廠商 待收貨'] } }))
+      .toThrow();
+  });
+});
+
 describe('[CORE_CONTRACT] Query Scope policy configuration V1', () => {
   it('parses the closed schema and builds exact registrations sharing one compiled policy', () => {
     const registrations = createQueryScopeRegistrations(parseQueryScopePolicyConfigJsonV1(readFileSync(SYNTHETIC_QUERY_SCOPE_POLICY_PATH)));

@@ -7,7 +7,7 @@ import { CapabilityBindingResolverService } from '../capabilities/capability-bin
 import { serverFilledArguments } from '../capabilities/capability-binding.rules';
 import { periodUnspecifiedResult, validateCapabilityCanonicalValue } from '../capabilities/capability-parameter-resolver.service';
 import { unspecifiedPeriod, whenUnspecifiedParameter, type UnspecifiedPeriodV1 } from '../capabilities/capability-when-unspecified';
-import { DATE_RANGE_PERIODS } from '../capabilities/capability-parameter-values';
+import { DATE_RANGE_PERIODS, normalizeSemantic } from '../capabilities/capability-parameter-values';
 import type { CapabilityParameterDefinitionV1, CapabilityResolutionResultV1, EnumCapabilityParameterV1, CanonicalParameterValueV1, ScopedCapabilityCatalogV1 } from '../capabilities/capability-pack.types';
 import { Prisma } from '../generated/prisma/client';
 import type { HostIntegrationContext } from '../host-integration/host-integration.types';
@@ -154,6 +154,7 @@ export class LlmToolSelectionService {
     let modelOutputKeys: readonly string[] | undefined;
     let subjectNamed = false;
     let periodDefaulted = false;
+    let valueNamed = false;
     let selectionAttempts = 0;
     let result: CapabilityResolutionResultV1 = noMatch('LLM_NO_ALLOWED_TOOL');
     try {
@@ -285,6 +286,16 @@ export class LlmToolSelectionService {
                   let offer = candidates.find((item) => item.toolKey === choice.toolKey && item.toolVersion === choice.toolVersion);
                   const capability = catalog.capabilities.find((item) => item.active && item.capabilityKey === offer?.capabilityKey);
                   if (offer) Object.assign(choice, canonicalFromArguments(catalog, offer.bindingId, choice));
+                  // Feature 019: a value the question names by one of its declared terms (for example 「出貨了」 for a
+                  // status) is applied by the server, as the rule-based matcher does; the model may leave it out.
+                  const named = capability ? namedEnumValues(capability.parameters, input.text) : {};
+                  let namedApplied = false;
+                  for (const [name, value] of Object.entries(named)) {
+                    if (choice.parameters[name] === value) continue;
+                    choice.parameters[name] = value;
+                    namedApplied = true;
+                  }
+                  if (namedApplied) valueNamed = true;
                   // Feature 019 D4: with no period in the question, a period the model filled in (other than the one
                   // carried over from the previous question) gives way to the declared default or to asking.
                   let askPeriod: Extract<UnspecifiedPeriodV1, { kind: 'ASK' }> | undefined;
@@ -348,7 +359,7 @@ export class LlmToolSelectionService {
                     const bound = await this.bindings.resolve(catalog, capability.capabilityKey, choice.parameters);
                     // Feature 019 D4: a capability may bind each period to its own Tool; the period the server chose
                     // selects that Tool among the offered ones, and the model's arguments for its own Tool are dropped.
-                    const retarget = periodChanged && bound.outcome === 'RESOLVED' ? candidates.find((item) =>
+                    const retarget = (periodChanged || namedApplied) && bound.outcome === 'RESOLVED' ? candidates.find((item) =>
                       item.bindingId === bound.bindingRef.bindingId && item.toolKey === bound.toolCandidate.key &&
                       item.toolVersion === bound.toolCandidate.version) : undefined;
                     if (retarget) {
@@ -432,6 +443,7 @@ export class LlmToolSelectionService {
         ...(subjectScope ? { subjectScope } : {}),
         ...(subjectNamed ? { subjectNamed } : {}),
         ...(periodDefaulted && selectedTool ? { periodDefaulted } : {}),
+        ...(valueNamed && selectedTool ? { valueNamedInQuestion: true } : {}),
         ...(explicitTimeRanges.length > 0 ? { explicitTimeRanges } : {}),
         ...(namesRecord ? { namesRecord } : {}),
         ...(asksForList ? { asksForList } : {}),
@@ -590,6 +602,21 @@ function parseDecision(value: Record<string, unknown>): ParsedChoice {
     return { jsonParseSucceeded: true, failureStage: 'OUTPUT_SHAPE', failureReason: 'INVALID_DECISION_SHAPE' };
   }
   return { jsonParseSucceeded: true, choice: choice as ModelChoice };
+}
+
+/**
+ * The values of non-period enum parameters that the question names by exactly one of their declared terms. A
+ * parameter whose terms in the question point to several values is left to the model.
+ */
+export function namedEnumValues(parameters: readonly CapabilityParameterDefinitionV1[], question: string): Record<string, string> {
+  const text = normalizeSemantic(question);
+  const named: Record<string, string> = {};
+  for (const parameter of parameters) {
+    if (parameter.type !== 'enum' || parameter.dateRange || parameter.parameterName === 'timeRange') continue;
+    const values = parameter.values.filter((value) => value.aliases.some((alias) => text.includes(normalizeSemantic(alias))));
+    if (values.length === 1) named[parameter.parameterName] = values[0].value;
+  }
+  return named;
 }
 
 function exactParameters(parameters: readonly CapabilityParameterDefinitionV1[], values: Record<string, unknown>): boolean {

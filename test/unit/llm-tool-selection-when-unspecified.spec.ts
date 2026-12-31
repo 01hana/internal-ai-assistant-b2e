@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { LlmToolSelectionService } from '../../src/query-understanding/llm-tool-selection.service';
+import { LlmToolSelectionService, namedEnumValues } from '../../src/query-understanding/llm-tool-selection.service';
 import { createFeature011DirectHarness } from '../support/feature011-direct.fixture';
 
 // Feature 019 D4: LLM Tool selection with a period parameter that declares `whenUnspecified`. Synthetic customer only.
@@ -63,5 +63,19 @@ describe('LLM Tool selection with whenUnspecified (Feature 019 D4)', () => {
       missingParameters: ['timeRange'], invalidParameters: [], conflictingParameters: [], parameters: {},
       choices: [{ value: 'this_month', label: '本月' }, { value: 'today', label: '今天' }, { value: 'this_week', label: '本週' }] });
     expect(append.mock.calls[0][0].metadata).toMatchObject({ reason: 'PERIOD_UNSPECIFIED' });
+  });
+});
+
+describe('enum values named in the question (Feature 019)', () => {
+  const status = { version: '1' as const, parameterName: 'status', type: 'enum' as const, required: false, semanticTerms: ['紀錄階段'],
+    values: [{ value: 'shipped', aliases: ['已出貨', '出貨了'] }, { value: 'received', aliases: ['已收貨'] }] };
+  const period = { version: '1' as const, parameterName: 'timeRange', type: 'enum' as const, required: true, semanticTerms: ['期間'],
+    values: [{ value: 'this_week', aliases: ['本週'] }] };
+
+  it('applies the one value the question names by a declared term, never a period', () => {
+    expect(namedEnumValues([status, period], '本週出貨了哪些單？')).toEqual({ status: 'shipped' });
+    expect(namedEnumValues([status], '有哪些紀錄？')).toEqual({});
+    // Terms of two values: left to the model.
+    expect(namedEnumValues([status], '已出貨和已收貨的有哪些？')).toEqual({});
   });
 });
