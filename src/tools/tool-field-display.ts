@@ -29,11 +29,18 @@ export interface ToolFieldMetadata {
    * D1). Absent: every field. A list holding one record still shows every field.
    */
   readonly listFields?: readonly string[];
+  /**
+   * Feature 019: the field's position among its siblings at each path segment, from the parent's `required` list
+   * (64 where the segment is not listed). Answers show fields in this order; stored schemas lose key order.
+   */
+  readonly rank?: readonly number[];
 }
 
 export interface ToolItemFieldDisplay {
   readonly format?: ToolFieldFormat;
   readonly valueLabels?: Readonly<Record<string, string>>;
+  /** Feature 019: the item field's unit, from its `x-unit`. */
+  readonly unit?: string;
 }
 
 export const MAX_FIELD_LABEL_LENGTH = 48;
@@ -41,6 +48,8 @@ export const MAX_VALUE_LABEL_LENGTH = 32;
 export const MAX_VALUE_LABELS = 32;
 export const MAX_LIST_FIELDS = 64;
 const LABEL_SEPARATOR = '／';
+/** The rank of a path segment its parent's `required` list does not name. */
+const UNRANKED = 64;
 
 export class ToolFieldDisplayError extends Error {
   constructor(readonly pointer: string, message: string) {
@@ -94,11 +103,14 @@ export function toolFieldDisplayProblems(schema: unknown, pointer = ''): ToolFie
 
 /** Display metadata of one leaf field path; undefined parts are left out. Throws on invalid display keywords. */
 export function toolFieldDisplay(schema: unknown, fieldPath: string):
-  Pick<ToolFieldMetadata, 'labels' | 'format' | 'valueLabels' | 'itemLabels' | 'itemFields' | 'itemOrder' | 'listFields'> {
+  Pick<ToolFieldMetadata, 'labels' | 'format' | 'valueLabels' | 'itemLabels' | 'itemFields' | 'itemOrder' | 'listFields' | 'rank'> {
   const labels: string[] = [];
+  const rank: number[] = [];
   let current = schema;
   for (const segment of fieldPath.split('.')) {
     if (!isRecord(current) || !isRecord(current.properties)) throw new ToolFieldDisplayError(fieldPath, 'unknown field');
+    const position = Array.isArray(current.required) ? current.required.indexOf(segment) : -1;
+    rank.push(position >= 0 && position < UNRANKED ? position : UNRANKED);
     current = current.properties[segment];
     if (!isRecord(current)) throw new ToolFieldDisplayError(fieldPath, 'unknown field');
     const label = current['x-label'] ?? current.description;
@@ -113,9 +125,11 @@ export function toolFieldDisplay(schema: unknown, fieldPath: string):
     return displayText(label, MAX_FIELD_LABEL_LENGTH) ? [[name, label as string]] : [];
   }));
   const itemFields = Object.fromEntries(Object.entries(itemProperties ?? {}).flatMap(([name, child]) => {
-    if (!isRecord(child) || (child['x-format'] === undefined && !isRecord(child['x-value-labels']))) return [];
+    const unit = isRecord(child) && displayText(child['x-unit'], MAX_FIELD_LABEL_LENGTH) ? child['x-unit'] as string : undefined;
+    if (!isRecord(child) || (child['x-format'] === undefined && !isRecord(child['x-value-labels']) && unit === undefined)) return [];
     return [[name, Object.freeze({
       ...(child['x-format'] !== undefined ? { format: child['x-format'] as ToolFieldFormat } : {}),
+      ...(unit !== undefined ? { unit } : {}),
       ...(isRecord(child['x-value-labels']) ? { valueLabels: Object.freeze({ ...child['x-value-labels'] as Record<string, string> }) } : {})
     })]];
   }));
@@ -125,6 +139,8 @@ export function toolFieldDisplay(schema: unknown, fieldPath: string):
     ...(itemProperties && Object.keys(itemProperties).length > 1 ? { itemOrder: Object.freeze(itemOrder(leaf.items as Record<string, unknown>)) } : {}),
     ...(Array.isArray(leaf['x-list-fields']) ? { listFields: Object.freeze([...leaf['x-list-fields'] as string[]]) } : {}),
     ...(labels.some(Boolean) ? { labels: Object.freeze(labels) } : {}),
+    // Only fields declared for display are ordered; others add no metadata.
+    ...(labels.some(Boolean) && rank.some((position) => position < UNRANKED) ? { rank: Object.freeze(rank) } : {}),
     ...(leaf['x-format'] !== undefined ? { format: leaf['x-format'] as ToolFieldFormat } : {}),
     ...(isRecord(leaf['x-value-labels']) ? { valueLabels: Object.freeze({ ...leaf['x-value-labels'] as Record<string, string> }) } : {})
   };
@@ -165,9 +181,14 @@ export function fieldDisplayValue(value: unknown, metadata: ToolFieldMetadata | 
     const order = metadata?.itemOrder ?? [];
     const rank = (name: string) => (order.includes(name) ? order.indexOf(name) : order.length);
     return Object.entries(value).sort(([left], [right]) => rank(left) - rank(right)).map(([name, nested]) =>
-      `${metadata?.itemLabels?.[name] ?? name} ${fieldDisplayValue(nested, metadata?.itemFields?.[name])}`).join('，');
+      `${metadata?.itemLabels?.[name] ?? name} ${fieldDisplayValue(nested, metadata?.itemFields?.[name])}${itemUnit(nested, metadata?.itemFields?.[name])}`).join('，');
   }
   return typeof value === 'string' ? value : JSON.stringify(value);
+}
+
+/** The unit after an item field's value (a space and the unit), when it declares one and has a value. */
+export function itemUnit(value: unknown, field: ToolItemFieldDisplay | undefined): string {
+  return field?.unit && field.format !== 'ratio' && value !== null && value !== undefined && value !== '' ? ` ${field.unit}` : '';
 }
 
 /** `YYYY/MM/DD HH:mm` (or `YYYY/MM/DD`) in Asia/Taipei for an ISO 8601 date or timestamp; undefined otherwise. */

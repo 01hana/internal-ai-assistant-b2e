@@ -55,7 +55,7 @@ export class ToolAnswerComposer {
   constructor(private readonly context: GroundedGenerationContextV1) {
     this.active = context.toolEvidence.length > 0;
     this.dataBlock = context.toolEvidence.map((item) =>
-      renderToolEvidence(item, item.periodLine ? { periodLine: item.periodLine } : {})).join('\n\n');
+      renderToolEvidence(item, item.periodLine ? { periodLine: item.periodLine, periodLabels: item.periodLabels ?? [] } : {})).join('\n\n');
     this.accepted = acceptedNumbers([this.dataBlock, context.currentQuestion.text,
       ...context.documentEvidence.map((item) => item.text)], context.toolEvidence.map((item) => item.facts));
     this.records = context.toolEvidence.flatMap((item) => listRecords(item.facts));

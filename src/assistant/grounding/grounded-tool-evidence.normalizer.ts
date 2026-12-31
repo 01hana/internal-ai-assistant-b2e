@@ -78,7 +78,7 @@ export class GroundedToolEvidenceNormalizer {
   }
 }
 
-const METADATA_KEYS: readonly string[] = ['description', 'unit', 'period', 'labels', 'format', 'valueLabels', 'itemLabels', 'itemFields', 'itemOrder', 'listFields'];
+const METADATA_KEYS: readonly string[] = ['description', 'unit', 'period', 'labels', 'format', 'valueLabels', 'itemLabels', 'itemFields', 'itemOrder', 'listFields', 'rank'];
 
 function safeMetadataText(value: unknown, maximum: number): boolean {
   return typeof value === 'string' && value.length > 0 && value.length <= maximum && ![...value].some((character) => character.charCodeAt(0) < 32);
@@ -129,7 +129,8 @@ function validateFieldMetadata(value: unknown, paths: readonly string[]): Ground
     const itemFields = item.itemFields;
     if (itemFields !== undefined && (!isPlainObject(itemFields) || Object.keys(itemFields).length > 64 ||
       Object.values(itemFields).some((field) => !isPlainObject(field) ||
-        Object.keys(field).some((key) => key !== 'format' && key !== 'valueLabels') ||
+        Object.keys(field).some((key) => key !== 'format' && key !== 'valueLabels' && key !== 'unit') ||
+        (field.unit !== undefined && !safeMetadataText(field.unit, MAX_FIELD_LABEL_LENGTH)) ||
         (field.format !== undefined && !(TOOL_FIELD_FORMATS as readonly unknown[]).includes(field.format)) ||
         (field.valueLabels !== undefined && (!isPlainObject(field.valueLabels) || Object.keys(field.valueLabels).length > MAX_VALUE_LABELS ||
           Object.values(field.valueLabels).some((text) => !safeMetadataText(text, MAX_VALUE_LABEL_LENGTH))))))) {
@@ -138,12 +139,16 @@ function validateFieldMetadata(value: unknown, paths: readonly string[]): Ground
     const itemOrder = item.itemOrder;
     if (itemOrder !== undefined && (!Array.isArray(itemOrder) || itemOrder.length > 64 ||
       itemOrder.some((name) => typeof name !== 'string' || !/^[A-Za-z][A-Za-z0-9_]{0,127}$/.test(name)))) throw rejected('TOOL_METADATA_INVALID');
+    const rank = item.rank;
+    if (rank !== undefined && (!Array.isArray(rank) || rank.length === 0 || rank.length > 16 ||
+      rank.some((position) => !Number.isInteger(position) || position < 0 || position > 64))) throw rejected('TOOL_METADATA_INVALID');
     const listFields = item.listFields;
     if (listFields !== undefined && (!Array.isArray(listFields) || listFields.length === 0 || listFields.length > 64 ||
       listFields.some((name) => typeof name !== 'string' || !/^[A-Za-z][A-Za-z0-9_]{0,127}$/.test(name)))) throw rejected('TOOL_METADATA_INVALID');
     result[path] = { ...safe, ...(labels ? { labels: [...labels] as string[] } : {}),
       ...(itemOrder ? { itemOrder: [...itemOrder] as string[] } : {}),
       ...(listFields ? { listFields: [...listFields] as string[] } : {}),
+      ...(rank ? { rank: [...rank] as number[] } : {}),
       ...(itemLabels ? { itemLabels: { ...itemLabels } as Record<string, string> } : {}),
       ...(itemFields ? { itemFields: deepFreeze(JSON.parse(JSON.stringify(itemFields))) as ToolFieldMetadata['itemFields'] } : {}),
       ...(format ? { format: format as ToolFieldMetadata['format'] } : {}),

@@ -100,3 +100,26 @@ describe('Tool field display metadata', () => {
     expect(replaceInternalTerms('upgrade 與 CurrentValue 不變', terms)).toBe('upgrade 與 CurrentValue 不變');
   });
 });
+
+describe('item units (Feature 019)', () => {
+  it('keeps an item field unit and shows it after the value', () => {
+    const listSchema = { type: 'object', properties: { rows: { type: 'array', 'x-label': '各狀態', items: { type: 'object', required: ['name', 'share'],
+      properties: { name: { type: 'string', 'x-label': '狀態' }, share: { type: 'number', 'x-label': '佔比', 'x-unit': '%' } } } } } };
+    const metadata = toolFieldDisplay(listSchema, 'rows');
+    expect(metadata.itemFields).toEqual({ share: { unit: '%' } });
+    expect(fieldDisplayValue({ name: 'open', share: 60 }, metadata)).toBe('狀態 open，佔比 60 %');
+  });
+});
+
+describe('field order (Feature 019)', () => {
+  it('ranks a displayed field by its position in each parent required list', () => {
+    const ordered = { type: 'object', required: ['B', 'A'], properties: {
+      A: { type: 'number', 'x-label': '甲' },
+      B: { type: 'object', 'x-label': '乙', required: ['Y', 'X'], properties: { X: { type: 'number', 'x-label': '丙' }, Y: { type: 'number' } } } } };
+    expect(toolFieldDisplay(ordered, 'A').rank).toEqual([1]);
+    expect(toolFieldDisplay(ordered, 'B.X').rank).toEqual([0, 1]);
+    // A field with no display label gets no metadata for its order.
+    expect(toolFieldDisplay({ type: 'object', required: ['A'], properties: { A: { type: 'number' } } }, 'A')).toEqual({});
+  });
+});
+

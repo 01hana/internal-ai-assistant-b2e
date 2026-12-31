@@ -58,6 +58,8 @@ export interface GroundedGenerationContextV1 {
     fieldMetadata?: Readonly<Record<string, ToolFieldMetadata>>;
     /** Feature 019 D2: the periods the data covers with their dates, as one display line. */
     periodLine?: string;
+    /** The period names (今天、本週…) the period line states. */
+    periodLabels?: readonly string[];
   }>[];
   readonly unsupportedNeeds: readonly Readonly<{ needId: string; reasonCode: string }>[];
   readonly allowedCitationIds: readonly string[];

@@ -73,8 +73,8 @@ describe('schema driven structured API evidence', () => {
     const result = generation(baseFacts);
     expect(result.context.toolEvidence[0].facts).toEqual(baseFacts);
     expect(result.context.toolEvidence[0].fieldMetadata).toEqual(expect.objectContaining({
-      'NewOrders.Current': { description: '本期件數', unit: '件', period: 'current', labels: ['', '本期件數'] },
-      CompletionRate: { description: '完工比率', unit: '%', labels: ['完工比率'] }
+      'NewOrders.Current': expect.objectContaining({ description: '本期件數', unit: '件', period: 'current', labels: ['', '本期件數'] }),
+      CompletionRate: expect.objectContaining({ description: '完工比率', unit: '%', labels: ['完工比率'] })
     }));
     expect(result.evidence.fieldPaths).toEqual(expect.arrayContaining(['NewOrders.Current', 'LateOrders.Previous', 'Categories']));
     expect(result.context.allowedEvidenceRefIds).toEqual(['evidence-1']);

@@ -247,9 +247,10 @@ describe('structured API evidence through HTTP Message, Tool, SSE, and History',
   });
 
   const STRUCTURED_DATA_BLOCK = [
-    '完工率：87.25 %', '滿意度：4.5 分', '逾期訂單統計／本期件數：2 件', '逾期訂單統計／前期件數：3 件',
-    '新增訂單統計／本期件數：8 件', '新增訂單統計／前期件數：5 件', '選填備註，null 表示未提供：未提供', '統計期間：today',
-    'ReportId：synthetic-report-1', '分類統計：共 2 筆', '1. Name A，Count 4', '2. Name B，Count 6'
+    // In the order the output schema's required list declares.
+    '新增訂單統計：本期件數 8 件，前期件數 5 件', '逾期訂單統計：本期件數 2 件，前期件數 3 件', '完工率：87.25 %',
+    '統計期間：today', '選填備註，null 表示未提供：未提供', '滿意度：4.5 分',
+    'ReportId：synthetic-report-1', '分類統計：共 2 筆', '1. A：Count 4', '2. B：Count 6'
   ].join('\n');
   it.each([
     ['請查本期新增數量', '新增 8 件。'],

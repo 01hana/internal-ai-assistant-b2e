@@ -19,7 +19,7 @@ const context = (overrides: Partial<GroundedGenerationContextV1> = {}): Grounded
   unsupportedNeeds: [], allowedCitationIds: ['citation-1'], allowedEvidenceRefIds: ['evidence-1'],
   ...overrides
 });
-const DATA = ['到期日：本週（2026-12-14～2026-12-20）', '紀錄：共 25 筆（只列出前 2 筆）', '1. 單號 R-1001，狀態 處理中', '2. 單號 R-1002，狀態 完成'].join('\n');
+const DATA = ['到期日：本週（2026-12-14～2026-12-20）', '紀錄：共 25 筆（只列出前 2 筆）', '1. R-1001：狀態 處理中', '2. R-1002：狀態 完成'].join('\n');
 const SOURCES = '\n\n資料來源：內部資料查詢';
 const finished = (body: string) => ({ body, suffix: SOURCES, text: body + SOURCES, tail: '' });
 

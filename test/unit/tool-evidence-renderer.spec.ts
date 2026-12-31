@@ -24,8 +24,8 @@ describe('renderToolEvidence', () => {
     expect(text).toBe([
       '本週（2026-12-14～2026-12-20）',
       '紀錄：共 25 筆（只列出前 2 筆）',
-      '1. 單號 R-1001，狀態 處理中，到期日 2026/12/20，金額 1200',
-      '2. 單號 R-1002，狀態 完成，到期日 2026/12/20，金額 1200'
+      '1. R-1001：狀態 處理中，到期日 2026/12/20，金額 1200',
+      '2. R-1002：狀態 完成，到期日 2026/12/20，金額 1200'
     ].join('\n'));
   });
 
@@ -39,8 +39,8 @@ describe('renderToolEvidence', () => {
     expect(text).toBe([
       '各狀態筆數：處理中 25 筆',
       '紀錄：共 25 筆（只列出前 2 筆）',
-      '1. 單號 R-1001，狀態 處理中，到期日 2026/12/20，金額 1200',
-      '2. 單號 R-1002，狀態 處理中，到期日 2026/12/20，金額 1200'
+      '1. R-1001：狀態 處理中，到期日 2026/12/20，金額 1200',
+      '2. R-1002：狀態 處理中，到期日 2026/12/20，金額 1200'
     ].join('\n'));
     expect(renderToolEvidence({ facts: { totalCount: 0, truncated: false, items: [], countsByStatus: [] },
       fieldMetadata: { ...summaryMetadata, countsByStatus: { labels: ['各狀態筆數'] } } })).toBe('各狀態筆數：（無）\n紀錄：共 0 筆');
@@ -70,8 +70,8 @@ describe('renderToolEvidence', () => {
     expect(text).toBe([
       '完成筆數：3 筆（本週）', '完成率：25%', '更新時間：2026/12/18 10:00',
       '紀錄：共 2 筆',
-      '1. 單號 R-1，狀態 處理中，到期日 2026/12/20，金額 1200',
-      '2. 單號 R-2，狀態 處理中，到期日 2026/12/20，金額 1200'
+      '1. R-1：狀態 處理中，到期日 2026/12/20，金額 1200',
+      '2. R-2：狀態 處理中，到期日 2026/12/20，金額 1200'
     ].join('\n'));
   });
 
@@ -85,9 +85,45 @@ describe('renderToolEvidence', () => {
   it('shows only the declared list fields on each line, in their order, and every field for one record', () => {
     const short: Record<string, ToolFieldMetadata> = { ...summaryMetadata, items: { ...itemMetadata, listFields: ['status', 'recordNo'] } };
     expect(renderToolEvidence({ facts: { totalCount: 2, truncated: false, items: [record('R-1', 'open'), record('R-2', 'done')] }, fieldMetadata: short }))
-      .toBe(['紀錄：共 2 筆', '1. 狀態 處理中，單號 R-1', '2. 狀態 完成，單號 R-2'].join('\n'));
+      .toBe(['紀錄：共 2 筆', '1. 處理中：單號 R-1', '2. 完成：單號 R-2'].join('\n'));
     expect(renderToolEvidence({ facts: { totalCount: 1, truncated: false, items: [record('R-1', 'open')] }, fieldMetadata: short }))
       .toBe(['單號：R-1', '狀態：處理中', '到期日：2026/12/20', '金額：1200'].join('\n'));
+  });
+
+  it('puts the fields of one labelled object on one line, and leaves out a field that only repeats the period', () => {
+    const text = renderToolEvidence({
+      facts: { Data: { Rate: { Current: 80, Previous: 75, Trend: 'up' }, Period: 'thisWeek', Updated: '2026-12-20T02:00:00Z' } },
+      fieldMetadata: {
+        'Data.Rate.Current': { labels: ['', '完工率', '本週'], unit: '%' },
+        'Data.Rate.Previous': { labels: ['', '完工率', '上週'], unit: '%' },
+        'Data.Rate.Trend': { labels: ['', '完工率', '趨勢'], valueLabels: { up: '上升' } },
+        'Data.Period': { labels: ['', '統計期間'], valueLabels: { thisWeek: '本週' } },
+        'Data.Updated': { labels: ['', '最後更新時間'], format: 'datetime' }
+      }
+    }, { periodLine: '期間：本週（2026-12-14～2026-12-20）', periodLabels: ['本週'] });
+    expect(text).toBe(['期間：本週（2026-12-14～2026-12-20）', '完工率：本週 80 %，上週 75 %，趨勢 上升',
+      '最後更新時間：2026/12/20 10:00'].join('\n'));
+  });
+
+  it('shows fields in the order the schema declares, not the alphabetical order of stored facts', () => {
+    const text = renderToolEvidence({
+      facts: { Rate: { Change: 5, Current: 80, Previous: 75 }, Count: { Change: 1, Current: 3, Previous: 2 } },
+      fieldMetadata: {
+        'Rate.Current': { labels: ['完工率', '本週'], rank: [0, 0] }, 'Rate.Previous': { labels: ['完工率', '上週'], rank: [0, 1] },
+        'Rate.Change': { labels: ['完工率', '增減'], rank: [0, 2] }, 'Count.Current': { labels: ['完工數', '本週'], rank: [1, 0] },
+        'Count.Previous': { labels: ['完工數', '上週'], rank: [1, 1] }, 'Count.Change': { labels: ['完工數', '增減'], rank: [1, 2] }
+      }
+    });
+    expect(text).toBe(['完工率：本週 80，上週 75，增減 5', '完工數：本週 3，上週 2，增減 1'].join('\n'));
+  });
+
+  it('leads each list line with the record name and shows item units', () => {
+    const text = renderToolEvidence({
+      facts: { rows: [{ name: 'open', count: 3, share: 60 }, { name: 'done', count: 2, share: 40 }] },
+      fieldMetadata: { rows: { labels: ['各狀態'], itemLabels: { name: '狀態', count: '筆數', share: '佔比' }, itemOrder: ['name', 'count', 'share'],
+        itemFields: { name: { valueLabels: { open: '處理中', done: '完成' } }, share: { unit: '%' } } } }
+    });
+    expect(text).toBe(['各狀態：共 2 筆', '1. 處理中：筆數 3，佔比 60 %', '2. 完成：筆數 2，佔比 40 %'].join('\n'));
   });
 
   it('shows only the evidence it is given: no field beyond the projected facts appears', () => {

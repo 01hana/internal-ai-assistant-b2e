@@ -54,4 +54,5 @@
 - [ ] T014 文件：`docs/customer-onboarding/conversation-config.md`（`x-list-fields`、`whenUnspecified`、鎖定清單）、assistant-cli README、CHANGELOG 草稿說明回答格式改變。
   - T014（2026-12-24，VM）：`conversation-config.md`（`x-list-fields`、`whenUnspecified`）、assistant-cli README（`lock`）已於 Phase A、B 完成；CHANGELOG 草稿在 `changelog-draft.md`，發布時放進 `release.mjs prepare` 建立的段落。
 - [ ] T015 發布 `1.0.0-rc.3`；依客戶 runbook 升級 Demo。
+  - rc.3 已發布並升級 Demo（2026-12-31）。使用者比較 rc.2 與 rc.3 同一題（狀態分布）的回答，rc.3 的資料區塊較雜亂（每個欄位都寫「名稱 值」、與期間行重複的「統計期間」、KPI 每個指標 5 行）→ 決定核心與 Shinmone 一起改，發布 rc.4：核心清單每筆以第一個欄位的值開頭、同一物件的欄位合併成一行、略過只重複期間名稱的欄位、清單項目支援 `x-unit`；Shinmone 狀態分布 Tool 1.0.2（「佔比」加上 `x-unit: %`）、Pack 1.4.0、manifest operation 1.0.2、鎖定清單 20 項。CHANGELOG 草稿在 `changelog-draft.md`。
 - [ ] T016 **Gate C**：Demo 題組 `--repeat 3` 與本機一致；SC-001～SC-006；全 repo 客戶內容檢查；`specs/README.md` 更新狀態。

@@ -141,8 +141,9 @@ function projectTool(guard: ConversationSourceGuard, evidence: GroundedToolEvide
   if (fieldMetadata && (Object.keys(fieldMetadata).some((path) => !evidence.fieldPaths.includes(path)) ||
     Object.values(fieldMetadata).some((entry) => !guard.guard(entry, { maxItems: TOOL_EVIDENCE_ITEMS }).accepted))) invalid();
   const periodLine = evidence.periods?.map(formatPeriod).join('；');
+  const periodLabels = evidence.periods?.map((period) => period.label);
   return { evidenceRefId: evidence.evidenceRefId, citationId, trustClass: 'SERVER_PROJECTED_TOOL_EVIDENCE' as const,
-    facts, ...(fieldMetadata ? { fieldMetadata } : {}), ...(periodLine ? { periodLine } : {}) };
+    facts, ...(fieldMetadata ? { fieldMetadata } : {}), ...(periodLine ? { periodLine, periodLabels } : {}) };
 }
 
 /** Feature 019 D2: 「出貨日：本週（2026-12-14～2026-12-20）」; a current period that runs to today says so. */
