@@ -10,6 +10,7 @@
 - Capability enum 參數 `periodDates`（`full`／`to_date`）：統計類 Tool 的期間在回答中寫出起訖日；`to_date` 表示本週、本月只算到今天。`dateRange` 參數一律寫出查詢的起訖日。
 - 期間參數 `whenUnspecified`：問題沒有提到期間時，`{ "default": "<期間>" }` 直接查該期間，`"ask"` 回覆期間選項（`final.suggestions`），點選後直接查詢、不經過模型。問題有提到期間、或沿用上一題的期間時，以問題為準；`requireOneOf` 的其他條件有值時不套用。
 - 公司範圍規則詞彙 `nonTargetPhrases`（選填）：含公司詞但不是查詢對象的說法（例如狀態「廠商待收貨」），判斷範圍時忽略；問題同時限定了其他或不明確的公司時不忽略。
+- LLM 選擇 Tool：宣告 `whenUnspecified` 的期間參數，在提供給模型的參數說明中標為非必填並註明由伺服器填入，模型不會因為問題沒講期間而判斷沒有合適的 Tool。
 - LLM 選擇 Tool：問題用宣告的說法指名了某個非期間 enum 參數的值（只對應到一個值）時，由伺服器填入該值，與規則式比對一致；audit 記 `valueNamedInQuestion`。
 - `assistant lock` 與 `tools/tools.lock.json`：`assistant validate` 把內容不同或被刪除的已鎖定 Tool 定義列為錯誤，未鎖定的列為警告；`assistant lock` 只新增項目，從不改寫。`validate --json` 的結果新增 `warnings`。
 

@@ -30,19 +30,24 @@ async function setup(answer: string, packPath: string) {
     return found.resolved ? { resolved: { ...found.resolved,
       tool: { ...found.resolved.tool, requiredPermissionScopes: ['menu:ERP_DASHBOARD:read'] } } } : found;
   });
-  const generateAnswer = jest.fn(async () => ({ content: answer, finishReason: 'stop',
+  const generateAnswer = jest.fn(async (_prompt: { messages: { content: string }[]; instructions?: string }) => ({ content: answer, finishReason: 'stop',
     metadata: { provider: 'stub', model: 'stub', fallbackUsed: false } }));
   const append = jest.fn(async (_event: { metadata: Record<string, unknown> }) => undefined);
   const service = new LlmToolSelectionService(harness.registry, { ...harness.tools, isExecutableReadOnly: () => true } as never,
     harness.binding, { generateAnswer } as never, { append } as never);
-  return { service, append };
+  return { service, append, generateAnswer };
 }
 
 describe('LLM Tool selection with whenUnspecified (Feature 019 D4)', () => {
   it('queries the declared default period, and its Tool, when the question names no period', async () => {
-    const { service, append } = await setup(choice('work-orders.today-new-count', 'today'), packWith({ default: 'this_month' }));
+    const { service, append, generateAnswer } = await setup(choice('work-orders.today-new-count', 'today'), packWith({ default: 'this_month' }));
     expect(await service.select(input('新增了多少張工單？'))).toMatchObject({ outcome: 'RESOLVED', parameters: { timeRange: 'this_month' },
       toolCandidate: { key: 'work-orders.monthly-new-count', version: '1.0.0' } });
+    // The model is told the server fills in the period, so it never declines for want of one.
+    const offered = JSON.parse(generateAnswer.mock.calls[0][0].messages[0].content) as
+      { tools: { canonicalParameters: { name: string; required: boolean; whenUnspecified?: string }[] }[] };
+    expect(offered.tools[0].canonicalParameters[0]).toMatchObject({ name: 'timeRange', required: false, whenUnspecified: 'filled_by_server' });
+    expect(generateAnswer.mock.calls[0][0].instructions).toContain('marked whenUnspecified');
     expect(append.mock.calls[0][0].metadata).toMatchObject({ reason: 'SELECTED', periodDefaulted: true,
       toolKey: 'work-orders.monthly-new-count' });
   });

@@ -2602,14 +2602,14 @@ function createActionDrafts(baseDate: Date): ActionDraftRecord[] {
       id: 'action-draft-waiting-001',
       status: ActionDraftStatus.waiting_confirmation,
       idempotencyKey: null,
-      expiresAt: new Date('2026-12-31T00:00:00.000Z')
+      expiresAt: new Date('2099-12-31T00:00:00.000Z')
     },
     {
       ...common,
       id: 'action-draft-draft-001',
       status: ActionDraftStatus.draft,
       idempotencyKey: null,
-      expiresAt: new Date('2026-12-31T00:00:00.000Z')
+      expiresAt: new Date('2099-12-31T00:00:00.000Z')
     },
     {
       ...common,
@@ -2623,7 +2623,7 @@ function createActionDrafts(baseDate: Date): ActionDraftRecord[] {
       id: 'action-draft-cancelled-001',
       status: ActionDraftStatus.cancelled,
       idempotencyKey: null,
-      expiresAt: new Date('2026-12-31T00:00:00.000Z')
+      expiresAt: new Date('2099-12-31T00:00:00.000Z')
     },
     {
       ...common,
@@ -2631,7 +2631,7 @@ function createActionDrafts(baseDate: Date): ActionDraftRecord[] {
       status: ActionDraftStatus.executed,
       idempotencyKey: 'idem-action-draft-executed-001',
       executedAt: new Date('2026-06-16T00:00:07.000Z'),
-      expiresAt: new Date('2026-12-31T00:00:00.000Z')
+      expiresAt: new Date('2099-12-31T00:00:00.000Z')
     },
     {
       ...common,
@@ -2641,7 +2641,7 @@ function createActionDrafts(baseDate: Date): ActionDraftRecord[] {
       messageId: 'message-hidden-assistant-001',
       idempotencyKey: 'workflow-shared-idempotency-key',
       status: ActionDraftStatus.waiting_confirmation,
-      expiresAt: new Date('2026-12-31T00:00:00.000Z')
+      expiresAt: new Date('2099-12-31T00:00:00.000Z')
     }
   ];
 }
@@ -2691,7 +2691,7 @@ function createApprovalRequests(baseDate: Date): ApprovalRequestRecord[] {
     decisionReason: null,
     idempotencyKey: null,
     auditEventIds: [],
-    expiresAt: new Date('2026-12-31T00:00:00.000Z'),
+    expiresAt: new Date('2099-12-31T00:00:00.000Z'),
     createdAt: new Date(baseDate),
     decidedAt: null
   };
@@ -2756,7 +2756,7 @@ function createEscalationRequests(baseDate: Date): EscalationRequestRecord[] {
         entityId: 'SO-10001',
         visibleFieldCount: 2
       },
-      expiresAt: '2026-12-31T00:00:00.000Z'
+      expiresAt: '2099-12-31T00:00:00.000Z'
     },
     createdAt: new Date(baseDate),
     resolvedAt: null

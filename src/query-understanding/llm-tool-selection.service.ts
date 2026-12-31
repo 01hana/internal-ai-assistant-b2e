@@ -127,8 +127,10 @@ export class LlmToolSelectionService {
         inputSchema: publicInputSchema(tool.inputSchema, serverFilledArguments(binding)),
         ...(outputSummary ? { outputSummary } : {}),
         canonicalParameters: capability.parameters.map((parameter) => parameter.type === 'enum'
-          ? { name: parameter.parameterName, type: 'enum', required: parameter.required,
+          // Feature 019 D4: a period the server fills in or asks for is never the model's to guess.
+          ? { name: parameter.parameterName, type: 'enum', required: parameter.required && parameter.whenUnspecified === undefined,
               ...(parameter.dateRange ? { dateRange: true } : {}),
+              ...(parameter.whenUnspecified !== undefined ? { whenUnspecified: 'filled_by_server' } : {}),
               values: parameter.values.map((value) => ({ value: value.value, terms: value.aliases })) }
           : { name: parameter.parameterName, type: 'bounded_string', required: parameter.required,
               maxLength: parameter.maxLength, prefixes: parameter.prefixes }) });
@@ -223,6 +225,7 @@ export class LlmToolSelectionService {
                   'Also return names: every proper name of a company, organization, brand or person in the question, each copied verbatim, or [] when there is none. Record numbers, identifiers, and names of systems, screens, reports or metrics are not names.',
                   'Return only a JSON object. For a match: {"decision":"select","subjectScope":"current","subjectText":"","names":[],"toolKey":"...","toolVersion":"...","parameters":{},"arguments":{}}. If subjectScope is "other" or "unclear", return {"decision":"out_of_scope","subjectScope":"other"} or {"decision":"out_of_scope","subjectScope":"unclear"} instead, even when a tool covers the topic.',
                   'For select, parameters MUST include every canonicalParameters item marked required, using one of its declared canonical values. These are separate from arguments, which MUST match the selected tool inputSchema; an empty arguments schema does not make canonical parameters optional.',
+                  'A canonical parameter marked whenUnspecified is filled in by the server when the question names no value for it: leave it out then, and never decline a tool because the question names no period.',
                   'Put every value the question gives for a canonical parameter (an identifier, a period) in parameters. The server writes the tool arguments from the parameters, so leave arguments empty unless the inputSchema lists a field; a canonical parameter marked dateRange takes only one of its period values, never a date.',
                   'Do not select a tool whose output is only related to the question without answering it, for example totals when the question asks which items, or records counted by one date or event (such as creation) when the question asks about another (such as shipment or delivery); return {"decision":"none"}. A shorter name or a synonym of a metric in the tool output is the same metric.',
                   'For a missing required identifier, return {"decision":"clarify","toolKey":"...","toolVersion":"..."} using an offered tool. For unrelated or unsupported requests return {"decision":"none"}.',
